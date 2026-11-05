@@ -21,18 +21,20 @@ Usage:
   deflower --help
       This text.
 
-  The file is a .vsf, .prg or .bin; the options are those of a deflower
-  line. Ranges are start-end, end exclusive. Numbers are decimal or $hex.
+  The file is a .vsf, .prg, .bin or .crt; the options are those of a deflower
+  line. For a .crt: bank <n> selects the bank (0 if not given), roml/romh the
+  chip half. Ranges are start-end, end exclusive. Numbers are decimal or $hex.
 
 Suggested loop: --init, then --watch --verify, read out/*.asm, annotate the
 .flo file, save, repeat.
 
 The .flo file, one statement per line:
-  deflower <file> [at <address>] [from <offset>] [size <n>]
-                              start a run on a .vsf, .prg (at: elsewhere)
-                              or .bin (at needed; from skips bytes, size
-                              takes that many)
-  load <file> [<options>]     load one more .prg or .bin; a later file wins
+  deflower <file> [bank <n>] [roml|romh] [at <address>] [from <offset>] [size <n>]
+                              start a run on a .vsf, .prg (at: elsewhere),
+                              .bin (at needed; from skips bytes, size takes
+                              that many) or .crt (bank selects bank, roml/
+                              romh the chip half; at overrides load address)
+  load <file> [<options>]     load one more .prg, .bin or .crt; a later file wins
   include <file>              read another .flo file, or a built-in one:
                               c64.flo (c64_zeropage, c64_system, c64_io,
                               c64_basic, c64_kernal.flo); its lines are weak

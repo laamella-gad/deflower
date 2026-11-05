@@ -118,7 +118,13 @@ proc readParameter(n: Node): RawParameter =
 
 proc readImage(n: Node): ImageFile =
   ## The file of an image node, with its options.
-  result = ImageFile(name: n.file.text, address: -1, offset: -1, size: -1)
+  result = ImageFile(name: n.file.text, address: -1, offset: -1, size: -1, bank: -1, chip: ctDefault)
+  if n.bank != nil:
+    result.bank = number(n.bank)
+  if n.has(tkRoml):
+    result.chip = ctRoml
+  elif n.has(tkRomh):
+    result.chip = ctRomh
   if n.address != nil:
     result.address = number(n.address)
   if n.offset != nil:
@@ -193,7 +199,7 @@ proc partName(kind: TokenKind, e: SyntaxErrorInfo, codeLine: bool): string =
   of tkCOMMENT: (if tkDeflower in expected: "" else: "a comment")
   of tkNL: (if tkDeflower in expected: "" else: "the end of the line")
   # The words of the load line can be labels too.
-  of tkLoad, tkAt, tkFrom, tkSize: (if tkID in expected: "a label" else: ($kind)[1 .. ^2])
+  of tkLoad, tkAt, tkFrom, tkSize, tkBank, tkRoml, tkRomh: (if tkID in expected: "a label" else: ($kind)[1 .. ^2])
   of tkDeflower, tkInclude, tkVirtual, tkBanked, tkSelfmod, tkExport, tkUntil, tkLengthbyte:
     ($kind)[1 .. ^2]
   else: $kind

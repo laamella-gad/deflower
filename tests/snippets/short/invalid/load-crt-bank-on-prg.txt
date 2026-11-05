@@ -1,0 +1,10 @@
+>>> bank, roml, romh are only for a .crt (issue 0134). <<<
+
+===
+deflower test.prg bank 2
+^^^
+Failed to parse test.flo:
+line 1: bank, roml and romh are for a .crt, not a .prg
+~~~
+~~~
+vvv

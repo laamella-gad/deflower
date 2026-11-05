@@ -352,21 +352,28 @@ proc takeOption(arguments: var seq[string], keyword: string): string =
   arguments.setLen(size - 2)
 
 proc takeImage*(file: string, arguments: var seq[string]): ImageFile =
-  ## The file with the "at", "from" and "size" options that come first in
-  ## the arguments, as on a .flo file's deflower line (issue 0117); removes
-  ## them from the arguments.
+  ## The file with the options that come first in the arguments: at, from,
+  ## size, bank, roml, romh, as on a .flo file's deflower line (issue 0117,
+  ## 0134); removes them from the arguments.
   result = imageFile(extractFilename(file))
-  while arguments.len >= 2 and arguments[0] in ["at", "from", "size"]:
-    var value: int
-    try:
-      value = number(arguments[1])
-    except ValueError:
-      raise newException(ArgumentError, "Not a number for " & arguments[0] & ": " & arguments[1])
-    case arguments[0]
-    of "at": result.address = value
-    of "from": result.offset = value
-    else: result.size = value
-    arguments = arguments[2 .. ^1]
+  while arguments.len > 0:
+    if arguments.len >= 2 and arguments[0] in ["at", "from", "size", "bank"]:
+      var value: int
+      try:
+        value = number(arguments[1])
+      except ValueError:
+        raise newException(ArgumentError, "Not a number for " & arguments[0] & ": " & arguments[1])
+      case arguments[0]
+      of "at": result.address = value
+      of "from": result.offset = value
+      of "size": result.size = value
+      of "bank": result.bank = value
+      arguments = arguments[2 .. ^1]
+    elif arguments[0] in ["roml", "romh"]:
+      result.chip = if arguments[0] == "roml": ctRoml else: ctRomh
+      arguments = arguments[1 .. ^1]
+    else:
+      break
 
 proc minimumLength(text: string): int =
   try:

@@ -31,7 +31,7 @@ deflower --strings <file> [<options>] [<start>-<end>] [min <n>]
 deflower --help
 ```
 
-The `<file>` of `--init`, `--dump`, `--find` and `--strings` is a `.vsf`, `.prg` or `.bin`, with the options of a [`deflower` line](#deflower-file-at-address-from-offset-size-n) after it: `at`, `from` and `size`. A `.bin` needs `at`.
+The `<file>` of `--init`, `--dump`, `--find` and `--strings` is a `.vsf`, `.prg`, `.bin` or `.crt`, with the options of a [`deflower` line](#deflower-file-options) after it: `at`, `from`, `size`, and for a `.crt` `bank` selects the bank (0 if not given), `at` overrides the load address, and `from`/`size` slice the extracted payload. `roml` and `romh` are deprecated C64-specific terms.
 
 All paths are file system paths. Numbers are decimal, or hex with a `$` prefix (quote it in the shell: `'$c000-$c100'`). A range's end is exclusive, as in a `.flo` file.
 
@@ -115,28 +115,30 @@ $1014-$1020 addr level_table
 $2c75 code print_inline (ascii[until $ff] text)
 ```
 
-### `deflower <file> [at <address>] [from <offset>] [size <n>]`
+### `deflower <file> [options]`
 
 Starts a run: loads a file, relative to the `.flo` file's directory. The lines after it, up to the next `deflower` line, annotate that binary, and its output is `out/<file without extension>.asm`. It must come before any annotation line. The file is one of:
 - a `.vsf` VICE snapshot: its 64K of RAM, without options;
 - a `.prg`: a 2-byte load address, then the bytes. `at` loads them at another address;
-- a `.bin`: only the bytes, loaded at the `at` address, which it needs. `from` skips that many bytes of the file first and `size` takes only that many: `deflower kernal.bin at $e000`, `deflower cartridge.bin at $8000 from $50 size $2000`.
+- a `.bin`: only the bytes, loaded at the `at` address, which it needs. `from` skips that many bytes of the file first and `size` takes only that many: `deflower kernal.bin at $e000`, `deflower cartridge.bin at $8000 from $50 size $2000`;
+- a `.crt` C64 cartridge image: `bank <n>` selects the bank (0 if not given), `at` overrides the chip's load address, and `from`/`size` slice the extracted payload: `deflower game.crt bank 3`. `roml` and `romh` are deprecated C64-specific terms..
 
 A file that runs past `$ffff` is an error.
 
-### `load <file> [at <address>] [from <offset>] [size <n>]`
+### `load <file> [options]`
 
-Loads one more `.prg` or `.bin` into the run, with the options of the `deflower` line, e.g. a program's second part or the overlay it loads at run time:
+Loads one more `.prg`, `.bin` or `.crt` into the run, with the options of the `deflower` line, e.g. a program's second part or the overlay it loads at run time:
 
 ```
 deflower game.prg
 load levels.prg
 load music.bin at $1000
+load game.crt bank 0 at $8000
 ```
 
 The files load in order, the `deflower` line's first, and a later one wins where they overlap, without a warning: a part can patch another, or a snapshot. The run's output is still the one `.asm`, with each part under its own `*=` origin. A `load` line comes after a `deflower` line and only in the `.flo` file itself, not in an included one or in a block.
 
-The words `load`, `at`, `from` and `size` are only keywords on a `deflower` or `load` line: elsewhere they can be labels, like the KERNAL's `load`.
+The words `load`, `at`, `from`, `size`, `bank` are only keywords on a `deflower` or `load` line: elsewhere they can be labels, like the KERNAL's `load`. `roml` and `romh` are deprecated C64-specific terms.
 
 ### `include <file>`
 
@@ -248,15 +250,16 @@ statement   : COMMENT? NL                                    # blank
             ;
 
 // A file to load into memory: a .prg at its own address unless 'at' says
-// otherwise, a .bin at the 'at' address, a .vsf as a whole.
-image       : file=ID ('at' address=number)? ('from' offset=number)?
+// otherwise, a .bin at the 'at' address, a .vsf as a whole, a .crt by bank.
+image       : file=ID ('bank' bank=number)? ('at' address=number)? ;
+              ('at' address=number)? ('from' offset=number)?
               ('size' length=number)? ;
 
 annotation  : at=place 'virtual'? 'banked'? 'selfmod'? type=dataType? label=name?
               parameters? 'noreturn'? ('export' exportFile=ID)? '{'? ;
 
 // The words of the 'load' line are only keywords there.
-name        : ID | 'load' | 'at' | 'from' | 'size' ;
+name        : ID | 'load' | 'at' | 'from' | 'size' | 'bank' ;
 
 // A range's end is exclusive.
 place       : start=number ('-' end=number)? ;

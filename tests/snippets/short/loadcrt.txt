@@ -1,0 +1,41 @@
+>>> A deflower and load line can load cartridge (.crt) images (issue 0134). <<<
+
+===
+deflower game.crt bank 0 roml
+load game.crt bank 0 romh
+$8000 code bank0_start
+$a000 code romh_routine
+===
+; file: game.crt
+; chip: bank=0
+*=$8000
+		jsr $a000
+		rts
+; chip: bank=0
+*=$a000
+		rts
+; chip: bank=1
+*=$8000
+		nop
+		rts
+^^^
+Writing out/game.asm
+Writing out/game.map
+Verify out/game.asm: 5 bytes emitted, 0 differ, 0 virtual, 0 gaps
+~~~
+
+*=$8000
+
+bank0_start:
+		jsr romh_routine
+		rts 
+*=$a000
+
+; called by: bank0_start
+romh_routine:
+		rts 
+~~~
+--- game.map
+$8000-$8004 code bank0_start
+$a000-$a001 code romh_routine
+vvv

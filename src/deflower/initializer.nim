@@ -409,6 +409,12 @@ proc readSnapshot(s: var Initializer, file, name: string) =
 proc text(image: ImageFile): string =
   ## The file with its options, as a deflower line takes them.
   result = image.name
+  if image.bank != -1:
+    result.add " bank " & $image.bank
+  if image.chip == ctRoml:
+    result.add " roml"
+  elif image.chip == ctRomh:
+    result.add " romh"
   if image.address != -1:
     result.add " at $" & h(image.address, 4)
   if image.offset != -1:

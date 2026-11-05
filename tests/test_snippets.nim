@@ -3,7 +3,7 @@
 
 import std/[algorithm, options, os, sequtils, strutils, sugar, tempfiles, unittest]
 import mpu6502, snippets_test
-import deflower/[initializer, look, printing, runner]
+import deflower/[initializer, loaders, look, printing, runner]
 
 const
   testsDir = currentSourcePath().parentDir
@@ -33,14 +33,69 @@ proc prg(segments: seq[Segment]): seq[byte] =
     for i in 0 ..< segment.data.len:
       result[2 + segment.loadAddress - start + i] = segment.data[i]
 
+proc makeCrt(chips: seq[tuple[bank: int, address: int, data: seq[byte]]]): seq[byte] =
+  result = newSeq[byte](0x40)
+  const sig = "C64 CARTRIDGE   "
+  for i in 0 ..< 16:
+    result[i] = byte(sig[i])
+  result[19] = 0x40 # header length 64
+  result[20] = 1 # version 1.00
+  const cartName = "TEST CARTRIDGE"
+  for i in 0 ..< cartName.len:
+    result[32 + i] = byte(cartName[i])
+  for chip in chips:
+    let packetLen = 16 + chip.data.len
+    var header: array[16, byte]
+    const chipSig = "CHIP"
+    for i in 0 ..< 4:
+      header[i] = byte(chipSig[i])
+    header[4] = byte((packetLen shr 24) and 0xff)
+    header[5] = byte((packetLen shr 16) and 0xff)
+    header[6] = byte((packetLen shr 8) and 0xff)
+    header[7] = byte(packetLen and 0xff)
+    header[8] = 0 # ROM
+    header[9] = 0
+    header[10] = byte((chip.bank shr 8) and 0xff)
+    header[11] = byte(chip.bank and 0xff)
+    header[12] = byte((chip.address shr 8) and 0xff)
+    header[13] = byte(chip.address and 0xff)
+    header[14] = byte((chip.data.len shr 8) and 0xff)
+    header[15] = byte(chip.data.len and 0xff)
+    for b in header:
+      result.add b
+    for b in chip.data:
+      result.add b
+
+proc crt(text: string): seq[byte] =
+  var chips: seq[tuple[bank: int, address: int, data: seq[byte]]]
+  if text.contains("; chip:"):
+    for part in text.split("; chip:"):
+      let trimmed = part.strip()
+      if trimmed.len == 0: continue
+      var bank = 0
+      var lines = trimmed.splitLines()
+      let header = lines[0]
+      for item in header.splitWhitespace():
+        if item.startsWith("bank="):
+          bank = parseInt(item[5 .. ^1])
+      let asmSource = lines[1 .. ^1].join("\n")
+      for seg in assemble(asmSource):
+        chips.add (bank, seg.loadAddress, seg.data)
+  else:
+    for seg in assemble(text):
+      chips.add (0, seg.loadAddress, seg.data)
+  makeCrt(chips)
+
 proc writeSnippetFile(dir, name, text: string) =
   ## Writes a file for a short snippet: a .prg is assembled from the text, a
-  ## .bin too but without the load address, anything else is written as it
-  ## is.
+  ## .bin too but without the load address, a .crt as a cartridge image,
+  ## anything else is written as it is.
   if name.endsWith(".prg"):
     writeFile(dir / name, cast[string](prg(assemble(text))))
   elif name.endsWith(".bin"):
     writeFile(dir / name, cast[string](prg(assemble(text))[2 .. ^1]))
+  elif name.endsWith(".crt"):
+    writeFile(dir / name, cast[string](crt(text)))
   else:
     writeFile(dir / name, text)
 
@@ -119,14 +174,20 @@ proc loadedMemory(dir: string, lines: seq[string]): seq[int] =
       if address == -1:
         address = int(bytes[0]) or int(bytes[1]) shl 8
       data = bytes[2 .. ^1]
+    elif words[1].endsWith(".crt"):
+      var rest = words[2 .. ^1]
+      let image = takeImage(words[1], rest)
+      let (loadAddr, chipData) = imageBytes(dir / words[1], image)
+      address = loadAddr
+      data = chipData
     else:
       data = bytes[offset ..< (if size == -1: bytes.len else: offset + size)]
     for i in 0 ..< min(data.len, 0x10000 - address):
       result[address + i] = int(data[i])
 
 proc runImages(dir: string): seq[(string, seq[string])] =
-  ## For each deflower line of the snippet's test.flo whose file is a .prg
-  ## or .bin, the name of its .asm and its deflower and load lines.
+  ## For each deflower line of the snippet's test.flo whose file is a .prg,
+  ## .bin or .crt, the name of its .asm and its deflower and load lines.
   for line in readFile(dir / "test.flo").splitLines:
     let words = line.splitWhitespace
     if words.len < 2:
@@ -135,7 +196,7 @@ proc runImages(dir: string): seq[(string, seq[string])] =
       result.add (words[1].splitFile.name & ".asm", @[line])
     elif words[0] == "load" and result.len > 0:
       result[^1][1].add line
-  result = result.filterIt(it[1][0].splitWhitespace[1].splitFile.ext in [".prg", ".bin"] and
+  result = result.filterIt(it[1][0].splitWhitespace[1].splitFile.ext in [".prg", ".bin", ".crt"] and
       fileExists(dir / it[1][0].splitWhitespace[1]))
 
 proc assertReassembles(dir: string) =
