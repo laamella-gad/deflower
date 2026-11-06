@@ -360,7 +360,7 @@ proc printInstruction(f: var AssemblyFileFormat, area: Area, subject: Subject) =
       case instruction.addressingMode
       of AddressingMode.IndX: "(" & nameForAddress(byte1, 2, subject) & ", x)"
       of AddressingMode.IndY: "(" & nameForAddress(byte1, 2, subject) & "), y"
-      of AddressingMode.Relative: nameForFlow(area, area.address + toSignedByte(byte1) + 2, subject)
+      of AddressingMode.Relative: nameForFlow(area, branchTarget(area.address, byte1), subject)
       of AddressingMode.Indirect: "(" & nameForAddress(word, 4, subject) & ")"
       of AddressingMode.Absolute:
         if subject.bankedTarget(area) != -1: nameForFlow(area, word, subject)

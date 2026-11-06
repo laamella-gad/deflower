@@ -1,0 +1,44 @@
+>>> Issue 0133: a branch wraps around $ffff, as the 6502's program counter
+does: back from $0000 to $fffc, and forward from $fffd to $0000. The trace
+follows both, and the output prints them as normal branches, which 64tass
+assembles the same way. An instruction whose operand would run past $ffff
+isn't decoded. <<<
+*=$0000
+		bne $fffc
+		rts
+===
+deflower test.prg
+load high.bin at $fffc
+$0000 code start
+===
+; file: high.bin
+*=$fffc
+		nop
+		bne $0000
+		.byte $ad
+^^^
+warning: $ffff: the instruction runs past the image, not decoded
+Writing out/test.asm
+Writing out/test.map
+Verify out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 1 gap
+gap $ffff-$10000
+~~~
+
+*=$0000
+
+; jumped to by: $fffd
+start:
+		bne lFFFC
+		rts 
+*=$fffc
+
+; jumped to by: start
+lFFFC:
+		nop 
+		bne start
+~~~
+--- test.map
+$0000-$0003 code start
+$fffc-$ffff code lFFFC
+$ffff-$10000 gap
+vvv

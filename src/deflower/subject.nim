@@ -440,7 +440,7 @@ proc byteAt*(subject: Subject, address: int): int =
   subject.memory[address].data
 
 proc wordAt*(subject: Subject, address: int): int =
-  subject.byteAt(address) + 256 * subject.byteAt(address + 1)
+  subject.byteAt(address) + 256 * subject.byteAt((address + 1) and 0xffff)
 
 proc longAt*(subject: Subject, address: int): int =
   subject.wordAt(address) + 256 * 256 * subject.byteAt(address + 2)
@@ -696,7 +696,7 @@ proc target*(area: Area, subject: Subject): int =
   of AddressingMode.Absolute, AddressingMode.AbsoluteX, AddressingMode.AbsoluteY, AddressingMode.Indirect:
     word(byte1, subject.byteAt(area.address + 2))
   of AddressingMode.Relative:
-    area.address + toSignedByte(byte1) + 2
+    branchTarget(area.address, byte1)
   of AddressingMode.Immediate, AddressingMode.Jam, AddressingMode.Accumulator, AddressingMode.None:
     -1
 

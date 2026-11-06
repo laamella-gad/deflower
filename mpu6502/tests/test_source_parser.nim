@@ -101,6 +101,16 @@ forward:
 far:    rts
 """) == "line 2: branch target is 200 bytes away, out of range"
 
+  test "branches wrap around $ffff, as in 64tass":
+    check assembleOne("""
+*=$0000
+        bne $ffd7
+""") == @[0xd0, 0xd5]
+    check assembleOne("""
+*=$fffd
+        bne $000f
+""") == @[0xd0, 0x10]
+
   test "illegal opcodes and aliases":
     check assembleOne("""
 *=$c000

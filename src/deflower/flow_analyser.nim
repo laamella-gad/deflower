@@ -110,7 +110,7 @@ proc absoluteOperand(subject: Subject, address: int): int =
   word(subject.memory[address + 1].data, subject.memory[address + 2].data)
 
 proc relativeOperand(subject: Subject, address: int): int =
-  address + toSignedByte(subject.memory[address + 1].data) + 2
+  branchTarget(address, subject.memory[address + 1].data)
 
 proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
   let startAddress = entry.address
@@ -141,7 +141,7 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
   if subject.runsIntoExistingArea(address, instruction):
     return
   subject.registerArea(newInstructionArea(address, instruction))
-  let next = address + instruction.addressingMode.totalBytes
+  let next = (address + instruction.addressingMode.totalBytes) and 0xffff
   case instruction.opcode
   of Opcode.RTS, Opcode.RTI, Opcode.BRK:
     discard
@@ -166,7 +166,7 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
       let addrLocation = subject.absoluteOperand(address)
       subject.ensureLabelled(addrLocation, "a", address)
       let existing = subject.peek(addrLocation)
-      if existing == nil or existing.isPlaceholder:
+      if addrLocation < 0xffff and (existing == nil or existing.isPlaceholder):
         subject.registerArea(newDataArea(addrLocation, dtAddr, false, "", 0))
       if subject.memory[addrLocation].loaded and subject.memory[(addrLocation + 1) and 0xffff].loaded:
         subject.addPotentialCodeLocation(subject.wordAt(addrLocation), true, address)

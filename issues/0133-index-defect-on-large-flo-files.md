@@ -1,7 +1,6 @@
 ---
 title: A branch past $0000 or $ffff crashes with an IndexDefect
-status: open
-priority: high
+status: done
 labels: bug, crash
 ---
 
@@ -40,3 +39,7 @@ Done when:
 - No address arithmetic on memory goes outside $0000-$ffff.
 - A branch or operand that crosses $0000/$ffff gives a warning (or is followed, per the decision), not a crash, and the output reassembles.
 - Short snippets for a branch back from `$0000`, a branch forward past `$ffff`, and an instruction whose operand bytes run past `$ffff`.
+
+## Closing note
+
+A branch target and the address after an instruction now wrap around $ffff, as the 6502's program counter does: mpu6502's `branchTarget`, used by the tracer, `target` and the output. The output prints a wrapped branch as a normal one (`bne lFFFC` at $0000), and mpu6502's assembler wraps the branch distance as 64tass does (`branchDistance`), so it reassembles. `wordAt` reads its high byte from $0000 for $ffff, and `jmp ($ffff)` no longer marks a pointer that would run past $ffff. An instruction whose operand would run past $ffff was already refused with "the instruction runs past the image, not decoded". Snippet `short/branchwrap.txt`.

@@ -2,7 +2,7 @@
 ## segments of bytes. Values are 32-bit and wrap like a Java int.
 
 import std/[options, tables]
-import specification, segment
+import byte_manipulation, specification, segment
 
 type
   AssemblerError* = object of CatchableError
@@ -169,7 +169,7 @@ proc assembleTo(assemblable: Assemblable, data: var seq[byte]) =
             assemblable.where & "the operand of " & opcodeName[selectedOpcode] & " is undefined")
       var oper = operand.get
       if assemblable.relative:
-        oper = oper -% (assemblable.address.get +% 2)
+        oper = typeof(oper)(branchDistance(int(assemblable.address.get), int(oper)))
         if oper < -128 or oper > 127:
           raise newException(AssemblerError,
               assemblable.where & "branch target is " & $oper & " bytes away, out of range")
