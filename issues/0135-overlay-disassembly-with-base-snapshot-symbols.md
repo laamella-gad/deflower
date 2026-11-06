@@ -1,40 +1,56 @@
 ---
-title: Disassemble overlays using a snapshot memory image as environment
+title: Use a snapshot's bytes as background memory when disassembling an overlay
 status: open
-priority: high
+priority: medium
 labels: enhancement
 ---
 
-In complex C64 multi-load games (such as the SSI Gold Box series, which features 51 separate overlay files), overlays cannot be disassembled cleanly in complete isolation.
+Multi-load games (the SSI Gold Box games have ~50 overlay files) keep a resident engine in memory and load overlays over part of it. An overlay calls into the engine, reads its tables and jumps through its vectors.
 
-When an overlay (e.g. `COMBAT.bin`, `DUNGEON.bin`, `MDRIVER.bin`) runs:
-1. It relies on the resident game engine located in memory below `$3BEA` and above `$BA00`.
-2. It calls resident helper subroutines via `JSR` and jumps through resident vectors.
-3. It accesses initialized Zero Page variables and hardware registers.
+## What works today
 
-Today, disassembling an overlay file requires either:
-- Running Deflower on the overlay binary alone: this produces hundreds of `warning: jsr $xxxx goes into memory the image doesn't load`, leaves targets as raw uninformative numbers (`l3CC3`), and cannot trace flow returning from or dispatched through resident routines.
-- Or loading the overlay on top of a `.vsf` snapshot via `load overlay.bin at $xxxx`: this replaces memory, but `runner.write` generates a single monolithic `.asm` file for the entire 64K snapshot rather than an isolated, modular assembly file for the overlay.
+Disassembling an overlay with an include of the resident labels:
+
+```flo
+deflower COMBAT.bin at $4000
+include resident.flo     ; label, code and data lines only, no deflower line
+$4000 code start
+```
+
+already gives:
+- calls and data accesses into the engine print the resident names (`jsr engine_print`), without "memory the image doesn't load" warnings;
+- included data lines on memory the overlay doesn't load print as `.virtual`, and only when used;
+- `code` lines with parameters and `noreturn` apply at the overlay's call sites;
+- the `.asm` holds only the overlay.
+
+(Issue 0137 is about sharing such a label file with the resident engine's own `.flo` file.)
+
+## What's missing: the resident bytes
+
+The tracer only knows the overlay's bytes. Everything that depends on the value of resident memory fails:
+- `jmp (vector)` through a resident vector isn't followed;
+- address setups and lo/hi tables that live in resident memory can't be read;
+- `--find`/`--dump` on the overlay can't see the engine.
+
+Loading the overlay on top of a snapshot (`deflower game.vsf` + `load COMBAT.bin at $4000`) has the bytes, but the output is one `.asm` for all 64K, and the resident engine's code gets traced and printed again in every overlay's run.
 
 ## Proposal
 
-Allow an overlay disassembly run to inherit an execution environment from a base image (such as a `.vsf` snapshot or resident `.flo`), where:
-- The base image provides memory bytes, labels, and data declarations as background context.
-- External calls from the overlay into the base image resolve to the base image's declared labels (`game_loop`, `irq_handler`, `file_loader`, etc.) rather than emitting warnings or `lXXXX` placeholders.
-- The output assembly (`out/<overlay>.asm`) only emits code and data belonging to the overlay itself (plus `.include "resident.flo"` or label definitions), rather than dumping all 64 KB of the base snapshot.
+A way to load background memory: bytes the tracer and the readers use, but which are no part of the output (like memory the image doesn't load today, only with values). E.g.:
 
-## Syntax ideas
-
-```flo
-deflower COMBAT.bin at $4000 in poolrad.vsf
-```
-or:
 ```flo
 deflower COMBAT.bin at $4000
-environment poolrad.flo
+background poolrad.vsf
+include resident.flo
 ```
 
+Questions to decide:
+- The syntax: a `background` line, or an option on `load`.
+- What the tracer does when a flow reaches background memory: stop there as it does on unloaded memory (most likely), or trace it without printing it.
+- Verify: background bytes aren't emitted, so they don't count as gaps.
+- Overlap with 0058 (a region in a separate `.asm` file): that one keeps one run and splits the output; this one keeps the runs apart.
+
 Done when:
-- An overlay binary can be disassembled against a snapshot environment.
-- External JSRs and data accesses in the overlay resolve to labels defined in the environment.
-- The emitted assembly file contains only the overlay's code and data.
+- An overlay run can read a snapshot's (or another file's) bytes as background without emitting them.
+- `jmp (vector)` through a background vector is followed when the target is in the overlay, and named when it isn't.
+- The `.asm` holds only the overlay's code and data, and verifies.

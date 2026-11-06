@@ -1,34 +1,34 @@
 ---
-title: Export labels and definitions as reusable .flo includes
+title: Include a .flo file that starts a run, for its annotation lines
 status: open
 priority: medium
 labels: enhancement
 ---
 
-Deflower supports `include <file.flo>` (via [0078](0078-include-shared-flo-definitions.md)), which reads another `.flo` file's definitions as weak lines that fill in uncovered memory.
+A program with a resident engine and many overlays (see 0135) wants the engine's labels in every overlay's `.flo` file. `include` reads another `.flo` file's lines as weak lines, but an included file can't start a run:
 
-In large multi-component projects (like an RPG with a resident engine and 50+ overlays), the resident engine's labels (routines, tables, zero page pointers, I/O registers) need to be shared across every overlay `.flo` file.
+```
+line 1: an included file can't start a run
+```
 
-Today, there is no automated way to extract the labeled definitions from a working `.flo` file to create a shared include file. Users must manually copy lines or maintain duplicated lists of labels across dozens of `.flo` files. If a routine is renamed or newly discovered in the main snapshot, every other `.flo` file has to be manually updated.
+So `include resident.flo` from an overlay's `.flo` file fails when `resident.flo` disassembles the engine itself.
+
+## Today's workaround
+
+Move the engine's annotation lines into `resident_labels.flo`, without a `deflower` line, and include it both from `resident.flo` (after its `deflower` line) and from each overlay. A rename happens in one place. The cost: the engine's own lines become weak in its own run, and you edit a file other than the one with the `deflower` line.
 
 ## Proposal
 
-Add a command or export option to generate a clean includeable `.flo` file containing all non-local labels and area definitions from an existing `.flo` or analysed Subject:
+Let `include` read a `.flo` file that starts runs: skip its `deflower` and `load` lines and take the annotation lines of its first run (or of all its runs?) as weak lines.
 
-```sh
-deflower --export-symbols poolrad.flo [out/resident_symbols.flo]
-```
+This replaces the first version of this issue, generating a symbols file (`--export-symbols`). A generated file goes stale with every edit, and a run's analysed labels include auto labels (`lXXXX`, `dXXXX`) that are noise.
 
-Or a directive inside the `.flo` file:
-```flo
-export symbols resident_symbols.flo
-```
-
-The exported file contains:
-- All labels and data types defined on the resident image.
-- Formatted as clean `.flo` lines suitable for `include resident_symbols.flo`.
-- Marked or usable weakly so that including files can override specific definitions if needed.
+To decide:
+- Which runs' lines count when the file has more than one `deflower` line.
+- Whether the included file's own includes come along (probably yes, as now).
+- What happens to `export` on included data lines (probably ignored, as for any include today).
 
 Done when:
-- A command or directive can export the symbols of an analysed run to a `.flo` include file.
-- The exported `.flo` file can be included by other `.flo` files without warnings.
+- An overlay's `.flo` file can `include` the engine's `.flo` file and gets its names, without warnings.
+- The watcher reruns the overlay when the engine's `.flo` file changes (it watches includes already).
+- Snippets, README.md and help.txt.

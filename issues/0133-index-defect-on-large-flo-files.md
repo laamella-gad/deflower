@@ -1,82 +1,42 @@
 ---
-title: IndexDefect on large .flo files with many code entry points
+title: A branch past $0000 or $ffff crashes with an IndexDefect
 status: open
 priority: high
 labels: bug, crash
 ---
 
-Deflower crashes with an unhandled `IndexDefect` exception when processing certain `.flo` files that define many code entry points (300+).
-
-## Error
+Deflower crashes when the tracer decodes a branch whose target lies outside $0000-$ffff:
 
 ```
-IndexDefect: index -41 not in 0 .. 65535
+Error: unhandled exception: index -41 not in 0 .. 65535 [IndexDefect]
 ```
 
-The negative index (`-41`) indicates an address/index calculation that underflows, likely from subtracting one address from another in the wrong order, or from an overflow/underflow in a fixed-size buffer.
-
-## Affected Files
-
-5 out of 51 Pool of Radiance C64 ROM files fail:
-
-- `HEADXX` (15,207 bytes)
-- `SECSET07`
-- `SPELLN00`
-- `SQRDATA05` (2,857 bytes — smallest failing file)
-- `SECSET02`
-
-These files have 300+ code entry points defined in the `.flo` file.
+Reported on 5 of 51 Pool of Radiance overlay files with 300+ `code` lines. The number of entry points has nothing to do with it: the crash needs only one branch that leaves 64K. The `.flo` files loaded the overlays `at $0000`, which is likely the wrong address anyway, and put a backward branch near the start of memory.
 
 ## Reproduction
 
-1. Extract a binary file from a C64 EasyFlash cartridge ROM (e.g., `HEADXX.bin`, 15,207 bytes).
-2. Create a `.flo` file with hundreds of code entry points:
-
 ```
-deflower HEADXX.bin at $0000
-$0000 code func_0000
-$0004 code func_0004
-$0010 code func_0010
-... (300+ more code entries)
-$3ABB-$3B66 byte data_section
+; a.bin: d0 d5 60  (bne -43 at $0000)
+deflower a.bin at $0000
+$0000 code start
 ```
 
-3. Run `deflower HEADXX.flo`.
+gives `index -41`. `b.bin` = `d0 10 60` loaded `at $fffd` gives `index 65551`.
 
-## Workaround
+## Cause
 
-Removing most code entry points and keeping only a minimal `.flo` (just the `deflower` line and a data section) allows Deflower to process the file successfully.
+`flow_analyser.relativeOperand` (`address + offset + 2`) doesn't wrap. `absoluteOperand` reads `address + 1` and `address + 2` without wrapping either, so an instruction at `$fffe`/`$ffff` probably fails the same way. Look for other `address + n` reads of `subject.memory` too: cross references, finders, the result writer.
 
-## Suspected Cause
+## Open question: the output
 
-The flow analyzer may be computing an address that underflows when:
+On a real 6502 the program counter wraps, so the branch at `$0000` goes to `$ffd7`. Tracing can follow it with `and $ffff`. The output then has to reassemble, but mpu6502's assembler rejects the branch ("branch target is -65577 bytes away, out of range"), and 64tass probably does too. The options are:
+- don't follow a wrapping branch: warn, and print the instruction as `.byte`s with the instruction in a comment, like an opcode that doesn't reassemble;
+- follow it, wrap the address, and print it as `.byte`s;
+- teach mpu6502 to wrap branches, if 64tass does.
 
-- A code entry point's traced instructions reference addresses outside the loaded binary.
-- The number of code entry points exceeds some internal buffer or array size.
-- Cross-references between many code regions cause an index calculation to go negative.
-
-The `IndexDefect` exception comes from Nim's standard library — it's raised when array indexing goes out of bounds.
-
-## Expected Behavior
-
-Deflower should either:
-
-1. Handle the error gracefully with a clear error message pointing to the problematic entry point.
-2. Process the file successfully regardless of the number of code entry points.
-
-## Environment
-
-Deflower built from source (commit `d47cbc7`), Nim compiler, Linux x86_64.
-
-## Root Cause Identified
-
-The negative index (`-41`) occurs when code is declared near address `$0000` (in the reproduction: `deflower HEADXX.bin at $0000`).
-
-When instructions in that region contain backward relative branches (for example, a branch with offset `$D7` / `-41` bytes), or when address calculations in the flow analyser compute an address offset backwards past address `$0000`, the subtraction underflows below zero (`0 - 41 = -41`). Because Nim arrays for 64K memory are typed `array[0 .. 65535, MemoryLocation]`, accessing array index `-41` triggers an unhandled `IndexDefect`.
-
-Fix: enforce 16-bit modulo wrapping `(addr and 0xFFFF)` across all relative branch destinations and address offset arithmetic in `flow_analyser.nim`, ensuring addresses wrap cleanly within `0 .. 65535`.
+Decide before fixing.
 
 Done when:
-- The root cause of the negative index is identified and fixed.
-- Large `.flo` files with 300+ code entry points are processed without crash.
-- A test snippet covers this scenario (or the affected Pool of Radiance files are used as test cases).
+- No address arithmetic on memory goes outside $0000-$ffff.
+- A branch or operand that crosses $0000/$ffff gives a warning (or is followed, per the decision), not a crash, and the output reassembles.
+- Short snippets for a branch back from `$0000`, a branch forward past `$ffff`, and an instruction whose operand bytes run past `$ffff`.
