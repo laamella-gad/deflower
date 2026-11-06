@@ -306,4 +306,4 @@ WS      : [ \t]+ -> skip ;
 
 Illegal opcodes need 64tass's `-i` (`--6502`) option: `64tass -i -o game.prg out/game.asm`.
 
-The warnings point at suspect spots without stopping the output, as `warning: $addr: text`: a flow into data, into the middle of an instruction or into memory the binary doesn't load, a `jsr` that returns into data, an instruction that runs into another area or past the end of the binary, a jam, a data line on memory the binary doesn't load, and an operand that refers into an `untouched_` or `unused_` range of the skeleton.
+The warnings point at suspect spots without stopping the output, as `warning: $addr: text`: a flow into data, into the middle of an instruction or into memory the binary doesn't load, a `jsr` that returns into data, an instruction that runs into another area or past the end of the binary, a jam, a `jmp ($xxff)`, which reads its high byte from `$xx00` as the 6502 does (both pointer bytes become `.byte`s, the high one with a comment naming the pointer), a data line on memory the binary doesn't load, and an operand that refers into an `untouched_` or `unused_` range of the skeleton.

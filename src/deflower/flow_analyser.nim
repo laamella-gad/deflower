@@ -112,6 +112,12 @@ proc absoluteOperand(subject: Subject, address: int): int =
 proc relativeOperand(subject: Subject, address: int): int =
   branchTarget(address, subject.memory[address + 1].data)
 
+proc markFree(subject: Subject, address: int, dataType: DataType) =
+  ## Marks a pointer at `address` as data, unless an area already covers it.
+  let existing = subject.peek(address)
+  if existing == nil or existing.isPlaceholder:
+    subject.registerArea(newDataArea(address, dataType, false, "", 0))
+
 proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
   let startAddress = entry.address
   let memoryLocation = subject.memory[startAddress]
@@ -164,12 +170,21 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
       # KERNAL vector, keeps its area, and one the image doesn't load holds
       # no address to follow.
       let addrLocation = subject.absoluteOperand(address)
+      let highLocation = pointerHighByte(addrLocation)
       subject.ensureLabelled(addrLocation, "a", address)
-      let existing = subject.peek(addrLocation)
-      if addrLocation < 0xffff and (existing == nil or existing.isPlaceholder):
-        subject.registerArea(newDataArea(addrLocation, dtAddr, false, "", 0))
-      if subject.memory[addrLocation].loaded and subject.memory[(addrLocation + 1) and 0xffff].loaded:
-        subject.addPotentialCodeLocation(subject.wordAt(addrLocation), true, address)
+      if highLocation == addrLocation + 1:
+        subject.markFree(addrLocation, dtAddr)
+      else:
+        # Issue 0139: the 6502 doesn't carry into the pointer's high byte,
+        # so the two bytes are a page apart.
+        subject.warn(address, "jmp (" & asHexWord(addrLocation) & ") reads its high byte from " &
+            asHexWord(highLocation) & ", not " & asHexWord((addrLocation + 1) and 0xffff) & ", as the 6502 does")
+        subject.ensureLabelled(highLocation, "a", address)
+        subject.markFree(addrLocation, dtByte)
+        subject.markFree(highLocation, dtByte)
+      if subject.memory[addrLocation].loaded and subject.memory[highLocation].loaded:
+        subject.addPotentialCodeLocation(word(subject.byteAt(addrLocation), subject.byteAt(highLocation)), true,
+            address)
     else:
       subject.addPotentialCodeLocation(subject.absoluteOperand(address), true, address)
   of Opcode.BCC, Opcode.BCS, Opcode.BEQ, Opcode.BMI, Opcode.BNE, Opcode.BPL, Opcode.BVC, Opcode.BVS:

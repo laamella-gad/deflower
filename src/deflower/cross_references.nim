@@ -21,6 +21,9 @@ type
     referrersByBankedAddress: Table[int, Referrers]
       ## The references to banked names (issue 0102), by their address: the
       ## RAM's own label there may have references of its own.
+    pointersByHighByteAddress: Table[int, seq[string]]
+      ## The pointers whose high byte a `jmp ($xxff)` reads a page back
+      ## (issue 0139), by the label address of that byte.
 
 const
   writes = {Opcode.STA, Opcode.STX, Opcode.STY, Opcode.SAX, Opcode.AHX, Opcode.SHX, Opcode.SHY, Opcode.TAS}
@@ -77,6 +80,23 @@ proc addName(referrers: var Referrers, kind: ReferenceKind, name: string) =
   if name notin referrers[kind]:
     referrers[kind].add name
 
+proc labelAddress(subject: Subject, address: int): int =
+  ## The address of the label a reference to `address` is listed at, or -1.
+  let area = subject.peek(address)
+  if area != nil: area.labelAddressFor(address, subject)
+  elif subject.memory[address].label != nil: address
+  else: -1
+
+proc addHighByte(references: var CrossReferences, pointer: int, subject: Subject) =
+  let labelAddress = subject.labelAddress(pointerHighByte(pointer))
+  if labelAddress == -1:
+    return
+  let name = subject.memory[pointer].labelName
+  let line = "high byte of the pointer at " & (if name.len > 0: name else: asHexWord(pointer))
+  var lines = addr references.pointersByHighByteAddress.mgetOrPut(labelAddress, @[])
+  if line notin lines[]:
+    lines[].add line
+
 proc add(references: var CrossReferences, area: Area, subject: Subject) =
   var target = area.target(subject)
   let named = area.address in subject.selfModLabels
@@ -85,6 +105,8 @@ proc add(references: var CrossReferences, area: Area, subject: Subject) =
     target = subject.selfModLabels[area.address]
   elif target == -1 or subject.operandModified(area.address):
     return
+  if area.instruction.addressingMode == AddressingMode.Indirect and pointerHighByte(target) != target + 1:
+    references.addHighByte(target, subject)
   let referrerAddress = referrerAddress(area, subject)
   let referrer = if referrerAddress != -1: subject.memory[referrerAddress].labelName else: asHexWord(area.address)
   let banked = subject.memory[target].banked
@@ -92,10 +114,7 @@ proc add(references: var CrossReferences, area: Area, subject: Subject) =
       else: subject.bankedTarget(area) != -1):
     references.referrersByBankedAddress.mgetOrPut(target, default(Referrers)).addName(area.instruction.kind, referrer)
     return
-  let targetArea = subject.peek(target)
-  let labelAddress = if targetArea != nil: targetArea.labelAddressFor(target, subject)
-                     elif subject.memory[target].label != nil: target
-                     else: -1
+  let labelAddress = subject.labelAddress(target)
   if labelAddress == -1 or labelAddress == referrerAddress:
     return
   references.referrersByLabelAddress.mgetOrPut(labelAddress, default(Referrers)).addName(area.instruction.kind,
@@ -119,8 +138,9 @@ proc lines(referrers: Referrers): seq[string] =
 proc linesFor*(references: CrossReferences, address: int): seq[string] =
   ## The comment lines listing the references to the label at `address`,
   ## one per kind, or none.
+  result = references.pointersByHighByteAddress.getOrDefault(address)
   if address in references.referrersByLabelAddress:
-    result = lines(references.referrersByLabelAddress[address])
+    result.add lines(references.referrersByLabelAddress[address])
 
 proc bankedLinesFor*(references: CrossReferences, address: int): seq[string] =
   ## The comment lines listing the jumps and calls to the banked name at

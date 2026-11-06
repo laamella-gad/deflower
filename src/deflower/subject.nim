@@ -442,6 +442,11 @@ proc byteAt*(subject: Subject, address: int): int =
 proc wordAt*(subject: Subject, address: int): int =
   subject.byteAt(address) + 256 * subject.byteAt((address + 1) and 0xffff)
 
+func pointerHighByte*(pointer: int): int =
+  ## Where `jmp (pointer)` reads the high byte of its destination: the next
+  ## address, but in the same page, as on the 6502 (issue 0139).
+  (pointer and 0xff00) or ((pointer + 1) and 0xff)
+
 proc longAt*(subject: Subject, address: int): int =
   subject.wordAt(address) + 256 * 256 * subject.byteAt(address + 2)
 

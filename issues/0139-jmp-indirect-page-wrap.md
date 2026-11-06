@@ -1,7 +1,6 @@
 ---
 title: jmp ($xxff) reads its high byte from $xx00, as on the 6502
-status: open
-priority: low
+status: done
 labels: bug
 ---
 
@@ -36,3 +35,7 @@ Deflower traces to $c300 instead of $c200.
 ## Done when
 
 The tracer follows the destination the 6502 jumps to for `jmp ($xxff)`, the pointer bytes are marked as decided above, and a short snippet covers `jmp ($c0ff)` and `jmp ($ffff)`.
+
+## Closing note
+
+The tracer reads the high byte of a `jmp (indirect)` pointer from `pointerHighByte` (subject.nim): the next address in the same page. For a pointer at $xxff it follows the destination the 6502 jumps to, marks both pointer bytes as `.byte` areas where they are still free, labels the high byte, and warns: `jmp ($c0ff) reads its high byte from $c000, not $c100, as the 6502 does`. `cross_references` prints `; high byte of the pointer at aC0FF` above the high byte's label. `jmp ($ffff)` reads $ffff and $ff00. Snippet `short/jmpindirectpage.txt`.
