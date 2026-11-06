@@ -1,0 +1,14 @@
+>>> An EasyFlash .crt with bank, its chips joined; ultimax at power-on, so
+no BASIC or KERNAL includes (issue 0134). <<<
+cartridge/easyflash.crt bank 1
+^^^
+; easyflash.crt: EasyFlash cartridge "EASYFLASH TEST"
+; EXROM 1, GAME 0 at power-on: ultimax: $8000-$9fff and $e000-$ffff, BASIC and KERNAL out
+; 4 chips in banks 0-1
+; bank 1: ROM $8000-$a000, ROM $a000-$c000
+; loads at $8000-$c000
+deflower easyflash.crt bank 1
+include c64_zeropage.flo
+include c64_system.flo
+include c64_io.flo
+vvv

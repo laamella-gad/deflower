@@ -144,26 +144,21 @@ type
       ## True for a "selfmod" line (issue 0106): the label the operand of the
       ## self-modified instruction at the address names.
 
-  ChipKind* = enum
-    ctDefault
-    ctRoml
-    ctRomh
-
   ImageFile* = object
     ## A file to load into memory, as a 'deflower' or 'load' line gives it
-    ## (issue 0083): a .vsf, a .prg, a .bin or a .crt. -1 for an option not given.
+    ## (issue 0083): a .vsf, a .prg, a .bin or a .crt (issue 0134). -1 for
+    ## an option not given.
     name*: string
       ## Relative to the .flo file's directory.
-    address*: int
-      ## 'at': where it loads; a .prg's own load address otherwise.
-    offset*: int
-      ## 'from': the first byte of a .bin to load.
-    size*: int
-      ## 'size': how many bytes of a .bin to load.
     bank*: int
-      ## 'bank': the bank of a .crt to load.
-    chip*: ChipKind
-      ## 'roml' or 'romh': the chip half of a .crt bank.
+      ## 'bank': the bank of a .crt to load; bank 0 otherwise.
+    address*: int
+      ## 'at': where it loads; a .prg's or .crt chip's own load address
+      ## otherwise.
+    offset*: int
+      ## 'from': the first byte of a .bin or .crt bank to load.
+    size*: int
+      ## 'size': how many bytes of a .bin or .crt bank to load.
 
   DeflowerRun* = ref object
     ## One 'deflower <file>' line of a `.flo` file and the annotation lines

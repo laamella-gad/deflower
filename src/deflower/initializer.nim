@@ -1,10 +1,10 @@
-## Starts a disassembly: makes a .flo skeleton for a .vsf, .prg or .bin file
-## (issue 0072), with what is of interest for disassembling it. The facts
+## Starts a disassembly: makes a .flo skeleton for a .vsf, .prg, .bin or .crt
+## file (issue 0072), with what is of interest for disassembling it. The facts
 ## come as comments, then a `deflower` line, the code entries found, the
 ## memory that still holds VICE's power-on pattern or only zeroes, and the
 ## includes that match the banking.
 
-import std/[bitops, options, os, strutils]
+import std/[algorithm, bitops, options, os, strutils]
 import printing, loaders, subject, vicevcf
 
 const
@@ -30,6 +30,19 @@ const
     ## long on.
   minShare = 8
     ## A power-on run holds at least this share (1/n) of both $00 and $ff.
+  hardwareNames = ["normal", "Action Replay", "KCS Power Cartridge", "Final Cartridge III",
+      "Simons' BASIC", "Ocean", "Expert Cartridge", "Fun Play", "Super Games", "Atomic Power",
+      "Epyx Fastload", "Westermann Learning", "Rex Utility", "Final Cartridge I", "Magic Formel",
+      "C64 Game System", "Warp Speed", "Dinamic", "Zaxxon", "Magic Desk", "Super Snapshot V5",
+      "Comal-80", "Structured BASIC", "Ross", "Dela EP64", "Dela EP7x8", "Dela EP256",
+      "Rex EP256", "Mikro Assembler", "Final Cartridge Plus", "Action Replay 4", "Stardos",
+      "EasyFlash", "EasyFlash Xbank", "Capture", "Action Replay 3", "Retro Replay", "MMC64",
+      "MMC Replay", "IDE64", "Super Snapshot V4", "IEEE-488", "Game Killer", "Prophet64", "EXOS",
+      "Freeze Frame", "Freeze Machine", "Snapshot64", "Super Explode V5.0", "Magic Voice",
+      "Action Replay 2", "MACH 5", "Diashow-Maker", "Pagefox", "Kingsoft", "Silverrock 128K",
+      "Formel 64", "RGCD"]
+    ## The hardware types of a .crt file's header, as VICE names them.
+  chipKinds = ["ROM", "RAM", "flash ROM", "EEPROM"]
 
 type Initializer = object
   lines: seq[string]
@@ -129,6 +142,70 @@ proc readProgram(s: var Initializer, file: string, image: ImageFile) =
     s.lines.add "; BASIC stub: SYS " & $stub.get[1]
     s.rangeLines.add "$" & h(load, 4) & "-$" & h(stub.get[0], 4) & " byte basic_stub"
     s.codeEntries.add (stub.get[1], "start")
+
+proc ranges(numbers: seq[int]): string =
+  ## Sorted numbers as "0-3, 5, 7-8".
+  var parts: seq[string]
+  var i = 0
+  while i < numbers.len:
+    var j = i
+    while j + 1 < numbers.len and numbers[j + 1] == numbers[j] + 1:
+      inc j
+    parts.add(if j == i: $numbers[i] else: $numbers[i] & "-" & $numbers[j])
+    i = j + 1
+  parts.join(", ")
+
+proc cartridgeEntry(s: var Initializer, target: int, label: string) =
+  ## A code entry for a cartridge vector, when the target is loaded.
+  if s.memory[target] >= 0:
+    s.codeEntry(target, label)
+
+proc readCartridgeImage(s: var Initializer, file: string, image: ImageFile) =
+  ## The hardware, the banking it starts with, the banks, and the entries
+  ## of the bank loaded: the CBM80 start vectors, or the hardware vectors
+  ## when it replaces the KERNAL.
+  s.memory = readMemoryImage(file, image)
+  let cartridge = readCartridge(file)
+  let hardware = if cartridge.hardware < hardwareNames.len: hardwareNames[cartridge.hardware]
+      else: "hardware type " & $cartridge.hardware
+  s.lines.add "; " & image.name & ": " & hardware & " cartridge" &
+      (if cartridge.title.len > 0: " \"" & cartridge.title & "\"" else: "")
+  let lines = cartridge.exrom shl 1 or cartridge.game
+  const modes = ["16K: $8000-$bfff, BASIC out", "8K: $8000-$9fff",
+      "ultimax: $8000-$9fff and $e000-$ffff, BASIC and KERNAL out", "off"]
+  s.lines.add "; EXROM " & $cartridge.exrom & ", GAME " & $cartridge.game & " at power-on: " & modes[min(lines, 3)]
+  s.basic = lines == 1 or lines == 3
+  s.kernal = lines != 2
+  var banks: seq[int]
+  for chip in cartridge.chips:
+    if chip.bank notin banks:
+      banks.add chip.bank
+  banks.sort()
+  s.lines.add "; " & $cartridge.chips.len & (if cartridge.chips.len == 1: " chip in " else: " chips in ") & (if banks.len == 1: "bank " else: "banks ") & ranges(banks)
+  let bank = max(image.bank, 0)
+  var chips: seq[string]
+  for chip in cartridge.bankChips(bank):
+    chips.add (if chip.kind < chipKinds.len: chipKinds[chip.kind] else: "type " & $chip.kind & " chip") &
+        " $" & h(chip.address, 4) & "-$" & h(chip.address + chip.bytes.len, 4)
+  s.lines.add "; bank " & $bank & ": " & chips.join(", ")
+  let (load, bytes) = imageBytes(file, image)
+  s.lines.add "; loads at $" & h(load, 4) & "-$" & h(load + bytes.len, 4)
+  if s.word(0x8004) >= 0 and s.word(0x8006) >= 0 and s.memory[0x8008] >= 0 and
+      s.memory[0x8004 .. 0x8008] == @[0xc3, 0xc2, 0xcd, 0x38, 0x30]:
+    let cold = s.word(0x8000)
+    let warm = s.word(0x8002)
+    s.lines.add "; CBM80 at $8004: cold start $" & h(cold, 4) & ", warm start $" & h(warm, 4)
+    s.cartridgeEntry(cold, "cold_start")
+    s.cartridgeEntry(warm, "warm_start")
+  if s.word(0xfffa) >= 0 and s.word(0xfffc) >= 0 and s.word(0xfffe) >= 0:
+    const names = ["NMI", "reset", "IRQ"]
+    const labels = ["hardware_nmi", "reset", "hardware_irq"]
+    var vectors: seq[string]
+    for i in 0 ..< 3:
+      let target = s.word(0xfffa + 2 * i)
+      vectors.add names[i] & " $" & h(target, 4)
+      s.cartridgeEntry(target, labels[i])
+    s.lines.add "; hardware vectors at $fffa: " & vectors.join(", ")
 
 proc stack(s: var Initializer, sp: int) =
   if sp == 0xff:
@@ -411,10 +488,6 @@ proc text(image: ImageFile): string =
   result = image.name
   if image.bank != -1:
     result.add " bank " & $image.bank
-  if image.chip == ctRoml:
-    result.add " roml"
-  elif image.chip == ctRomh:
-    result.add " romh"
   if image.address != -1:
     result.add " at $" & h(image.address, 4)
   if image.offset != -1:
@@ -429,6 +502,8 @@ proc skeleton*(file: string, image: ImageFile): seq[string] =
   discard readMemoryImage(file, image)
   if image.name.isSnapshot:
     s.readSnapshot(file, image.name)
+  elif image.name.toLowerAscii.endsWith(".crt"):
+    s.readCartridgeImage(file, image)
   else:
     s.readProgram(file, image)
   s.lines.add "deflower " & image.text

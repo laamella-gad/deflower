@@ -1,5 +1,5 @@
->>> --dump works on a .crt with bank and roml/romh options (issue 0134). <<<
-test.crt bank 0 $8000-$8010
+>>> A .crt bank, across its two chips (issue 0134). <<<
+cartridge/easyflash.crt bank 1 $9ff8-$a008
 ^^^
-8000: 20 fd 8b 60 ea ea ea ea ea ea ea ea ea ea ea ea   ...............   .k ............
+9ff8: 00 00 00 00 00 00 00 00 ee 20 d0 4c 00 a0 00 00  ......... Pl. ..  @@@@@@@@. PL@ @@
 vvv

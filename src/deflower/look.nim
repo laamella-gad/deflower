@@ -5,7 +5,7 @@ import std/[algorithm, os, sets, strutils, unicode]
 import std/options
 import printing, loaders, subject, vicevcf
 
-# Dumper: hex-dumps a memory range of a .vsf or .prg file (issue 0097): 16
+# Dumper: hex-dumps a memory range of a loadable file (issue 0097): 16
 # bytes a line, from the start of the range, then the bytes as PETSCII and
 # as screen codes, to spot text. Both text columns read the bytes with the
 # lower/upper character set and show every character that has a printable
@@ -148,7 +148,7 @@ proc dumpColourRam*(file: string): seq[string] =
       text.add hexDigits(int(vic.colourRam[row * 40 + i]) and 0x0f, 1)
     result.add text
 
-# Finder: searches the memory of a .vsf or .prg file (issue 0099). A pattern
+# Finder: searches the memory of a loadable file (issue 0099). A pattern
 # of one number above $ff, or of one hex number with 3 or 4 digits, is an
 # address: found as a little-endian word (`addr`), as the address minus one
 # (`rta`, as an `rts` dispatch table holds it), and as its low and high byte
@@ -249,7 +249,7 @@ proc find*(file: string, image: ImageFile, pattern: seq[string], rangeText: stri
       if matches(memory, at, bounds[1], bytes):
         result.add hit(memory, at, "bytes")
 
-# TextFinder: lists the stretches of memory of a .vsf or .prg file that read
+# TextFinder: lists the stretches of memory of a loadable file that read
 # as text (issue 0100), in PETSCII (`ascii` in a .flo file) and in screen
 # codes (`screencode`), with the characters `--dump` shows. A stretch has at
 # least 6 characters besides spaces (or the minimum asked for), at least
@@ -352,28 +352,22 @@ proc takeOption(arguments: var seq[string], keyword: string): string =
   arguments.setLen(size - 2)
 
 proc takeImage*(file: string, arguments: var seq[string]): ImageFile =
-  ## The file with the options that come first in the arguments: at, from,
-  ## size, bank, roml, romh, as on a .flo file's deflower line (issue 0117,
-  ## 0134); removes them from the arguments.
+  ## The file with the "bank", "at", "from" and "size" options that come
+  ## first in the arguments, as on a .flo file's deflower line (issue 0117);
+  ## removes them from the arguments.
   result = imageFile(extractFilename(file))
-  while arguments.len > 0:
-    if arguments.len >= 2 and arguments[0] in ["at", "from", "size", "bank"]:
-      var value: int
-      try:
-        value = number(arguments[1])
-      except ValueError:
-        raise newException(ArgumentError, "Not a number for " & arguments[0] & ": " & arguments[1])
-      case arguments[0]
-      of "at": result.address = value
-      of "from": result.offset = value
-      of "size": result.size = value
-      of "bank": result.bank = value
-      arguments = arguments[2 .. ^1]
-    elif arguments[0] in ["roml", "romh"]:
-      result.chip = if arguments[0] == "roml": ctRoml else: ctRomh
-      arguments = arguments[1 .. ^1]
-    else:
-      break
+  while arguments.len >= 2 and arguments[0] in ["bank", "at", "from", "size"]:
+    var value: int
+    try:
+      value = number(arguments[1])
+    except ValueError:
+      raise newException(ArgumentError, "Not a number for " & arguments[0] & ": " & arguments[1])
+    case arguments[0]
+    of "bank": result.bank = value
+    of "at": result.address = value
+    of "from": result.offset = value
+    else: result.size = value
+    arguments = arguments[2 .. ^1]
 
 proc minimumLength(text: string): int =
   try:

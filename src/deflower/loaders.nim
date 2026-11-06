@@ -1,9 +1,10 @@
 ## Loads the files of a run into a Subject: the 64K RAM of a VICE snapshot,
-## a .prg at its load address, a .bin at a given one (issue 0083); and reads
+## a .prg at its load address, a .bin at a given one (issue 0083), a bank of
+## a .crt cartridge image at its chips' address (issue 0134); and reads
 ## one without a Subject, for the tools that look at a file without a .flo
 ## file.
 
-import std/[options, os, strutils]
+import std/[algorithm, options, os, strutils]
 import printing, subject, vicevcf
 
 proc readBytes(path: string): seq[byte] =
@@ -19,23 +20,23 @@ proc isSnapshot*(name: string): bool =
 
 proc imageFile*(name: string): ImageFile =
   ## A file without options.
-  ImageFile(name: name, address: -1, offset: -1, size: -1, bank: -1, chip: ctDefault)
+  ImageFile(name: name, bank: -1, address: -1, offset: -1, size: -1)
 
 proc imageProblem*(image: ImageFile, loaded: bool): string =
   ## What is wrong with loading this file with these options, or "": a .vsf
   ## as it is and only as the main file, a .prg at its own address or the
-  ## 'at' one, a .bin 'at' an address, a .crt with bank and chip, 'from' and
-  ## 'size' picking a part of it. `loaded` for a file loaded on top of the
-  ## main one.
+  ## 'at' one, a .bin 'at' an address, a .crt by bank, 'from' and 'size'
+  ## picking a part of a .bin or a bank. `loaded` for a file loaded on top
+  ## of the main one.
   let kind = image.name.kind
   if kind notin [".vsf", ".prg", ".bin", ".crt"]:
     "can't load " & image.name & ": not a .vsf, .prg, .bin or .crt file"
   elif kind == ".vsf" and loaded:
     "can't load a snapshot on top, only on the deflower line"
-  elif kind == ".vsf" and (image.address != -1 or image.offset != -1 or image.size != -1 or image.bank != -1 or image.chip != ctDefault):
-    "a .vsf takes no at, from or size"
-  elif kind != ".crt" and (image.bank != -1 or image.chip != ctDefault):
-    "bank, roml and romh are for a .crt, not a " & kind
+  elif kind == ".vsf" and (image.bank != -1 or image.address != -1 or image.offset != -1 or image.size != -1):
+    "a .vsf takes no bank, at, from or size"
+  elif kind != ".crt" and image.bank != -1:
+    "bank is for a .crt, not a " & kind
   elif kind == ".bin" and image.address == -1:
     image.name & " needs at <address>: a .bin has no load address"
   elif kind == ".prg" and (image.offset != -1 or image.size != -1):
@@ -51,121 +52,113 @@ proc loadAddress*(prg: openArray[byte]): int =
   int(prg[0]) or int(prg[1]) shl 8
 
 type
-  CrtChip = object
-    chipType: int
-    bank: int
-    loadAddress: int
-    romSize: int
-    data: seq[byte]
+  Chip* = object
+    ## A CHIP packet of a .crt file: a ROM (or RAM, flash) of one bank.
+    kind*: int
+      ## 0 ROM, 1 RAM, 2 flash ROM, 3 EEPROM.
+    bank*: int
+    address*: int
+    bytes*: seq[byte]
 
-proc readCrt(name: string, bytes: seq[byte]): seq[CrtChip] =
-  if bytes.len < 0x40:
-    raise newException(StateError, name & " is not a valid CRT file: too short")
-  const signature = "C64 CARTRIDGE   "
-  for i in 0 ..< 16:
-    if bytes[i] != byte(signature[i]):
-      raise newException(StateError, name & " is not a valid CRT file: wrong signature")
-  let headerLength = int(bytes[16]) shl 24 or int(bytes[17]) shl 16 or int(bytes[18]) shl 8 or int(bytes[19])
-  if headerLength < 0x40 or headerLength > bytes.len:
-    raise newException(StateError, name & " has an invalid CRT header length: " & $headerLength)
-  var pos = headerLength
-  while pos < bytes.len:
-    if pos + 16 > bytes.len:
-      raise newException(StateError, name & " has a truncated CHIP packet header at offset $" & hex(pos))
-    const chipSig = "CHIP"
-    for i in 0 ..< 4:
-      if bytes[pos + i] != byte(chipSig[i]):
-        raise newException(StateError, name & " has an invalid CHIP signature at offset $" & hex(pos))
-    let packetLength = int(bytes[pos + 4]) shl 24 or int(bytes[pos + 5]) shl 16 or
-        int(bytes[pos + 6]) shl 8 or int(bytes[pos + 7])
-    let chipType = int(bytes[pos + 8]) shl 8 or int(bytes[pos + 9])
-    let bank = int(bytes[pos + 10]) shl 8 or int(bytes[pos + 11])
-    let loadAddress = int(bytes[pos + 12]) shl 8 or int(bytes[pos + 13])
-    let romSize = int(bytes[pos + 14]) shl 8 or int(bytes[pos + 15])
-    if packetLength < 16 + romSize or pos + 16 + romSize > bytes.len:
-      raise newException(StateError, name & " has a truncated CHIP payload at offset $" & hex(pos))
-    let data = bytes[pos + 16 ..< pos + 16 + romSize]
-    result.add CrtChip(chipType: chipType, bank: bank, loadAddress: loadAddress, romSize: romSize, data: data)
-    pos += (if packetLength >= 16 + romSize: packetLength else: 16 + romSize)
-  if result.len == 0:
-    raise newException(StateError, name & " has no CHIP packets")
+  Cartridge* = object
+    ## A .crt file: the header, then the chips in file order.
+    title*: string
+    hardware*: int
+      ## The hardware type: 0 normal, 5 Ocean, 19 Magic Desk, 32 EasyFlash...
+    exrom*, game*: int
+      ## The lines at power-on: 0 active, 1 inactive.
+    chips*: seq[Chip]
 
-proc crtBytes(name: string, bytes: seq[byte], image: ImageFile): tuple[address: int, bytes: seq[byte]] =
-  let chips = readCrt(name, bytes)
-  let targetBank = if image.bank == -1: 0 else: image.bank
-  var bankChips: seq[CrtChip]
+const
+  cartridgeSignature = "C64 CARTRIDGE   "
+  chipSignature = "CHIP"
+
+proc bigEndian(bytes: seq[byte], at, count: int): int =
+  for i in at ..< at + count:
+    result = result shl 8 or int(bytes[i])
+
+proc hasText(bytes: seq[byte], at: int, text: string): bool =
+  if at + text.len > bytes.len:
+    return false
+  for i, c in text:
+    if bytes[at + i] != byte(c):
+      return false
+  true
+
+proc readCartridge*(path: string): Cartridge =
+  ## Reads a .crt file. Raises a StateError when it isn't one or is cut
+  ## short.
+  let bytes = readBytes(path)
+  let name = extractFilename(path)
+  if not bytes.hasText(0, cartridgeSignature) or bytes.len < 0x40:
+    raise newException(StateError, name & " is not a C64 cartridge image")
+  result.hardware = bigEndian(bytes, 0x16, 2)
+  result.exrom = int(bytes[0x18])
+  result.game = int(bytes[0x19])
+  for i in 0x20 ..< 0x40:
+    if bytes[i] == 0:
+      break
+    result.title.add char(bytes[i])
+  # Some files give $20 as the header's length, which is $40 all the same.
+  var position = max(bigEndian(bytes, 0x10, 4), 0x40)
+  # A few bytes of padding after the last chip are no chip.
+  while position + 16 <= bytes.len:
+    if not bytes.hasText(position, chipSignature):
+      raise newException(StateError, name & " has no CHIP packet at offset $" & hex(position))
+    let size = bigEndian(bytes, position + 14, 2)
+    let start = position + 16
+    if start + size > bytes.len:
+      raise newException(StateError, name & " is cut short in the CHIP packet at offset $" & hex(position))
+    result.chips.add Chip(kind: bigEndian(bytes, position + 8, 2), bank: bigEndian(bytes, position + 10, 2),
+        address: bigEndian(bytes, position + 12, 2), bytes: bytes[start ..< start + size])
+    position = max(position + bigEndian(bytes, position + 4, 4), start + size)
+
+proc bankChips*(cartridge: Cartridge, bank: int): seq[Chip] =
+  ## The chips of the bank, by address.
+  for chip in cartridge.chips:
+    if chip.bank == bank and chip.bytes.len > 0:
+      result.add chip
+  result.sort(proc (a, b: Chip): int = cmp(a.address, b.address))
+
+proc crtBytes(path: string, image: ImageFile): tuple[address: int, bytes: seq[byte]] =
+  ## The bank's chips, joined by address, as one block; `from` and `size`
+  ## pick a part of it, which loads where its first byte's chip puts it, or
+  ## 'at'. A part across chips that don't join up is an error.
+  let name = image.name
+  let bank = max(image.bank, 0)
+  let chips = readCartridge(path).bankChips(bank)
+  if chips.len == 0:
+    raise newException(StateError, name & " has no bank " & $bank)
+  var joined: seq[byte]
+  var starts: seq[int]
   for chip in chips:
-    if chip.bank == targetBank:
-      bankChips.add chip
-  if bankChips.len == 0:
-    raise newException(StateError, name & " has no bank " & $targetBank)
-
-  var selectedPayload: seq[byte]
-  var selectedAddress: int
-
-  case image.chip
-  of ctRoml:
-    var found = false
-    for chip in bankChips:
-      if chip.loadAddress in 0x8000 .. 0x9fff:
-        if chip.romSize > 0x2000:
-          selectedPayload = chip.data[0 ..< 0x2000]
-        else:
-          selectedPayload = chip.data
-        selectedAddress = chip.loadAddress
-        found = true
-        break
-    if not found:
-      raise newException(StateError, name & " bank " & $targetBank & " has no roml chip")
-  of ctRomh:
-    var found = false
-    for chip in bankChips:
-      if chip.loadAddress in 0xa000 .. 0xbfff or chip.loadAddress in 0xe000 .. 0xffff:
-        selectedPayload = chip.data
-        selectedAddress = chip.loadAddress
-        found = true
-        break
-    if not found:
-      for chip in bankChips:
-        if chip.loadAddress in 0x8000 .. 0x9fff and chip.romSize >= 0x4000:
-          selectedPayload = chip.data[0x2000 ..< min(chip.data.len, 0x4000)]
-          selectedAddress = 0xa000
-          found = true
-          break
-    if not found:
-      raise newException(StateError, name & " bank " & $targetBank & " has no romh chip")
-  of ctDefault:
-    if bankChips.len == 1:
-      selectedPayload = bankChips[0].data
-      selectedAddress = bankChips[0].loadAddress
-    else:
-      var pickIndex = -1
-      if image.address != -1 and (image.address in 0xa000 .. 0xbfff or image.address in 0xe000 .. 0xffff):
-        for i, chip in bankChips:
-          if chip.loadAddress in 0xa000 .. 0xbfff or chip.loadAddress in 0xe000 .. 0xffff:
-            pickIndex = i
-            break
-      if pickIndex == -1:
-        for i, chip in bankChips:
-          if chip.loadAddress in 0x8000 .. 0x9fff:
-            pickIndex = i
-            break
-      if pickIndex == -1:
-        pickIndex = 0
-      selectedPayload = bankChips[pickIndex].data
-      selectedAddress = bankChips[pickIndex].loadAddress
-
-  let address = if image.address == -1: selectedAddress else: image.address
+    starts.add joined.len
+    joined.add chip.bytes
   let offset = max(image.offset, 0)
-  let size = if image.size == -1: selectedPayload.len - offset else: image.size
-  if offset > selectedPayload.len or offset + size > selectedPayload.len:
-    raise newException(StateError, name & " has $" & hex(selectedPayload.len) & " bytes, too few for from $" &
-        hex(offset) & " size $" & hex(size))
-  (address, selectedPayload[offset ..< offset + size])
+  let size = if image.size == -1: joined.len - offset else: image.size
+  if size <= 0 or offset + size > joined.len:
+    raise newException(StateError, name & " bank " & $bank & " has $" & hex(joined.len) &
+        " bytes, too few for from $" & hex(offset) & " size $" & hex(size))
+  var first = 0
+  while starts[first] + chips[first].bytes.len <= offset:
+    inc first
+  var last = first
+  while starts[last] + chips[last].bytes.len < offset + size:
+    let chip = chips[last]
+    let next = chips[last + 1]
+    if chip.address + chip.bytes.len != next.address:
+      raise newException(StateError, name & " bank " & $bank & " has chips at $" & hex(chip.address) & "-$" &
+          hex(chip.address + chip.bytes.len) & " and $" & hex(next.address) & "-$" &
+          hex(next.address + next.bytes.len) & ", which don't join: pick one with from and size")
+    inc last
+  let address = if image.address == -1: chips[first].address + offset - starts[first] else: image.address
+  (address, joined[offset ..< offset + size])
 
 proc imageBytes*(path: string, image: ImageFile): tuple[address: int, bytes: seq[byte]] =
-  ## Where a .prg, .bin or .crt file loads, and the bytes it loads there. Raises a
-  ## StateError when the file is too short for that.
+  ## Where a .prg, .bin or .crt file loads, and the bytes it loads there.
+  ## Raises a StateError when the file is too short for that.
+  if image.name.kind == ".crt":
+    return crtBytes(path, image)
   let bytes = readBytes(path)
   let name = image.name
   if name.kind == ".bin":
@@ -175,8 +168,6 @@ proc imageBytes*(path: string, image: ImageFile): tuple[address: int, bytes: seq
       raise newException(StateError, name & " has $" & hex(bytes.len) & " bytes, too few for from $" & hex(offset) &
           " size $" & hex(size))
     (image.address, bytes[offset ..< offset + size])
-  elif name.kind == ".crt":
-    crtBytes(name, bytes, image)
   else:
     if bytes.len < 2:
       raise newException(StateError, name & " has no load address.")
@@ -227,5 +218,5 @@ proc readMemoryImage*(file: string, image: ImageFile): seq[int] =
     raise newException(ArgumentError, e.msg)
 
 proc readMemoryImage*(file: string): seq[int] =
-  ## The 64K a .vsf or .prg file loads.
+  ## The 64K a .vsf, .prg or .crt file loads.
   readMemoryImage(file, imageFile(extractFilename(file)))

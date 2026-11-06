@@ -3,7 +3,8 @@
 
 import std/[algorithm, options, os, sequtils, strutils, sugar, tempfiles, unittest]
 import mpu6502, snippets_test
-import deflower/[initializer, loaders, look, printing, runner]
+import deflower/[initializer, look, printing, runner]
+import cartridges
 
 const
   testsDir = currentSourcePath().parentDir
@@ -33,69 +34,16 @@ proc prg(segments: seq[Segment]): seq[byte] =
     for i in 0 ..< segment.data.len:
       result[2 + segment.loadAddress - start + i] = segment.data[i]
 
-proc makeCrt(chips: seq[tuple[bank: int, address: int, data: seq[byte]]]): seq[byte] =
-  result = newSeq[byte](0x40)
-  const sig = "C64 CARTRIDGE   "
-  for i in 0 ..< 16:
-    result[i] = byte(sig[i])
-  result[19] = 0x40 # header length 64
-  result[20] = 1 # version 1.00
-  const cartName = "TEST CARTRIDGE"
-  for i in 0 ..< cartName.len:
-    result[32 + i] = byte(cartName[i])
-  for chip in chips:
-    let packetLen = 16 + chip.data.len
-    var header: array[16, byte]
-    const chipSig = "CHIP"
-    for i in 0 ..< 4:
-      header[i] = byte(chipSig[i])
-    header[4] = byte((packetLen shr 24) and 0xff)
-    header[5] = byte((packetLen shr 16) and 0xff)
-    header[6] = byte((packetLen shr 8) and 0xff)
-    header[7] = byte(packetLen and 0xff)
-    header[8] = 0 # ROM
-    header[9] = 0
-    header[10] = byte((chip.bank shr 8) and 0xff)
-    header[11] = byte(chip.bank and 0xff)
-    header[12] = byte((chip.address shr 8) and 0xff)
-    header[13] = byte(chip.address and 0xff)
-    header[14] = byte((chip.data.len shr 8) and 0xff)
-    header[15] = byte(chip.data.len and 0xff)
-    for b in header:
-      result.add b
-    for b in chip.data:
-      result.add b
-
-proc crt(text: string): seq[byte] =
-  var chips: seq[tuple[bank: int, address: int, data: seq[byte]]]
-  if text.contains("; chip:"):
-    for part in text.split("; chip:"):
-      let trimmed = part.strip()
-      if trimmed.len == 0: continue
-      var bank = 0
-      var lines = trimmed.splitLines()
-      let header = lines[0]
-      for item in header.splitWhitespace():
-        if item.startsWith("bank="):
-          bank = parseInt(item[5 .. ^1])
-      let asmSource = lines[1 .. ^1].join("\n")
-      for seg in assemble(asmSource):
-        chips.add (bank, seg.loadAddress, seg.data)
-  else:
-    for seg in assemble(text):
-      chips.add (0, seg.loadAddress, seg.data)
-  makeCrt(chips)
-
 proc writeSnippetFile(dir, name, text: string) =
   ## Writes a file for a short snippet: a .prg is assembled from the text, a
-  ## .bin too but without the load address, a .crt as a cartridge image,
-  ## anything else is written as it is.
+  ## .bin too but without the load address, a .crt into a chip per segment
+  ## (`crtFile`), anything else is written as it is.
   if name.endsWith(".prg"):
     writeFile(dir / name, cast[string](prg(assemble(text))))
   elif name.endsWith(".bin"):
     writeFile(dir / name, cast[string](prg(assemble(text))[2 .. ^1]))
   elif name.endsWith(".crt"):
-    writeFile(dir / name, cast[string](crt(text)))
+    writeFile(dir / name, cast[string](crtFile(text)))
   else:
     writeFile(dir / name, text)
 
@@ -149,7 +97,8 @@ proc runDeflower(flowerFile: string): seq[string] =
 proc loadedMemory(dir: string, lines: seq[string]): seq[int] =
   ## The 64K that a deflower line and its load lines load, as values 0-255
   ## and -1 for memory they don't load: each .prg at its own address or the
-  ## at one, each .bin at the at one, from its from offset and size bytes.
+  ## at one, each .bin at the at one, from its from offset and size bytes,
+  ## each .crt bank likewise at its first chip's address or the at one.
   ## Read here without Deflower's loader, to check that too.
   result = newSeq[int](0x10000)
   for i in 0 ..< result.len:
@@ -164,8 +113,10 @@ proc loadedMemory(dir: string, lines: seq[string]): seq[int] =
     var address = -1
     var offset = 0
     var size = -1
+    var bank = 0
     for (name, value) in options:
       case name
+      of "bank": bank = value
       of "at": address = value
       of "from": offset = value
       of "size": size = value
@@ -175,11 +126,10 @@ proc loadedMemory(dir: string, lines: seq[string]): seq[int] =
         address = int(bytes[0]) or int(bytes[1]) shl 8
       data = bytes[2 .. ^1]
     elif words[1].endsWith(".crt"):
-      var rest = words[2 .. ^1]
-      let image = takeImage(words[1], rest)
-      let (loadAddr, chipData) = imageBytes(dir / words[1], image)
-      address = loadAddr
-      data = chipData
+      let (chipAddress, chipBytes) = crtBank(bytes, bank, offset, size)
+      if address == -1:
+        address = chipAddress
+      data = chipBytes
     else:
       data = bytes[offset ..< (if size == -1: bytes.len else: offset + size)]
     for i in 0 ..< min(data.len, 0x10000 - address):
@@ -277,7 +227,7 @@ suite "large snippets":
 
 proc runInit(parts: seq[string]): seq[string] =
   if parts.len != 1:
-    raise newException(SnippetTestFailure, "input: a .vsf, .prg or .bin path in tests/resources, then its options")
+    raise newException(SnippetTestFailure, "input: a .vsf, .prg, .bin or .crt path in tests/resources, then its options")
   let input = parts[0].strip.splitWhitespace
   var options = input[1 .. ^1]
   try:
@@ -290,7 +240,7 @@ proc runLook(flag: string): TestCase =
   ## in tests/resources and the arguments after it.
   result = proc (parts: seq[string]): seq[string] =
     if parts.len != 1:
-      raise newException(SnippetTestFailure, "input: a .vsf, .prg or .bin path in tests/resources, then the arguments")
+      raise newException(SnippetTestFailure, "input: a .vsf, .prg, .bin or .crt path in tests/resources, then the arguments")
     let input = parts[0].strip.splitWhitespace
     try:
       @[look(flag, resources / input[0], input[1 .. ^1]).join("\n") & "\n"]

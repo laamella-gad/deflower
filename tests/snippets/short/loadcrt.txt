@@ -1,41 +1,47 @@
->>> A deflower and load line can load cartridge (.crt) images (issue 0134). <<<
+>>> A .crt loads a bank: its chips joined by address, at the first one's
+address (issue 0134). Without bank, bank 0. <<<
 
 ===
-deflower game.crt bank 0 roml
-load game.crt bank 0 romh
-$8000 code bank0_start
-$a000 code romh_routine
+deflower test.crt
+$8000 code start
+$800c byte[2] table
 ===
-; file: game.crt
-; chip: bank=0
+; file: test.crt
 *=$8000
-		jsr $a000
-		rts
-; chip: bank=0
-*=$a000
-		rts
-; chip: bank=1
+start:
+		lda table
+		jmp next
+*=$8006
+next:
+		inc $d020
+		jmp start
+table:
+		.byte 1, 2
+; bank 1
 *=$8000
-		nop
-		rts
+		.byte $ee, $ee
 ^^^
-Writing out/game.asm
-Writing out/game.map
-Verify out/game.asm: 5 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing out/test.asm
+Writing out/test.map
+Verify out/test.asm: 14 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$8000
 
-bank0_start:
-		jsr romh_routine
-		rts 
-*=$a000
+start:
+		lda table
+		jmp l8006
 
-; called by: bank0_start
-romh_routine:
-		rts 
+; jumped to by: start
+l8006:
+		inc $d020
+		jmp start
+
+; read by: start
+table:
+		.byte	$01, $02
 ~~~
---- game.map
-$8000-$8004 code bank0_start
-$a000-$a001 code romh_routine
+--- test.map
+$8000-$800c code start
+$800c-$800e byte[2] table
 vvv

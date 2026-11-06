@@ -1,0 +1,41 @@
+>>> bank picks a bank of a .crt, at moves it, from and size pick part of it,
+on deflower and load lines (issue 0134). <<<
+
+===
+deflower test.crt bank 1
+load test.crt bank 2 at $c000 from 1 size 3
+$8000 code start
+$c000 byte[3] table
+===
+; file: test.crt
+*=$8000
+		.byte $ee
+; bank 1
+*=$8000
+start:
+		lda $c000
+		rts
+; bank 2
+*=$a000
+		.byte $ee, 1, 2, 3, $ee
+^^^
+Writing out/test.asm
+Writing out/test.map
+Verify out/test.asm: 7 bytes emitted, 0 differ, 0 virtual, 0 gaps
+~~~
+
+*=$8000
+
+start:
+		lda table
+		rts 
+*=$c000
+
+; read by: start
+table:
+		.byte	$01, $02, $03
+~~~
+--- test.map
+$8000-$8004 code start
+$c000-$c003 byte[3] table
+vvv

@@ -1,0 +1,5 @@
+>>> bank is only for a .crt (issue 0134). <<<
+1nvader/1nvader.prg bank 1 $0801-$0810
+^^^
+bank is for a .crt, not a .prg
+vvv

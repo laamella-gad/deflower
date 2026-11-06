@@ -1,0 +1,11 @@
+>>> bank is only for a .crt (issue 0134). <<<
+*=$c000
+		rts
+===
+deflower test.prg bank 1
+^^^
+Failed to parse test.flo:
+line 1: bank is for a .crt, not a .prg
+~~~
+~~~
+vvv

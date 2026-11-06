@@ -1,0 +1,16 @@
+>>> A .crt bank whose chips don't join up loads only with from and size
+picking one of them (issue 0134). <<<
+
+===
+deflower test.crt
+===
+; file: test.crt
+*=$8000
+		rts
+*=$e000
+		rts
+^^^
+test.crt bank 0 has chips at $8000-$8001 and $e000-$e001, which don't join: pick one with from and size
+~~~
+~~~
+vvv

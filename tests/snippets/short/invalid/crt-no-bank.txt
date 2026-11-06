@@ -1,0 +1,13 @@
+>>> A .crt bank that has no chips is an error (issue 0134). <<<
+
+===
+deflower test.crt bank 3
+===
+; file: test.crt
+*=$8000
+		rts
+^^^
+test.crt has no bank 3
+~~~
+~~~
+vvv

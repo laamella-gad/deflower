@@ -1,7 +1,6 @@
 ---
 title: Support loading C64 cartridge (.crt) images and banks
-status: open
-priority: high
+status: done
 labels: enhancement
 ---
 
@@ -19,14 +18,13 @@ Syntax ideas on `deflower` and `load` lines:
 
 ```flo
 deflower game.crt bank 0 [at $8000]
-load game.crt bank 0 at $a000
+load game.crt bank 0 from $2000 size $2000 at $e000
 load game.crt bank 4 at $8000
 ```
 
 Where:
 - `bank <n>` specifies the bank number from the CHIP packets.
 - `at <address>` optionally overrides the load address from the CHIP header.
-  - When not specified, the load address from the CHIP bank payload is used.
 - `from <offset>` and `size <n>` could optionally slice within the extracted bank payload.
 
 ## Tools integration
@@ -40,18 +38,19 @@ Done when:
 - CHIP container headers are stripped automatically and bank payloads load cleanly at their designated 6502 memory locations.
 - Documented in `CLAUDE.md`, `README.md`, and `help.txt`.
 
-## Investigation of other cartridge formats (issue 0134 secondary item)
-
-The blog at https://blog.worldofjani.com/?p=879 describes several additional Commodore 64 cartridge formats:
-
-- **EasyFlash cartridges**: Up to 1 MB across 64 × 16KB banks, bank switching via I/O registers at $DE00. The CHIP packet format is identical to the .crt format (16-byte: CHIP, length, type, bank number, load address, ROM size), so existing `readCrt()`/`crtBytes()` can handle EasyFlash images with minimal changes.
-
-- **Ocean cartridges**: At least 3 different designs using D0-D3 lines to select 8K banks (16 combinations = 128KB). Bank selection is via hardware lines, not programmable I/O.
-
-- **Multicart64/Prophet64/Ultracart128**: Larger cartridges (512KB-256KB) that always require bank switching since the C64 can only see max 16KB of cartridge memory at a time.
-
-- **General principle**: "The C64 can only see MAX 16K of 'cartridge memory' at a time. Therefore accessing more memory is done by changing memory banks." Bank switching is done programmatically (e.g., LDA #bank, STA $DE00) or via hardware lines.
-
-**Decision**: The primary .crt support (CHIP packet parsing, bank selection, load address override) is complete and working. Support for other cartridge formats would require modeling their specific bank-switching schemes. EasyFlash could be added by extending the existing CHIP packet parser (same structure). Full bank-switching emulation for Ocean/Multicart64 is a larger feature addition.
-
 Other cartridge formats should be supported too: https://blog.worldofjani.com/?p=879
+
+## Closing note
+
+Redone from scratch after an earlier attempt (commit 0d3d055) left a broken grammar and stray files; that commit's changes are replaced.
+
+Decisions: no `roml`/`romh` words. `bank <n>` (bank 0 when not given) joins the bank's chips by load address into one block, loaded at its first chip's address or `at`. `from`/`size` pick a part of the block, which loads at the address its first byte's chip gives it, so `bank 0 from $2000 size $2000 at $e000` takes an EasyFlash ROMH and puts it where ultimax mode shows it. A part across chips that don't join up (a ROML at `$8000` and a ROMH at `$e000`) is an error that says to pick one with `from` and `size`.
+
+Other formats: every hardware type comes in the same `.crt` container of `CHIP` packets, so Ocean, Magic Desk, EasyFlash and the rest load the same way, one bank at a time. Deflower doesn't model the bank switching (`$de00` writes and the like). A run loads the banks that show together, with `load` lines for the others.
+
+- `loaders`: `readCartridge` (header and chips; a header length below `$40` is read as `$40`, padding shorter than a packet header after the last chip is ignored), `bankChips`, `crtBytes`; `imageProblem` rejects `bank` on anything but a `.crt`.
+- Grammar: `image : file=ID ('bank' bank=number)? ('at' ...)? ('from' ...)? ('size' ...)?`; `bank` is a keyword only there, like `load`.
+- `--dump`, `--find`, `--strings` and `--init` take `bank` (`look.takeImage`).
+- `--init` for a `.crt` (`initializer.readCartridgeImage`): the hardware type (VICE's names) and title, EXROM/GAME and the banking they give (which picks the includes), the banks, the loaded bank's chips and load range, `CBM80` cold/warm start entries, and the hardware vectors when the load covers `$fffa-$ffff`. Entries outside the loaded memory are left out.
+- Tests: `tests/cartridges.nim` writes `.crt` files for snippets (a `.crt` part, a chip per `*=` segment, `; bank <n>` lines) and reads banks for the round-trip check without Deflower's loader. `tests/resources/cartridge/` holds `normal.crt` (8K, CBM80) and `easyflash.crt` (two banks, bank 0's chips at `$8000` and `$e000`). The new snippets are `short/loadcrt`, `short/loadcrtbank`, `short/invalid/{bank-on-prg,crt-chips-apart,crt-no-bank,crt-short-bank}`, `init/crt*`, `dump/crt`, `dump/bank-on-prg` and `find/crt`.
+- Documented in README.md (including the grammar), help.txt and CLAUDE.md.

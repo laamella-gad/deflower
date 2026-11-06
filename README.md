@@ -23,7 +23,7 @@ A disassembly reassembles to the original bytes when it verifies with 0 differ, 
 
 ```
 deflower [--verify] [--watch] <file.flo>
-deflower --init <file> [at <address>] [from <offset>] [size <n>]
+deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]
 deflower --dump <file> [<options>] <start>-<end>
 deflower --dump <file.vsf> vic|colour
 deflower --find <file> [<options>] <address or bytes> [in <start>-<end>]
@@ -31,7 +31,7 @@ deflower --strings <file> [<options>] [<start>-<end>] [min <n>]
 deflower --help
 ```
 
-The `<file>` of `--init`, `--dump`, `--find` and `--strings` is a `.vsf`, `.prg`, `.bin` or `.crt`, with the options of a [`deflower` line](#deflower-file-options) after it: `at`, `from`, `size`, and for a `.crt` `bank` selects the bank (0 if not given), `at` overrides the load address, and `from`/`size` slice the extracted payload. `roml` and `romh` are deprecated C64-specific terms.
+The `<file>` of `--init`, `--dump`, `--find` and `--strings` is a `.vsf`, `.prg`, `.bin` or `.crt`, with the options of a [`deflower` line](#deflower-file-bank-n-at-address-from-offset-size-n) after it: `bank`, `at`, `from` and `size`. A `.bin` needs `at`.
 
 All paths are file system paths. Numbers are decimal, or hex with a `$` prefix (quote it in the shell: `'$c000-$c100'`). A range's end is exclusive, as in a `.flo` file.
 
@@ -70,10 +70,10 @@ or `doesn't verify` (with `--verify`), or `failed, out/ unchanged`.
 
 ### Starting: `--init`
 
-Takes a `.vsf` VICE snapshot, a `.prg` or a `.bin` and writes a `.flo` skeleton next to it, `<file without extension>.flo`. It won't overwrite an existing `.flo` file. The skeleton holds:
-- the facts, as `;` comments. For a snapshot: the banking, the CPU registers, the stack, the IRQ/BRK/NMI vectors (and the hardware vectors while the KERNAL is banked out), each marked ROM, RAM or untouched RAM, changed KERNAL vectors, the video setup (VIC bank, mode, screen, character set or bitmap, sprites), the interrupt sources, the BASIC program and its `SYS`, and a patched CHRGET. For a `.prg` or `.bin`: the load range and the `SYS` of a BASIC stub. The video and VIC interrupts are only read from x64sc snapshots of VICE 3.x;
+Takes a `.vsf` VICE snapshot, a `.prg`, a `.bin` or a `.crt` and writes a `.flo` skeleton next to it, `<file without extension>.flo`. It won't overwrite an existing `.flo` file. The skeleton holds:
+- the facts, as `;` comments. For a snapshot: the banking, the CPU registers, the stack, the IRQ/BRK/NMI vectors (and the hardware vectors while the KERNAL is banked out), each marked ROM, RAM or untouched RAM, changed KERNAL vectors, the video setup (VIC bank, mode, screen, character set or bitmap, sprites), the interrupt sources, the BASIC program and its `SYS`, and a patched CHRGET. For a `.prg` or `.bin`: the load range and the `SYS` of a BASIC stub. For a `.crt`: the hardware type and name, the banking its EXROM and GAME lines start with, the banks, the chips of the bank loaded and its load range, the cold and warm start of a `CBM80` header at `$8000`, and the hardware vectors when it loads `$fffa-$ffff`. The video and VIC interrupts are only read from x64sc snapshots of VICE 3.x;
 - the `deflower` line, with the options given;
-- `code` lines for the entry points found (`snapshot_pc`, `irq`, `nmi`, ...), except those in ROM, the zero page or untouched memory;
+- `code` lines for the entry points found (`snapshot_pc`, `irq`, `nmi`, `cold_start`, `reset`, ...), except those in ROM, the zero page, untouched memory or, for a `.crt`, memory it doesn't load;
 - `untouched_xxxx` ranges from `$0400` up that still hold VICE's power-on pattern, and `unused_xxxx` ranges that hold only zeroes. Deflower warns when an instruction refers into one of them, as that range is in use after all;
 - the includes that match the banking.
 
@@ -115,30 +115,36 @@ $1014-$1020 addr level_table
 $2c75 code print_inline (ascii[until $ff] text)
 ```
 
-### `deflower <file> [options]`
+### `deflower <file> [bank <n>] [at <address>] [from <offset>] [size <n>]`
 
 Starts a run: loads a file, relative to the `.flo` file's directory. The lines after it, up to the next `deflower` line, annotate that binary, and its output is `out/<file without extension>.asm`. It must come before any annotation line. The file is one of:
 - a `.vsf` VICE snapshot: its 64K of RAM, without options;
 - a `.prg`: a 2-byte load address, then the bytes. `at` loads them at another address;
 - a `.bin`: only the bytes, loaded at the `at` address, which it needs. `from` skips that many bytes of the file first and `size` takes only that many: `deflower kernal.bin at $e000`, `deflower cartridge.bin at $8000 from $50 size $2000`;
-- a `.crt` C64 cartridge image: `bank <n>` selects the bank (0 if not given), `at` overrides the chip's load address, and `from`/`size` slice the extracted payload: `deflower game.crt bank 3`. `roml` and `romh` are deprecated C64-specific terms..
+- a `.crt` cartridge image, of any hardware type (normal, Ocean, Magic Desk, EasyFlash, ...): one bank of it, `bank 0` unless `bank` says otherwise. The bank's chips (its `CHIP` packets) are joined by load address into one block, which loads at its first chip's address, or `at`. `from` and `size` pick a part of the block, which loads at the address its first byte's chip gives it: with an EasyFlash bank 1 of a ROML chip at `$8000` and a ROMH chip at `$a000`, `deflower game.crt bank 1` loads `$8000-$bfff`, and `deflower game.crt bank 1 from $2000 size $2000 at $e000` loads the ROMH chip at `$e000`, as it shows in ultimax mode. A part that runs across chips that don't join up, like a ROML at `$8000` and a ROMH at `$e000`, is an error: pick one chip with `from` and `size`. Deflower doesn't follow the bank switching; load each bank in a run of its own, or the ones that show together with `load` lines.
 
 A file that runs past `$ffff` is an error.
 
-### `load <file> [options]`
+### `load <file> [bank <n>] [at <address>] [from <offset>] [size <n>]`
 
-Loads one more `.prg`, `.bin` or `.crt` into the run, with the options of the `deflower` line, e.g. a program's second part or the overlay it loads at run time:
+Loads one more `.prg`, `.bin` or `.crt` bank into the run, with the options of the `deflower` line, e.g. a program's second part or the overlay it loads at run time:
 
 ```
 deflower game.prg
 load levels.prg
 load music.bin at $1000
-load game.crt bank 0 at $8000
+```
+
+or a cartridge's other bank where it banks in:
+
+```
+deflower game.crt bank 0
+load game.crt bank 5 from $2000 size $2000
 ```
 
 The files load in order, the `deflower` line's first, and a later one wins where they overlap, without a warning: a part can patch another, or a snapshot. The run's output is still the one `.asm`, with each part under its own `*=` origin. A `load` line comes after a `deflower` line and only in the `.flo` file itself, not in an included one or in a block.
 
-The words `load`, `at`, `from`, `size`, `bank` are only keywords on a `deflower` or `load` line: elsewhere they can be labels, like the KERNAL's `load`. `roml` and `romh` are deprecated C64-specific terms.
+The words `load`, `bank`, `at`, `from` and `size` are only keywords on a `deflower` or `load` line: elsewhere they can be labels, like the KERNAL's `load`.
 
 ### `include <file>`
 
@@ -250,16 +256,16 @@ statement   : COMMENT? NL                                    # blank
             ;
 
 // A file to load into memory: a .prg at its own address unless 'at' says
-// otherwise, a .bin at the 'at' address, a .vsf as a whole, a .crt by bank.
-image       : file=ID ('bank' bank=number)? ('at' address=number)? ;
-              ('at' address=number)? ('from' offset=number)?
-              ('size' length=number)? ;
+// otherwise, a .bin at the 'at' address, a .crt bank at its chips' address
+// unless 'at' says otherwise, a .vsf as a whole.
+image       : file=ID ('bank' bank=number)? ('at' address=number)?
+              ('from' offset=number)? ('size' length=number)? ;
 
 annotation  : at=place 'virtual'? 'banked'? 'selfmod'? type=dataType? label=name?
               parameters? 'noreturn'? ('export' exportFile=ID)? '{'? ;
 
 // The words of the 'load' line are only keywords there.
-name        : ID | 'load' | 'at' | 'from' | 'size' | 'bank' ;
+name        : ID | 'load' | 'bank' | 'at' | 'from' | 'size' ;
 
 // A range's end is exclusive.
 place       : start=number ('-' end=number)? ;

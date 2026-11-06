@@ -1,0 +1,13 @@
+>>> A .crt bank too short for from and size is an error (issue 0134). <<<
+
+===
+deflower test.crt from 2 size 4
+===
+; file: test.crt
+*=$8000
+		.byte 1, 2, 3
+^^^
+test.crt bank 0 has $3 bytes, too few for from $2 size $4
+~~~
+~~~
+vvv
