@@ -230,6 +230,11 @@ proc find*(file: string, image: ImageFile, pattern: seq[string], rangeText: stri
   ## `rangeText` is "" for all of memory.
   let bounds = if rangeText.len == 0: (0, 0x10000) else: range(rangeText)
   let memory = readMemoryImage(file, image)
+  # A byte sequence may come as one argument, '$a9 $00 $8d' (issue 0154).
+  var words: seq[string]
+  for text in pattern:
+    words.add strutils.splitWhitespace(text)
+  let pattern = words
   if pattern.len == 1 and isAddress(pattern[0]):
     let address = findNumber(pattern[0])
     if address > 0xffff:

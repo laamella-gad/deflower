@@ -1,6 +1,6 @@
 ## The command line: `--help` and the usage.
 
-import std/[sequtils, strutils, unittest]
+import std/[os, sequtils, strutils, unittest]
 import deflower
 import deflower/printing
 
@@ -36,3 +36,12 @@ suite "command":
   test "an unknown flag prints the usage and fails":
     check command(@["--frobnicate", "game.flo"]) == 2
     check errors[0].startsWith("Usage:")
+
+  test "--find takes a byte sequence as one argument or as several (issue 0154)":
+    let file = currentSourcePath.parentDir / "resources" / "3dgolf_snap" / "3dgolf_snap.vsf"
+    check command(@["--find", file, "$a9 $00 $8d", "in", "$0800-$1000"]) == 0
+    let quoted = printed
+    printed = @[]
+    check command(@["--find", file, "$a9", "$00", "$8d", "in", "$0800-$1000"]) == 0
+    check quoted == printed
+    check quoted == @["$0878 bytes  a9 00 8d 21 d0 85 fb a9"]

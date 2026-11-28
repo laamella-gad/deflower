@@ -87,7 +87,7 @@ For a snapshot, `--dump <file.vsf> vic` prints the 64 VIC registers (`$d000-$d03
 
 Searches the file's memory, or the range after `in`, and prints each hit's address, kind, and the 8 bytes from there.
 - One number above 255, or one hex number of 3 or 4 digits, is an address. It is found as a word (`addr`), as the address minus one (`rta`, an `rts` dispatch table), and as a low and a high byte at the same index in two tables 2 to 256 bytes apart (`lo/hi`).
-- Anything else is a byte sequence: `--find game.prg '$a9 $00 $8d'`.
+- Anything else is a byte sequence, in one argument or several: `--find game.prg '$a9 $00 $8d'` or `--find game.prg '$a9' '$00' '$8d'`.
 
 ### Finding text: `--strings`
 
