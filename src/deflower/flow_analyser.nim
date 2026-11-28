@@ -113,9 +113,12 @@ proc relativeOperand(subject: Subject, address: int): int =
   branchTarget(address, subject.memory[address + 1].data)
 
 proc markFree(subject: Subject, address: int, dataType: DataType) =
-  ## Marks a pointer at `address` as data, unless an area already covers it.
+  ## Marks a pointer at `address` as data, unless an area already covers it
+  ## or the image doesn't load it (issue 0140): then it only has its label.
   let existing = subject.peek(address)
-  if existing == nil or existing.isPlaceholder:
+  let loaded = subject.memory[address].loaded and
+      (dataType.sizeInBytes == 1 or subject.memory[address + 1].loaded)
+  if loaded and (existing == nil or existing.isPlaceholder):
     subject.registerArea(newDataArea(address, dataType, false, "", 0))
 
 proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
@@ -168,7 +171,7 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
       # destination: mark that location as an addr and follow the address
       # stored there. A pointer a .flo line already declared, like a virtual
       # KERNAL vector, keeps its area, and one the image doesn't load holds
-      # no address to follow.
+      # no address to follow and only gets a label.
       let addrLocation = subject.absoluteOperand(address)
       let highLocation = pointerHighByte(addrLocation)
       subject.ensureLabelled(addrLocation, "a", address)

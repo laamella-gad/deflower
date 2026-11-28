@@ -1,0 +1,35 @@
+>>> Issue 0140: a `jmp (indirect)` through a pointer the image doesn't load
+marks no data there, as with any other operand into unloaded memory: the
+pointer only gets its label, printed as a define, and there is nothing to
+follow. The same for the two bytes of a `jmp ($xxff)`. <<<
+*=$c000
+		jmp ($0316)
+		jmp ($03ff)
+===
+deflower test.prg
+$c000 code start
+$c003 code second
+^^^
+warning: $c003: jmp ($03ff) reads its high byte from $0300, not $0400, as the 6502 does
+Writing out/test.asm
+Writing out/test.map
+Verify out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 0 gaps
+~~~
+; high byte of the pointer at a03FF
+a0300 = $0300
+; read by: start
+a0316 = $0316
+; read by: second
+a03FF = $03ff
+*=$c000
+
+start:
+		jmp (a0316)
+
+second:
+		jmp (a03FF)
+~~~
+--- test.map
+$c000-$c003 code start
+$c003-$c006 code second
+vvv
