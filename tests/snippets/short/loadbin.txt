@@ -17,9 +17,9 @@ start:
 *=$0000
 		.byte $ee, 1, 2, 3, $ee
 ^^^
-Writing out/main.asm
-Writing out/main.map
-Verify out/main.asm: 7 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/main.asm
+Writing test_out/main.map
+Verify test_out/main.asm: 7 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

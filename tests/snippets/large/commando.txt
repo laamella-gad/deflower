@@ -1,9 +1,9 @@
 >>> Commando, from a VICE snapshot. <<<
 commando/commando.flo
 ^^^
-Writing out/commando.asm
-Writing out/commando.map
-Verify out/commando.asm: 91 bytes emitted, 0 differ, 14336 virtual, 4 gaps
+Writing commando_out/commando.asm
+Writing commando_out/commando.map
+Verify commando_out/commando.asm: 91 bytes emitted, 0 differ, 14336 virtual, 4 gaps
 gap $0800-$0a4d
 gap $0a4e-$400f
 gap $4015-$4116

@@ -35,9 +35,9 @@ $ffd2 chrout
 ^^^
 warning: $c100: unused_c100 is used by $c004
 warning: $c200: untouched_c200 is used by $c007
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 20 bytes emitted, 0 differ, 64 virtual, 4 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 20 bytes emitted, 0 differ, 64 virtual, 4 gaps
 gap $c014-$c100
 gap $c110-$c200
 gap $c210-$c300

@@ -55,9 +55,9 @@ proc changesTarget*(instruction: Instruction): bool =
 
 proc referrerAddress(area: Area, subject: Subject): int =
   ## The address of the nearest routine label at or before the instruction
-  ## in `area`, looking back through the instructions right before it, and
-  ## past the inline data of a call (issue 0068), or -1 when that code has
-  ## none.
+  ## in `area`, looking back through the instructions right before it,
+  ## past the inline data of a call (issue 0068) and past the untraced bytes
+  ## after a branch that is always taken, or -1 when that code has none.
   var current = area
   while true:
     let location = subject.memory[current.address]
@@ -66,6 +66,15 @@ proc referrerAddress(area: Area, subject: Subject): int =
     var previous = if current.address > 0: subject.peek(current.address - 1) else: nil
     if current.address in subject.callsByReturnAddress:
       previous = subject.peek(subject.callsByReturnAddress[current.address])
+    if previous == nil:
+      # Past the untraced bytes after a branch that is always taken (issues
+      # 0144, 0155), as past the instruction they would have been.
+      var address = current.address - 1
+      while address > 0 and subject.peek(address) == nil:
+        dec address
+      let before = subject.peek(address)
+      if before.isInstruction and before.alwaysTaken:
+        previous = before
     if not previous.isInstruction:
       return -1
     current = previous

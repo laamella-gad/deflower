@@ -11,9 +11,9 @@ entry:
 deflower test.prg
 $c000 code entry
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 3 bytes emitted, 0 differ, 0 virtual, 1 gap
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 3 bytes emitted, 0 differ, 0 virtual, 1 gap
 gap $c003-$c005
 ~~~
 

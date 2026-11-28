@@ -26,9 +26,9 @@ $c000-$c00f unknown_block
 $c004 word carved_word
 $c008 code carved_code
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 15 bytes emitted, 0 differ, 0 virtual, 1 gap
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 15 bytes emitted, 0 differ, 0 virtual, 1 gap
 gap $c00f-$c010
 ~~~
 

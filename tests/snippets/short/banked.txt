@@ -41,9 +41,9 @@ $ea31 banked kernal_irq
 $ff00 banked unused_entry
 $c00e banked kernal_routine
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 61 bytes emitted, 0 differ, 2 virtual, 2 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 61 bytes emitted, 0 differ, 2 virtual, 2 gaps
 gap $c01d-$e000
 gap $e010-$ea30
 ~~~

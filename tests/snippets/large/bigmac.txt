@@ -2,9 +2,9 @@
 bigmac/bigmac.flo
 ^^^
 warning: $6fbe: unused_6fbe is used by $c752
-Writing out/bigmac.asm
-Writing out/bigmac.map
-Verify out/bigmac.asm: 41373 bytes emitted, 0 differ, 24163 virtual, 0 gaps
+Writing bigmac_out/bigmac.asm
+Writing bigmac_out/bigmac.map
+Verify bigmac_out/bigmac.asm: 41373 bytes emitted, 0 differ, 24163 virtual, 0 gaps
 ~~~
 ; the KERNAL's IRQ handler in the ROM over voice_1_parameters
 ; jumped to by: snapshot_pc
@@ -5310,6 +5310,7 @@ l497B:
 		beq l4988
 		bcs l498E
 		bcc l498D
+
 ; jumped to by: sort_highscores
 l4988:
 		inx 
@@ -5342,6 +5343,7 @@ l49A5:
 		beq l49B2
 		bcs l49B8
 		bcc l49B7
+
 ; jumped to by: sort_highscores
 l49B2:
 		inx 
@@ -5374,6 +5376,7 @@ l49CF:
 		beq l49DC
 		bcs l49E2
 		bcc l49E1
+
 ; jumped to by: sort_highscores
 l49DC:
 		inx 
@@ -5406,6 +5409,7 @@ l49F9:
 		beq l4A06
 		bcs l4A0C
 		bcc l4A0B
+
 ; jumped to by: sort_highscores
 l4A06:
 		inx 
@@ -5443,6 +5447,7 @@ l4A27:
 		beq l4A34
 		bcs l4A3C
 		bcc l4A39
+
 ; jumped to by: check_highscores
 l4A34:
 		inx 
@@ -5476,6 +5481,7 @@ l4A53:
 		beq l4A60
 		bcs l4A68
 		bcc l4A65
+
 ; jumped to by: check_highscores
 l4A60:
 		inx 

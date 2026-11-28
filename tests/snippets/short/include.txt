@@ -80,9 +80,9 @@ $033c virtual byte[4] my_buffer
 include c64.flo
 $c100 virtual byte mine
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 36 bytes emitted, 0 differ, 22529 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 36 bytes emitted, 0 differ, 22529 virtual, 0 gaps
 ~~~
 ; the KERNAL interrupt handler: cursor, jiffy clock, keyboard
 kernal_irq = $ea31

@@ -16,9 +16,9 @@ deflower test.prg
 $c000 code entry
 $c004-$c009 blob
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 9 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 9 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

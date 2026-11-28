@@ -63,9 +63,9 @@ $fb virtual addr pointer
 $fd virtual word number
 $033f virtual addr pointer3
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 88 bytes emitted, 0 differ, 6 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 88 bytes emitted, 0 differ, 6 virtual, 0 gaps
 ~~~
 
 .virtual $00fb

@@ -3,9 +3,9 @@
 ^^^
 warning: $1163: jsr $0100 (l0100) goes into memory the image doesn't load
 warning: $1173: jmp $013a (l013A) goes into memory the image doesn't load
-Writing out/2krace.asm
-Writing out/2krace.map
-Verify out/2krace.asm: 81 bytes emitted, 0 differ, 0 virtual, 2 gaps
+Writing 2krace_out/2krace.asm
+Writing 2krace_out/2krace.map
+Verify 2krace_out/2krace.asm: 81 bytes emitted, 0 differ, 0 virtual, 2 gaps
 gap $081c-$1140
 gap $1176-$1239
 ~~~

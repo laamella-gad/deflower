@@ -20,9 +20,9 @@ $c007 word[3] table
 ^^^
 warning: $0400: byte screen: the image doesn't load $0400-$0430, printed as virtual
 warning: $c007: word table: the image doesn't load $c009-$c00d, printed as virtual
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 9 bytes emitted, 0 differ, 52 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 9 bytes emitted, 0 differ, 52 virtual, 0 gaps
 ~~~
 
 .virtual $0400

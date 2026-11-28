@@ -3,10 +3,10 @@ in a .flo file, which also holds your labels, comments and data types.
 
 Usage:
   deflower [--verify] [--watch] <file.flo>
-      Disassemble. Writes out/<binary>.asm and out/<binary>.map next to the
-      .flo file. --verify reassembles each .asm and reports the bytes that
-      differ and the gaps (memory nothing covers). --watch runs again on
-      every change, until Ctrl-C.
+      Disassemble. Writes <binary>.asm and <binary>.map into <flo name>_out/
+      next to the .flo file (game.flo: game_out/). --verify reassembles each
+      .asm and reports the bytes that differ and the gaps (memory nothing
+      covers). --watch runs again on every change, until Ctrl-C.
   deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]
       Write a .flo skeleton next to the file: what it knows, entry points,
       includes.
@@ -24,7 +24,7 @@ Usage:
   The file is a .vsf, .prg, .bin or .crt; the options are those of a
   deflower line. Ranges are start-end, end exclusive. Numbers are decimal or $hex.
 
-Suggested loop: --init, then --watch --verify, read out/*.asm, annotate the
+Suggested loop: --init, then --watch --verify, read <flo name>_out/*.asm, annotate the
 .flo file, save, repeat.
 
 The .flo file, one statement per line:

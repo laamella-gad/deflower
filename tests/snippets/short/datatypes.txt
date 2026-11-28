@@ -19,9 +19,9 @@ $c000 word[2] two_words
 $c004 dword dword_val
 $c008 ascii[3] greeting
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 11 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 11 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

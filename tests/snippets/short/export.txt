@@ -42,11 +42,11 @@ $c028 glyph_b
 $c030 word[2] table export table.prg
 $c034-$c036 tail
 ^^^
-Writing out/test.asm
-Writing out/font.bin
-Writing out/table.prg
-Writing out/test.map
-Verify out/test.asm: 39 bytes emitted, 0 differ, 0 virtual, 1 gap
+Writing test_out/test.asm
+Writing test_out/font.bin
+Writing test_out/table.prg
+Writing test_out/test.map
+Verify test_out/test.asm: 39 bytes emitted, 0 differ, 0 virtual, 1 gap
 gap $c011-$c020
 ~~~
 

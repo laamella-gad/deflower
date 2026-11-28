@@ -1,5 +1,5 @@
 ## The watcher of `--watch` (issue 0057): which changes bring a new run, and
-## what a run with errors does to `out/`.
+## what a run with errors does to the output directory.
 
 import std/[os, strutils, tempfiles, times, unittest]
 import deflower/[printing, runner, watcher]
@@ -19,7 +19,7 @@ suite "watch":
     directory = createTempDir("deflower", "watch")
     flo = directory / "test.flo"
     prg = directory / "test.prg"
-    asmFile = directory / "out" / "test.asm"
+    asmFile = directory / "test_out" / "test.asm"
     # lda #$01, rts at $c000.
     writeFile(prg, "\x00\xc0\xa9\x01\x60")
     writeFile(directory / "labels.flo", "$c001 virtual byte unused\n")
@@ -56,14 +56,14 @@ suite "watch":
     check watcher.run() == oFine
     check "#$02" in readFile(asmFile)
 
-  test "a run with errors leaves out/ as it was":
+  test "a run with errors leaves the output directory as it was":
     var watcher = newWatcher(flo, false)
     check watcher.run() == oFine
     let written = readFile(asmFile)
     touch(flo, "deflower test.prg\ninclude labels.flo\n$c000 code start\n$c001 byte start\n")
     check watcher.run() == oFailed
     check readFile(asmFile) == written
-    check printed[^1].endsWith(" failed, out/ unchanged, watching test.flo")
+    check printed[^1].endsWith(" failed, test_out/ unchanged, watching test.flo")
     touch(flo, "deflower test.prg\n$c000 * start\n")
     check watcher.run() == oFailed
     check readFile(asmFile) == written

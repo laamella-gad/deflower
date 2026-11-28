@@ -28,9 +28,9 @@ $c00b rta[3] handlers
 $c019-$c01d byte
 ^^^
 warning: $c00f: rta $c019 (lC019) goes into data
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 29 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 29 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

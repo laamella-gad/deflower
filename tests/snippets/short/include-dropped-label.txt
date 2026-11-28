@@ -35,9 +35,9 @@ $4110 virtual byte[10] walkable_tiles
 ; the new name
 $c100 new_name
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 25 bytes emitted, 0 differ, 42 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 25 bytes emitted, 0 differ, 42 virtual, 0 gaps
 ~~~
 
 .virtual $4110

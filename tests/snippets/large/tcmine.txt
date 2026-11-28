@@ -1,9 +1,9 @@
 >>> Deflower tcmine. <<<
 tcmine/tcmine.flo
 ^^^
-Writing out/tcmine.asm
-Writing out/tcmine.map
-Verify out/tcmine.asm: 1984 bytes emitted, 0 differ, 22651 virtual, 0 gaps
+Writing tcmine_out/tcmine.asm
+Writing tcmine_out/tcmine.map
+Verify tcmine_out/tcmine.asm: 1984 bytes emitted, 0 differ, 22651 virtual, 0 gaps
 ~~~
 ; the KERNAL interrupt handler: cursor, jiffy clock, keyboard
 ; jumped to by: animate_enemies

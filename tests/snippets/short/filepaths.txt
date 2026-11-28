@@ -24,9 +24,9 @@ include ../shared/names.flo
 ; file: shared/names.flo
 $c100 flash
 ^^^
-Writing out/game.asm
-Writing out/game.map
-Verify out/game.asm: 8 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/game.asm
+Writing test_out/game.map
+Verify test_out/game.asm: 8 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

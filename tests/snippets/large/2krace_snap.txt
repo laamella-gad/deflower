@@ -1,9 +1,9 @@
 >>> Deflower 2krace snapshot. <<<
 2krace_snap/2krace_snap.flo
 ^^^
-Writing out/2krace_snap.asm
-Writing out/2krace_snap.map
-Verify out/2krace_snap.asm: 3972 bytes emitted, 0 differ, 61564 virtual, 0 gaps
+Writing 2krace_snap_out/2krace_snap.asm
+Writing 2krace_snap_out/2krace_snap.map
+Verify 2krace_snap_out/2krace_snap.asm: 3972 bytes emitted, 0 differ, 61564 virtual, 0 gaps
 ~~~
 
 .virtual $0001
@@ -1224,6 +1224,7 @@ l11E9:
 		sta note_delay, x
 		beq l1211
 		bne l121A
+
 ; jumped to by: l10AE
 l11F2:
 		sta instrument, x

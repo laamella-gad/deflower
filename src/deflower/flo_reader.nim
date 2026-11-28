@@ -222,7 +222,7 @@ proc describe(e: SyntaxErrorInfo, lines: seq[string]): string =
   # Parameters and noreturn are only worth mentioning on a code line.
   let before = lines[e.pos.line - 1].runeSubStr(0, e.pos.col - 1)
   let codeLine = "code" in before.splitWhitespace
-  # An export file goes into out/, so it has no directory (issue 0127).
+  # An export file goes into the output directory, so it has no directory (issue 0127).
   if foundKind(e) == tkPATH and expectedKinds(e) == @[tkID]:
     return "expected a file name without a directory, found '" & e.text & "'"
   var parts: seq[string]

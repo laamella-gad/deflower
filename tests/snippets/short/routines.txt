@@ -39,9 +39,10 @@ deflower test.prg
 $c000 code entry
 $c025 byte value
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 38 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 37 bytes emitted, 0 differ, 0 virtual, 1 gap
+gap $c00e-$c00f
 ~~~
 
 *=$c000
@@ -56,7 +57,8 @@ lC002:
 		bmi lC021
 		lda #$00
 		beq lC00F
-		nop 
+*=$c00f
+
 ; jumped to by: entry
 lC00F:
 		sta value
@@ -88,7 +90,9 @@ value:
 		.byte	$00
 ~~~
 --- test.map
-$c000-$c016 code entry
+$c000-$c00e code entry
+$c00e-$c00f gap
+$c00f-$c016 code lC00F
 $c016-$c021 code lC016
 $c021-$c025 code lC021
 $c025-$c026 byte value

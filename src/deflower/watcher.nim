@@ -68,7 +68,7 @@ proc run*(watcher: var Watcher): Outcome =
   let outcome = case result
     of oFine: "ok"
     of oNotVerified: "doesn't verify"
-    of oFailed: "failed, out/ unchanged"
+    of oFailed: "failed, " & outputDirectoryName(watcher.flowerFile) & "/ unchanged"
   printOut(now().format("HH:mm:ss") & " " & outcome & ", watching " & extractFilename(watcher.flowerFile))
 
 proc settle(watcher: Watcher) =

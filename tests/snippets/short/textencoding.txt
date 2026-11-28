@@ -47,9 +47,9 @@ $c04b code start
 $c058 code print (screencode[until $ff] text)
 $c059 code show (screencode[lengthbyte] text)
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 90 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 90 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

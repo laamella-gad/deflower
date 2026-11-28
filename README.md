@@ -14,8 +14,8 @@ Deflower is written in [Nim](https://nim-lang.org/) 2.2 and needs nothing else.
 ## Getting started
 
 1. `./deflower --init game.prg` (or a VICE snapshot, `game.vsf`) writes `game.flo` next to it: a skeleton with what can be read from the file, as comments, then the `deflower` line, `code` lines for the entry points it found, and the matching includes.
-2. `./deflower --watch --verify game.flo` runs the disassembly, writes `out/game.asm`, and runs it again whenever you save `game.flo`.
-3. Read `out/game.asm`, the warnings and the verify report. Add labels, comments, data types and code entries to `game.flo`, and save.
+2. `./deflower --watch --verify game.flo` runs the disassembly, writes `game_out/game.asm`, and runs it again whenever you save `game.flo`.
+3. Read `game_out/game.asm`, the warnings and the verify report. Add labels, comments, data types and code entries to `game.flo`, and save.
 
 A disassembly reassembles to the original bytes when it verifies with 0 differ, and is complete when it also has 0 gaps: every loaded byte is code or declared data. That isn't the end, though: the goal is to understand the program, so name its routines and variables, type its data and explain what it does.
 
@@ -39,9 +39,9 @@ The exit code is 0 on success, 1 when a run has errors or doesn't verify (or `--
 
 ### Disassembling: `deflower <file.flo>`
 
-Runs the `.flo` file: every `deflower` line in it is a run that loads a binary (and the files of its `load` lines), applies the annotations and traces the code. Each run writes into `out/` next to the `.flo` file, which is cleared first:
-- `out/<binary>.asm`, the disassembly (see [The output](#the-output));
-- `out/<binary>.map`, the memory map: one line per code run (split at routine labels), per array and per gap, e.g. `$c007-$c009 word table`;
+Runs the `.flo` file: every `deflower` line in it is a run that loads a binary (and the files of its `load` lines), applies the annotations and traces the code. Each run writes into the `.flo` file's own output directory next to it, named after it: `game.flo` writes into `game_out/`. The directory is cleared first, so files of a renamed binary or a removed `export` don't stay behind; the output of other `.flo` files in the same directory is left alone, each in its own `<name>_out/`. An `out/` directory older versions wrote is left alone; delete it by hand. Inside it:
+- `<binary>.asm`, the disassembly (see [The output](#the-output));
+- `<binary>.map`, the memory map: one line per code run (split at routine labels), per array and per gap, e.g. `$c007-$c009 word table`;
 - the exported binaries (`export` on a data line).
 
 A run with errors (an area conflict, say) writes no `.asm`. Besides those, a run prints only warnings, errors, and the files it writes.
@@ -51,7 +51,7 @@ A run with errors (an area conflict, say) writes no `.asm`. Besides those, a run
 After writing each `.asm`, reassembles it with Deflower's built-in assembler and compares every byte with the loaded binary:
 
 ```
-Verify out/game.asm: 13 bytes emitted, 1 differ, 48 virtual, 1 gap
+Verify game_out/game.asm: 13 bytes emitted, 1 differ, 48 virtual, 1 gap
 differ $c001 expected $07 got $08
 gap $c00d-$c010
 ```
@@ -60,13 +60,13 @@ The first 10 differences are listed. A gap is loaded memory that no area covers;
 
 ### Watching: `--watch`
 
-Does one run, then another whenever the `.flo` file, a `.flo` file it includes from disk, or a binary it loads changes, until interrupted with Ctrl-C. It waits for the files to settle, so an editor's save makes one run. A run with errors leaves all of `out/` as it was, so the last good output stays readable. Each run ends with a status line:
+Does one run, then another whenever the `.flo` file, a `.flo` file it includes from disk, or a binary it loads changes, until interrupted with Ctrl-C. It waits for the files to settle, so an editor's save makes one run. A run with errors leaves all of the output directory as it was, so the last good output stays readable. Each run ends with a status line:
 
 ```
 12:03:41 ok, watching game.flo
 ```
 
-or `doesn't verify` (with `--verify`), or `failed, out/ unchanged`.
+or `doesn't verify` (with `--verify`), or `failed, game_out/ unchanged`.
 
 ### Starting: `--init`
 
@@ -117,7 +117,7 @@ $2c75 code print_inline (ascii[until $ff] text)
 
 ### `deflower <file> [bank <n>] [at <address>] [from <offset>] [size <n>]`
 
-Starts a run: loads a file (see [File names](#file-names)). The lines after it, up to the next `deflower` line, annotate that binary, and its output is `out/<file without extension>.asm`, from the last part of its path: `deflower original/game.prg` writes `out/game.asm`. It must come before any annotation line. The file is one of:
+Starts a run: loads a file (see [File names](#file-names)). The lines after it, up to the next `deflower` line, annotate that binary, and its output is `<file without extension>.asm` in the output directory, from the last part of its path: `deflower original/game.prg` in `game.flo` writes `game_out/game.asm`. It must come before any annotation line. The file is one of:
 - a `.vsf` VICE snapshot: its 64K of RAM, without options;
 - a `.prg`: a 2-byte load address, then the bytes. `at` loads them at another address;
 - a `.bin`: only the bytes, loaded at the `at` address, which it needs. `from` skips that many bytes of the file first and `size` takes only that many: `deflower kernal.bin at $e000`, `deflower cartridge.bin at $8000 from $50 size $2000`;
@@ -161,7 +161,7 @@ Included files may include others, but can't contain `deflower` lines.
 
 ### File names
 
-The file of a `deflower`, `load` or `include` line is a path, relative to the directory of the `.flo` file the line is in, or absolute: `game.prg`, `original/game.prg`, `../shared/labels.flo`, `/home/me/c64/game.vsf`. Unquoted it is letters, digits and `.`, `_`, `?`, and with a `/` in it also `~` and `-`; `~` is not the home directory. In double quotes it may hold any character but a quote: `"my game (1984).vsf"`, `"snapshots/level 2.vsf"`. The file of an `export` is a plain name, as it goes into `out/`.
+The file of a `deflower`, `load` or `include` line is a path, relative to the directory of the `.flo` file the line is in, or absolute: `game.prg`, `original/game.prg`, `../shared/labels.flo`, `/home/me/c64/game.vsf`. Unquoted it is letters, digits and `.`, `_`, `?`, and with a `/` in it also `~` and `-`; `~` is not the home directory. In double quotes it may hold any character but a quote: `"my game (1984).vsf"`, `"snapshots/level 2.vsf"`. The file of an `export` is a plain name, as it goes into the output directory.
 
 A VICE snapshot holds the RAM only, not the ROMs or the I/O banked over it, so without these lines a jump into the KERNAL traces the RAM underneath. Include the pieces the program has banked in. A code line of the file's own inside an included virtual area, like code under the KERNAL with `c64_kernal.flo` included, is a warning, and isn't traced: include the `_names` file instead.
 
@@ -198,7 +198,7 @@ The parts come in exactly this order, each at most once:
 - **label**: a name for the address, from `[A-Za-z0-9._?]`. It can't be a reserved word: `deflower`, `include`, `virtual`, `banked`, `selfmod`, `export`, `screencode`, `ascii`, `byte`, `word`, `long`, `dword`, `addr`, `rta`, `sbyte`, `sword`, `slong`, `sdword`, `code`, `until`, `lengthbyte`, `noreturn`.
 - **(parameters)**, only on a code line: the data that follows every `jsr` to this address in memory, which the routine reads and steps over, as a comma-separated list of `<type>[<size>] [<name>]`, e.g. `$2c75 code print_inline (ascii[until $ff] text)`. At each call site the data is registered, the names are printed after the `jsr`, and the tracing carries on after the data. A data line at a call site wins over the list for that call; the tracing then carries on after that line's data.
 - **noreturn**, only on a code line: a `jsr` to this address doesn't return, so nothing after the call (or after its parameters) is traced.
-- **export `<file>.bin`** or **export `<file>.prg`**: writes the memory the line covers to `out/<file>.bin`, or to `out/<file>.prg` after a 2-byte load address (the region's start), and puts `.binary "<file>.bin"` (or `.binary "<file>.prg", 2`, skipping the load address) there in the output instead of the data. Only for a data line (a range or a type, not code, not virtual) of the `.flo` file itself, not an included one; each file name once per `.flo` file. The region is fixed data: the code tracing stops at it, even without a type, and labels inside it are printed as `label = $addr` after it.
+- **export `<file>.bin`** or **export `<file>.prg`**: writes the memory the line covers to `<file>.bin` in the output directory, or to `<file>.prg` after a 2-byte load address (the region's start), and puts `.binary "<file>.bin"` (or `.binary "<file>.prg", 2`, skipping the load address) there in the output instead of the data. Only for a data line (a range or a type, not code, not virtual) of the `.flo` file itself, not an included one; each file name once per `.flo` file. The region is fixed data: the code tracing stops at it, even without a type, and labels inside it are printed as `label = $addr` after it.
 - **{**: opens a block, see [Blocks](#blocks).
 
 Two lines may only cover the same memory if the earlier one is a placeholder (or both say exactly the same); otherwise it's an area conflict, and that run's output isn't written.
@@ -305,7 +305,7 @@ WS      : [ \t]+ -> skip ;
 
 ## The output
 
-`out/<binary>.asm` is 64tass source, all lowercase except labels and comments:
+`<name>_out/<binary>.asm` is 64tass source, all lowercase except labels and comments:
 - code, with operands printed as labels where there is one (`label + $offset` inside an array). Targets without a `.flo` label get an automatic one: `lXXXX` for code, `dXXXX` for data, `aXXXX` for other addresses;
 - the data, as `.byte`, `.word`, `.long`, `.dword`, `.addr`, `.rta`, `.char`, `.sint`, `.lint`, `.dint`, `.text`, `.null`, `.ptext` and `.binary`, and the placeholders and loaded memory nobody claimed as `.byte`;
 - `.virtual` blocks for the virtual areas;
@@ -315,6 +315,8 @@ WS      : [ \t]+ -> skip ;
 - self-modified operands as numbers with `; operand set by <routine>`, unless a `selfmod` line names them;
 - an illegal opcode that has the mnemonic and addressing mode of another one, which an assembler picks instead (the legal one, else the lowest), as its bytes with the instruction in a comment: `.byte $eb, $01 ; sbc #$01`. These are `$eb` (`sbc #`), `$2b` (`anc #`) and the extra `nop`s.
 
-Illegal opcodes need 64tass's `-i` (`--6502`) option: `64tass -i -o game.prg out/game.asm`.
+Illegal opcodes need 64tass's `-i` (`--6502`) option: `64tass -i -o game.prg game_out/game.asm`.
+
+A branch the instruction right before it decides is traced one way only: after `lda`, `ldx` or `ldy #<value>`, a `beq`, `bne`, `bmi` or `bpl` that the value always takes ends the flow like a `jmp` (`lda #$00` / `beq`, a short jump), and one it never takes isn't followed (its target keeps a label); the second of two branches in a row on the same flag with opposite conditions (`bne` / `beq`, `bcc` / `bcs`, `bpl` / `bmi`, `bvc` / `bvs`) is always taken. The bytes after an always taken branch aren't traced, so data there makes no warning, and the output has a blank line after it, as after a `jmp`. The other way is traced after all when another flow reaches the branch itself, when code writes the load's operand, or when a `selfmod` line names it.
 
 The warnings point at suspect spots without stopping the output, as `warning: $addr: text`: a flow into data, into the middle of an instruction or into memory the binary doesn't load, a `jsr` that returns into data, an instruction that runs into another area or past the end of the binary, a jam, a `jmp ($xxff)`, which reads its high byte from `$xx00` as the 6502 does (both pointer bytes become `.byte`s where the binary loads them, the high one with a comment naming the pointer), a data line on memory the binary doesn't load, a code line inside an included virtual area, and an operand that refers into an `untouched_` or `unused_` range of the skeleton.

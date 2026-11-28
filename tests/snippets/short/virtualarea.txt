@@ -36,9 +36,9 @@ $d801 virtual byte second_color
 $00fb virtual word ptr
 $c000 code entry
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 14 bytes emitted, 0 differ, 7 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 14 bytes emitted, 0 differ, 7 virtual, 0 gaps
 ~~~
 
 .virtual $00fb

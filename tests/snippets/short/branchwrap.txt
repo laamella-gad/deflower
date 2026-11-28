@@ -18,9 +18,9 @@ $0000 code start
 		.byte $ad
 ^^^
 warning: $ffff: the instruction runs past the image, not decoded
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 1 gap
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 1 gap
 gap $ffff-$10000
 ~~~
 

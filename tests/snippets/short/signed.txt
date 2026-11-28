@@ -27,9 +27,9 @@ $c004 sbyte[4] deltas
 $c008 sword[2] speeds
 $c00c sdword offset
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 16 bytes emitted, 0 differ, 1 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 16 bytes emitted, 0 differ, 1 virtual, 0 gaps
 ~~~
 
 .virtual $0002

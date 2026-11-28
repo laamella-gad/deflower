@@ -16,9 +16,9 @@ deflower test.prg
 $400 virtual byte[48] screen
 $c000 code entry
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 4 bytes emitted, 0 differ, 48 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 4 bytes emitted, 0 differ, 48 virtual, 0 gaps
 ~~~
 
 .virtual $0400

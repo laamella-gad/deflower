@@ -84,7 +84,7 @@ proc runDeflower(flowerFile: string): seq[string] =
   finally:
     printOut = originalOut
     printErr = originalErr
-  let output = parentDir(flowerFile) / "out"
+  let output = parentDir(flowerFile) / outputDirectoryName(flowerFile)
   let asmFiles = outFiles(output, true)
   var asmText = ""
   for file in asmFiles:
@@ -158,10 +158,10 @@ proc runImages(dir: string): seq[(string, seq[string])] =
       fileExists(dir / it[1][0].splitWhitespace[1]))
 
 proc assertReassembles(dir: string) =
-  ## Every byte an out/X.asm assembles to is loaded by the run that wrote it
+  ## Every byte a test_out/X.asm assembles to is loaded by the run that wrote it
   ## and equals the byte there. Bytes the .asm leaves out, like memory the
   ## tracer never reached, aren't checked.
-  let output = dir / "out"
+  let output = dir / "test_out"
   for (asmName, lines) in runImages(dir):
     let asmFile = output / asmName
     if not fileExists(asmFile):

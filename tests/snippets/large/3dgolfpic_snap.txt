@@ -2,9 +2,9 @@
 3dgolfpic_snap/3dgolfpic_snap.flo
 ^^^
 warning: $fce2: untouched_fce2 is used by $7f86
-Writing out/3dgolfpic_snap.asm
-Writing out/3dgolfpic_snap.map
-Verify out/3dgolfpic_snap.asm: 15072 bytes emitted, 0 differ, 50464 virtual, 0 gaps
+Writing 3dgolfpic_snap_out/3dgolfpic_snap.asm
+Writing 3dgolfpic_snap_out/3dgolfpic_snap.map
+Verify 3dgolfpic_snap_out/3dgolfpic_snap.asm: 15072 bytes emitted, 0 differ, 50464 virtual, 0 gaps
 ~~~
 
 .virtual $0000
@@ -154,6 +154,7 @@ l0189:
 		jsr @w store_byte
 		bne l0189
 		beq l0167
+
 ; jumped to by: decrunch_loop
 decrunch_done:
 		lda #$37
@@ -218,6 +219,7 @@ l021A:
 		cpx #$08
 		bne l0213
 		beq l022E
+
 ; called by: decrunch_loop
 get_8_bits:
 		ldx #$07

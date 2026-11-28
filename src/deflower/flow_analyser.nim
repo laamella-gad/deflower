@@ -4,7 +4,7 @@
 
 import std/[options, strutils, tables]
 import mpu6502
-import printing, subject
+import printing, subject, cross_references
 
 proc registerInlineData*(subject: Subject, jsrAddress, start: int, routine: Routine): int =
   ## Registers the data a routine's parameter list (issue 0068) says follows
@@ -121,10 +121,74 @@ proc markFree(subject: Subject, address: int, dataType: DataType) =
   if loaded and (existing == nil or existing.isPlaceholder):
     subject.registerArea(newDataArea(address, dataType, false, "", 0))
 
+const branchFlags = [(Opcode.BEQ, Opcode.BNE), (Opcode.BCS, Opcode.BCC), (Opcode.BMI, Opcode.BPL),
+    (Opcode.BVS, Opcode.BVC)]
+  ## The branches by the flag they test: taken when it is set, when clear.
+
+proc opposite(a, b: Opcode): bool =
+  (a, b) in branchFlags or (b, a) in branchFlags
+
+proc decidedBranch(subject: Subject, entry: CodeEntry, opcode: Opcode): int =
+  ## 1 when the instruction the flow falls through from decides that the
+  ## branch it reaches is always taken, 0 when never, -1 when it doesn't
+  ## decide it (issues 0144, 0155): an immediate load sets Z and N, and a
+  ## branch on the same flag with the opposite condition wasn't taken.
+  if not entry.fallsThrough or entry.source < 0:
+    return -1
+  let before = subject.memory[entry.source].area
+  if before == nil or not before.isInstruction:
+    return -1
+  let previous = before.instruction
+  if previous.opcode in {Opcode.LDA, Opcode.LDX, Opcode.LDY} and
+      previous.addressingMode == AddressingMode.Immediate and entry.source notin subject.selfModNames:
+    let value = subject.byteAt(entry.source + 1)
+    let taken = case opcode
+      of Opcode.BEQ: value == 0
+      of Opcode.BNE: value != 0
+      of Opcode.BMI: value >= 0x80
+      of Opcode.BPL: value < 0x80
+      else: return -1
+    return ord(taken)
+  if opposite(previous.opcode, opcode):
+    return 1
+  -1
+
+proc undecide(subject: Subject, address: int) =
+  ## Traces the flow a decided branch skipped, which is real after all.
+  let skipped = subject.decidedBranches[address].skipped
+  subject.decidedBranches.del address
+  subject.memory[address].area.alwaysTaken = false
+  subject.addPotentialCodeLocation(skipped.address, not skipped.fallsThrough, address)
+
+proc undecideSelfModified(subject: Subject): bool =
+  ## Undecides the branches whose immediate load has an operand that traced
+  ## code writes: the image holds the value it had when it was taken.
+  var loads: Table[int, int]
+  for address, branch in subject.decidedBranches:
+    if branch.load != -1:
+      loads[branch.load + 1] = address
+  if loads.len == 0:
+    return false
+  var undecided: seq[int]
+  for location in subject.memory:
+    let writer = location.area
+    if writer.isInstruction and writer.address == location.address and writer.instruction.changesTarget:
+      let target = writer.target(subject)
+      if target in loads and loads[target] notin undecided:
+        undecided.add loads[target]
+  for address in undecided:
+    subject.undecide(address)
+  undecided.len > 0
+
 proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
   let startAddress = entry.address
   let memoryLocation = subject.memory[startAddress]
   let area = memoryLocation.area
+  if area != nil and area.isInstruction and area.address == startAddress and startAddress in subject.decidedBranches:
+    # Another flow reaches a decided branch, so the flag isn't known after
+    # all: trace what it skipped (issues 0144, 0155).
+    subject.undecide(startAddress)
+    return
   if area != nil and not area.isPlaceholder:
     # Issue 0077: a virtual area, like a KERNAL routine, is code that isn't
     # in the image, so calling it is fine.
@@ -146,15 +210,16 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
     if memoryLocation.label == nil or memoryLocation.label.auto:
       subject.warnFlow(entry, "memory the image doesn't load", "is memory the image doesn't load")
     return
-  let decoded = instructionByNr[memoryLocation.data]
+  let opcodeEntry = instructionByNr[memoryLocation.data]
   let address = memoryLocation.address
-  if decoded.isNone:
+  if opcodeEntry.isNone:
     subject.warn(address, "jam ($" & hexDigits(memoryLocation.data, 2) & "), not decoded")
     return
-  let instruction = decoded.get
+  let instruction = opcodeEntry.get
   if subject.runsIntoExistingArea(address, instruction):
     return
-  subject.registerArea(newInstructionArea(address, instruction))
+  let decoded = newInstructionArea(address, instruction)
+  subject.registerArea(decoded)
   let next = (address + instruction.addressingMode.totalBytes) and 0xffff
   case instruction.opcode
   of Opcode.RTS, Opcode.RTI, Opcode.BRK:
@@ -196,8 +261,24 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
     else:
       subject.addPotentialCodeLocation(subject.absoluteOperand(address), true, address)
   of Opcode.BCC, Opcode.BCS, Opcode.BEQ, Opcode.BMI, Opcode.BNE, Opcode.BPL, Opcode.BVC, Opcode.BVS:
-    subject.addPotentialCodeLocation(subject.relativeOperand(address), true, address)
-    subject.addPotentialCodeLocation(next, false, address)
+    let target = subject.relativeOperand(address)
+    let load = if subject.memory[entry.source.max(0)].area.isInstruction and
+        subject.memory[entry.source.max(0)].area.instruction.opcode in {Opcode.LDA, Opcode.LDX, Opcode.LDY}:
+      entry.source else: -1
+    case subject.decidedBranch(entry, instruction.opcode)
+    of 1:
+      decoded.alwaysTaken = true
+      subject.decidedBranches[address] = DecidedBranch(load: load,
+          skipped: CodeEntry(address: next, source: address, fallsThrough: true))
+      subject.addPotentialCodeLocation(target, true, address)
+    of 0:
+      subject.decidedBranches[address] = DecidedBranch(load: load,
+          skipped: CodeEntry(address: target, source: address, fallsThrough: false))
+      subject.labelBranchTarget(target)
+      subject.addPotentialCodeLocation(next, false, address)
+    else:
+      subject.addPotentialCodeLocation(target, true, address)
+      subject.addPotentialCodeLocation(next, false, address)
   else:
     # Every control-flow instruction has its own case above, so an absolute
     # operand here is a data reference.
@@ -206,5 +287,10 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
     subject.addPotentialCodeLocation(next, false, address)
 
 proc analyseCodeFlows*(subject: Subject) =
-  while subject.potentialCodeLocations.len > 0:
-    subject.analyseCodeFlow(subject.potentialCodeLocations.pop())
+  ## Traces until no flow is left, also the ones decided branches skipped
+  ## that turn out to be real.
+  while true:
+    while subject.potentialCodeLocations.len > 0:
+      subject.analyseCodeFlow(subject.potentialCodeLocations.pop())
+    if not subject.undecideSelfModified():
+      break

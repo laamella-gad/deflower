@@ -20,9 +20,9 @@ $c009 byte filler
 ; Unused slot.
 $c003 code unused_slot
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 12 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 12 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

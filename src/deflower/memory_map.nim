@@ -1,4 +1,4 @@
-## Writes out/<binary>.map: what covers each part of memory, one line per
+## Writes <flo name>_out/<binary>.map: what covers each part of memory, one line per
 ## code run, array and gap (issue 0075).
 
 import printing, subject

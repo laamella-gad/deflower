@@ -3,9 +3,9 @@
 ^^^
 warning: $247e: jsr $0100 (l0100) goes into memory the image doesn't load
 warning: $248b: jmp $0147 (l0147) goes into memory the image doesn't load
-Writing out/1nvader.asm
-Writing out/1nvader.map
-Verify out/1nvader.asm: 87 bytes emitted, 0 differ, 0 virtual, 2 gaps
+Writing 1nvader_out/1nvader.asm
+Writing 1nvader_out/1nvader.map
+Verify 1nvader_out/1nvader.asm: 87 bytes emitted, 0 differ, 0 virtual, 2 gaps
 gap $081c-$2452
 gap $248e-$257c
 ~~~

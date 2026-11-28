@@ -1,0 +1,126 @@
+>>> Issues 0144, 0155: a branch the instruction before it decides. After
+`lda #$00`, `beq` is always taken: it ends the flow like a `jmp`, so the
+bytes after it aren't traced, and nothing warns. After `ldx #$01`, `beq` is
+never taken: its target isn't traced. After `ldy #$80`, `bmi` is always
+taken. The second of `bne`/`beq` on the same flag is always taken. A flow
+that reaches a decided branch some other way traces what it skipped: the
+`jmp` to `again` from the code entry `other` makes its fall-through `rts`
+code. Code that writes the operand of the load, `patch`, undecides the
+branch at `modified`. <<<
+*=$c000
+		lda #$00
+		beq one
+		.byte $ff, $02, $12
+one:
+		ldx #$01
+		beq never
+		ldy #$80
+		bmi two
+		.byte $02
+never:
+		.byte $02, $02
+two:
+		cmp #$30
+		bne three
+		beq four
+		.byte $22, $33
+three:
+		lda #$00
+again:
+		beq four
+		rts
+four:
+		rts
+other:
+		jmp again
+modified:
+		lda #$00
+		beq done
+		rts
+done:
+		rts
+patch:
+		sta modified + 1
+		rts
+===
+deflower test.prg
+$c000 code start
+$c020 code other
+$c023 code modified
+$c029 code patch
+$c004-$c007 byte unused
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 40 bytes emitted, 0 differ, 0 virtual, 2 gaps
+gap $c00f-$c012
+gap $c018-$c01a
+~~~
+
+*=$c000
+
+start:
+		lda #$00
+		beq lC007
+
+unused:
+		.byte	$ff, $02, $12
+
+; jumped to by: start
+lC007:
+		ldx #$01
+		beq lC010
+		ldy #$80
+		bmi lC012
+; jumped to by: $c009
+lC010 = $c010
+*=$c012
+
+; jumped to by: $c00d
+lC012:
+		cmp #$30
+		bne lC01A
+		beq lC01F
+*=$c01a
+
+; jumped to by: $c014
+lC01A:
+		lda #$00
+; jumped to by: other
+lC01C:
+		beq lC01F
+		rts 
+
+; jumped to by: $c016, $c01c
+lC01F:
+		rts 
+
+other:
+		jmp lC01C
+
+; written by: patch
+modified:
+		lda #$00	; operand set by patch
+		beq lC028
+		rts 
+
+; jumped to by: modified
+lC028:
+		rts 
+
+patch:
+		sta modified + 1
+		rts 
+~~~
+--- test.map
+$c000-$c004 code start
+$c004-$c007 byte[3] unused
+$c007-$c00f code lC007
+$c00f-$c012 gap
+$c012-$c018 code lC012
+$c018-$c01a gap
+$c01a-$c020 code lC01A
+$c020-$c023 code other
+$c023-$c029 code modified
+$c029-$c02d code patch
+vvv

@@ -5,9 +5,10 @@ warning: $0140: beq $0147 (l0147) goes into the middle of the instruction at $01
 warning: $01c9: bne $01cd (decrunch_table) goes into data
 warning: $01cb: falls through into data at $01cd (decrunch_table)
 warning: $9047: falls through into data at $9049 (player_state)
-Writing out/zwark.asm
-Writing out/zwark.map
-Verify out/zwark.asm: 6991 bytes emitted, 0 differ, 58545 virtual, 0 gaps
+Writing zwark_out/zwark.asm
+Writing zwark_out/zwark.map
+Verify zwark_out/zwark.asm: 6988 bytes emitted, 0 differ, 58545 virtual, 1 gap
+gap $9017-$901a
 ~~~
 ; called by: reset_screen, init_game, start
 kernal_clear_screen = $e544
@@ -195,6 +196,7 @@ l0191:
 		sty decrunch_count
 		ldx #$04
 		bne l0161
+
 ; jumped to by: decrunch
 l0197:
 		lda #$37
@@ -508,11 +510,13 @@ actual_start_game:
 		jsr check_protection
 		lda #$fe
 		bne l901A
+
 main_loop:
 		jsr stop
 		bne l901D
 		beq actual_start_game
-		jsr sound_off
+*=$901a
+
 ; jumped to by: actual_start_game, main_loop
 l901A:
 		jsr next_turn
@@ -604,6 +608,7 @@ lose_life:
 l91FD:
 		lda #$ff
 		bne l9225
+
 ; jumped to by: move_player
 check_joystick:
 		ldx #$01
@@ -803,6 +808,7 @@ l9352:
 		ldx #$07
 		ldy #$91
 		bne l93CA
+
 ; jumped to by: explode
 l9365:
 		cmp #$02
@@ -811,6 +817,7 @@ l9365:
 		ldx #$46
 		ldy #$91
 		bne l93CA
+
 ; jumped to by: explode
 l9372:
 		cmp #$03
@@ -819,6 +826,7 @@ l9372:
 		ldx #$85
 		ldy #$91
 		bne l93CA
+
 ; jumped to by: explode
 l937F:
 		lda sprite_mask
@@ -879,10 +887,12 @@ check_hit:
 		bit sprite_coll_state
 		bne l93F6
 		beq l93F2
+
 ; jumped to by: check_hit
 l93F2:
 		lda #$ff
 		bne l93F8
+
 ; jumped to by: check_hit
 l93F6:
 		lda #$00
@@ -922,6 +932,7 @@ l9425:
 l942B:
 		lda #$01
 		bne l9431
+
 ; jumped to by: move_right, move_left
 l942F:
 		lda #$00
@@ -933,6 +944,7 @@ l9431:
 		beq l9440
 		ldy #$01
 		bne l9442
+
 ; jumped to by: move_right
 l9440:
 		ldy #$00
@@ -998,6 +1010,7 @@ l949E:
 l94A7:
 		lda #$01
 		bne l94AD
+
 ; jumped to by: move_up, move_down
 l94AB:
 		lda #$00
@@ -1071,6 +1084,7 @@ l9506:
 		cpx #$08
 		bcc l9506
 		bcs l951B
+
 ; jumped to by: select_sprite
 l9510:
 		stx sprite_index
@@ -1102,7 +1116,6 @@ reset_screen:
 		sta background_color
 		rts 
 
-; called by: main_loop
 sound_off:
 		pha 
 		lda #$00
@@ -2110,6 +2123,7 @@ l9D00:
 		inc clear_pointer + $1
 		bne l9D00
 		beq nothing_just_rts
+
 ; jumped to by: check_protection
 nothing_just_rts:
 		rts 
@@ -2488,7 +2502,9 @@ $9000-$9003 code start_game
 $9003-$9006 ascii[3] signature
 $9006-$9009 byte[3] unused_9006
 $9009-$9010 code actual_start_game
-$9010-$9049 code main_loop
+$9010-$9017 code main_loop
+$9017-$901a gap
+$901a-$9049 code l901A
 $9049-$904a byte player_state
 $904a-$9089 byte[63] player_sprite
 $9089-$90c8 byte[63] bullet_sprite

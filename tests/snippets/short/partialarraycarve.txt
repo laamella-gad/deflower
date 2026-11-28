@@ -28,9 +28,9 @@ $c000-$c010 my_array
 $c006-$c008 word mid_ptr
 $c010 code entry
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 26 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 26 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

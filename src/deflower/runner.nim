@@ -20,6 +20,11 @@ proc outputFileNameFor(targetFileName: string): string =
   let dot = baseName.rfind('.')
   (if dot > 0: baseName[0 ..< dot] else: baseName) & ".asm"
 
+proc outputDirectoryName*(flowerFile: string): string =
+  ## The directory a .flo file's runs write into, next to it: its name
+  ## without the extension, then `_out` (issue 0148).
+  splitFile(flowerFile).name & "_out"
+
 proc configure*(flowerFile: string, files: var seq[string]): seq[Subject] =
   ## The Subjects of the .flo file. Adds the paths of the files they are made
   ## from, besides the .flo file itself, to `files`, as far as it gets when
@@ -28,6 +33,7 @@ proc configure*(flowerFile: string, files: var seq[string]): seq[Subject] =
   let basePath = parentDir(path)
   for run in readFlo(path, extractFilename(path), files):
     let subject = newSubject(basePath)
+    subject.outputPath = basePath / outputDirectoryName(path)
     subject.outputFileName = outputFileNameFor(run.image.name)
     result.add subject
     subject.loadFiles(run, basePath, files)
@@ -84,7 +90,7 @@ proc analyse(subject: Subject) =
 proc run*(flowerFile: string, verify: bool, keepOnError: bool, files: var seq[string]): Outcome =
   ## Runs the .flo file at this path and adds the paths of the files it is
   ## made from to `files` (`configure`). With `keepOnError`, an error in any
-  ## of its runs leaves `out/` as it was, rather than only skipping that
+  ## of its runs leaves its output directory as it was, rather than only skipping that
   ## run's output (issue 0057).
   result = oFine
   try:
@@ -98,7 +104,7 @@ proc run*(flowerFile: string, verify: bool, keepOnError: bool, files: var seq[st
     # several) Subjects are written, so that one deflower line's run doesn't
     # delete another's output.
     if writing:
-      let outputDirectory = subjects[0].basePath / "out"
+      let outputDirectory = subjects[0].outputPath
       removeDir(outputDirectory)
       createDir(outputDirectory)
     for subject in subjects:

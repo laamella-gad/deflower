@@ -1,9 +1,9 @@
 >>> Deflower 1nvader snapshot. <<<
 1nvader_snap/1nvader_snap.flo
 ^^^
-Writing out/1nvader_snap.asm
-Writing out/1nvader_snap.map
-Verify out/1nvader_snap.asm: 10331 bytes emitted, 0 differ, 55205 virtual, 0 gaps
+Writing 1nvader_snap_out/1nvader_snap.asm
+Writing 1nvader_snap_out/1nvader_snap.map
+Verify 1nvader_snap_out/1nvader_snap.asm: 10331 bytes emitted, 0 differ, 55205 virtual, 0 gaps
 ~~~
 
 .virtual $0001
@@ -3379,6 +3379,7 @@ lC09D:
 		sec 
 		lda #$19
 		bne lC0A5
+
 ; jumped to by: ask_trainer
 lC0A2:
 		clc 

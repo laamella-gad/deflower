@@ -42,9 +42,9 @@ $c00c {
     $01 byte[3] notes
 }
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 16 bytes emitted, 0 differ, 4 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 16 bytes emitted, 0 differ, 4 virtual, 0 gaps
 ~~~
 
 *=$c000

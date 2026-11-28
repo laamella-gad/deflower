@@ -24,9 +24,9 @@ $c006 hiscore
 $c00c word vector
 $c00d vector_hi
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 14 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 14 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

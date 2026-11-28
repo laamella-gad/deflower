@@ -11,9 +11,9 @@ $c000 code start
 $c003 code second
 ^^^
 warning: $c003: jmp ($03ff) reads its high byte from $0300, not $0400, as the 6502 does
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 ; high byte of the pointer at a03FF
 a0300 = $0300

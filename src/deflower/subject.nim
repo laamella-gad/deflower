@@ -85,13 +85,24 @@ type
 
   ExportRegion* = ref object
     ## Memory a `.flo` line exports to a binary file of its own (issue
-    ## 0022): written to `out/<name>`, and included in the generated
+    ## 0022): written to `<flo name>_out/<name>`, and included in the generated
     ## assembly with `.binary` instead of being printed as data. A `.prg`
     ## file starts with the region's start address as its load address.
     fileName*: string
     start*: int
     finish*: int
       ## Exclusive.
+
+  DecidedBranch* = object
+    ## A branch the instruction before it decides (issues 0144, 0155), and
+    ## the flow not traced from it: its fall-through when it is always
+    ## taken, its target when never. That flow is traced after all when
+    ## another flow reaches the branch, or when code writes the operand of
+    ## the immediate load that decided it.
+    skipped*: CodeEntry
+    load*: int
+      ## The address of the immediate load, or -1 for a branch decided by
+      ## the branch before it.
 
   CodeEntry* = object
     ## An address to trace from, and where the flow came from (issue 0077):
@@ -203,6 +214,9 @@ type
         ## True for an array sized by [lengthbyte] (issue 0094).
     of akInstruction:
       instruction*: Instruction
+      alwaysTaken*: bool
+        ## True for a branch the instruction before it decides is taken
+        ## (issues 0144, 0155): it ends the flow like a jmp.
 
   MemoryLocation* = ref object
     address*: int
@@ -242,6 +256,9 @@ type
     callComments*: Table[int, string]
       ## The parameter names to print after each jsr whose inline data a
       ## parameter list declared, by the jsr's address (issue 0068).
+    decidedBranches*: Table[int, DecidedBranch]
+      ## The branches the instruction before them decides (issues 0144,
+      ## 0155), by address.
     callsByReturnAddress*: Table[int, int]
       ## The jsr each call with inline data returns from, by the address it
       ## returns to, after the data (issue 0068).
@@ -367,8 +384,10 @@ func isVirtual*(area: Area): bool =
 
 func endsFlow*(area: Area): bool =
   ## True when execution can't fall through to the next instruction: jmp,
-  ## rts, rti and brk (issue 0073).
-  area.kind == akInstruction and area.instruction.opcode in {Opcode.JMP, Opcode.RTS, Opcode.RTI, Opcode.BRK}
+  ## rts, rti and brk (issue 0073), and a branch that is always taken
+  ## (issues 0144, 0155).
+  area.kind == akInstruction and
+      (area.instruction.opcode in {Opcode.JMP, Opcode.RTS, Opcode.RTI, Opcode.BRK} or area.alwaysTaken)
 
 func arrayStart*(area: Area): int =
   ## The address of the first element of the array this element belongs to.
@@ -425,7 +444,7 @@ proc labelAddressFor*(area: Area, address: int, subject: Subject): int =
 # The subject.
 
 proc newSubject*(basePath: string): Subject =
-  result = Subject(basePath: basePath, outputPath: basePath / "out", outputFileName: "deflowered.asm")
+  result = Subject(basePath: basePath, outputFileName: "deflowered.asm")
   result.memory = newSeq[MemoryLocation](memorySize)
   for i in 0 ..< memorySize:
     result.memory[i] = MemoryLocation(address: i)
@@ -500,6 +519,12 @@ proc ensureLabelled(subject: Subject, address: int, contentHint: string, local: 
 
 proc ensureLabelled*(subject: Subject, address: int, contentHint: string, referencedFromAddress: int) =
   subject.ensureLabelled(address, contentHint, false)
+
+proc labelBranchTarget*(subject: Subject, address: int) =
+  ## Labels a branch target that isn't traced (issue 0155), as tracing it
+  ## would.
+  if subject.memory[address].banked == nil:
+    subject.ensureLabelled(address, "l", true)
 
 proc labelDataReference*(subject: Subject, target: int, referencingAddress: int) =
   ## Labels the target of a data reference, unless it is free memory, an

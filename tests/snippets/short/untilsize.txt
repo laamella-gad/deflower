@@ -10,9 +10,9 @@ $c000 ascii[until $00] bye
 $c004 ascii[until $ff] go
 $c007 word[until $ffff] numbers
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 11 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 11 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

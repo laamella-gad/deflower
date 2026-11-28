@@ -26,9 +26,9 @@ $c200 code start
 ^^^
 warning: $c200: jmp ($c0ff) reads its high byte from $c000, not $c100, as the 6502 does
 warning: $c210: jmp ($ffff) reads its high byte from $ff00, not $0000, as the 6502 does
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 11 bytes emitted, 0 differ, 0 virtual, 5 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 11 bytes emitted, 0 differ, 0 virtual, 5 gaps
 gap $c001-$c0ff
 gap $c100-$c200
 gap $c203-$c210

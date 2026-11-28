@@ -2,9 +2,9 @@
 squirm/squirm.flo
 ^^^
 warning: $3b74: jsr $2441 (l2441) goes into the middle of the instruction at $2440
-Writing out/squirm.asm
-Writing out/squirm.map
-Verify out/squirm.asm: 14153 bytes emitted, 0 differ, 51383 virtual, 0 gaps
+Writing squirm_out/squirm.asm
+Writing squirm_out/squirm.map
+Verify squirm_out/squirm.asm: 14153 bytes emitted, 0 differ, 51383 virtual, 0 gaps
 ~~~
 ; the KERNAL interrupt handler: cursor, jiffy clock, keyboard
 ; jumped to by: skip_irq, countdown_irq
@@ -1426,6 +1426,7 @@ l30E0:
 		beq l30EF
 		bcs l30F5
 		bcc l30F4
+
 ; jumped to by: update_hi
 l30EF:
 		inx 
@@ -1524,6 +1525,7 @@ sort_high_scores:
 		beq l3190
 		bcs l3198
 		bcc l3195
+
 ; jumped to by: sort_high_scores
 l3190:
 		inx 
@@ -1559,6 +1561,7 @@ l31B7:
 		beq l31C4
 		bcs l31CC
 		bcc l31C9
+
 ; jumped to by: sort_high_scores
 l31C4:
 		inx 
@@ -1594,6 +1597,7 @@ l31EB:
 		beq l31F8
 		bcs l3200
 		bcc l31FD
+
 ; jumped to by: sort_high_scores
 l31F8:
 		inx 
@@ -1629,6 +1633,7 @@ l321F:
 		beq l322C
 		bcs l3234
 		bcc l3231
+
 ; jumped to by: sort_high_scores
 l322C:
 		inx 

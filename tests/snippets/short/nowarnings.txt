@@ -16,9 +16,9 @@ include c64.flo
 $c000 code entry
 $c007 byte data
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 8 bytes emitted, 0 differ, 22528 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 8 bytes emitted, 0 differ, 22528 virtual, 0 gaps
 ~~~
 ; called by: entry
 chrout = $ffd2

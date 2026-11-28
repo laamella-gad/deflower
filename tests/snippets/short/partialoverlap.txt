@@ -17,9 +17,9 @@ $c002 byte guard
 $c000 code entry
 ^^^
 warning: $c000: the instruction runs into data at $c002, not decoded
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 1 bytes emitted, 0 differ, 0 virtual, 1 gap
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 1 bytes emitted, 0 differ, 0 virtual, 1 gap
 gap $c000-$c002
 ~~~
 entry = $c000

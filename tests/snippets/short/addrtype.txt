@@ -17,9 +17,9 @@ $c000 addr[3] vectors
 $c006 code first
 $c007 code second
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 8 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 8 bytes emitted, 0 differ, 0 virtual, 0 gaps
 ~~~
 
 *=$c000

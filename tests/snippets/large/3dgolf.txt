@@ -2,9 +2,9 @@
 3dgolf/3dgolf.flo
 ^^^
 warning: $0840: jmp $0116 (l0116) goes into memory the image doesn't load
-Writing out/3dgolf.asm
-Writing out/3dgolf.map
-Verify out/3dgolf.asm: 66 bytes emitted, 0 differ, 0 virtual, 1 gap
+Writing 3dgolf_out/3dgolf.asm
+Writing 3dgolf_out/3dgolf.map
+Verify 3dgolf_out/3dgolf.asm: 66 bytes emitted, 0 differ, 0 virtual, 1 gap
 gap $0843-$717b
 ~~~
 ; jumped to by: start

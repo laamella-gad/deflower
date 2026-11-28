@@ -2,11 +2,12 @@
 3dgolf_snap/3dgolf_snap.flo
 ^^^
 warning: $00c6: unused_c6 is used by $0825
-warning: $0881: bne $088b (l088B) goes into the middle of the instruction at $0889
-warning: $08d3: jsr $033c (tape_header) goes into data
-Writing out/3dgolf_snap.asm
-Writing out/3dgolf_snap.map
-Verify out/3dgolf_snap.asm: 45859 bytes emitted, 0 differ, 19677 virtual, 0 gaps
+Writing 3dgolf_snap_out/3dgolf_snap.asm
+Writing 3dgolf_snap_out/3dgolf_snap.map
+Verify 3dgolf_snap_out/3dgolf_snap.asm: 45838 bytes emitted, 0 differ, 19677 virtual, 3 gaps
+gap $0883-$088b
+gap $08d0-$08da
+gap $c137-$c13a
 ~~~
 ; jumped to by: irq
 kernal_irq = $ea31
@@ -259,6 +260,7 @@ l0189:
 		jsr @w vf9
 		bne l0189
 		beq l0167
+
 ; jumped to by: $016e
 l0193:
 		lda #$37
@@ -317,6 +319,7 @@ l021A:
 		cpx #$08
 		bne l0213
 		beq l022E
+
 ; called by: $0179
 l0223:
 		ldx #$07
@@ -372,7 +375,6 @@ kernal_vectors:
 
 *=$033c
 
-; called by: l08D0
 tape_header:
 		.byte	$03, $01, $08, $7b, $71
 
@@ -758,11 +760,11 @@ old_loader:
 		sta vfb
 		lda #$20
 		bne l088B
-		jsr l08D0
-		jsr l08D0
-		jsr l08D0
+*=$088b
+
 ; jumped to by: old_loader
-l088B = $088b
+l088B:
+		php 
 		lda #$06
 		sta background_color
 		lda cia2_port_a
@@ -795,17 +797,9 @@ l08BC:
 		cmp #$70
 		bne l08BC
 		jmp start
+*=$08da
 
-; called by: old_loader
 ; read by: tamper_check
-l08D0:
-		ldx loader_part
-		jsr tape_header
-		inc loader_part
-		rts 
-
-; read by: l08D0, tamper_check
-; modified by: l08D0
 loader_part:
 		.byte	$06, $ea
 		ldy #$08
@@ -898,6 +892,7 @@ l0945:
 		inx 
 		bne l0945
 		beq l0941
+
 ; log_value -= A:X, i.e. divides
 ; called by: project, compute_shot, l34C1, l3E04, l4210, lAE18, aim
 log_divide:
@@ -2420,6 +2415,7 @@ l17BA:
 		cmp fill_color
 		beq l17CE
 		bne l17D6
+
 ; jumped to by: set_cell_color
 l17C9:
 		lda fill_color
@@ -2685,6 +2681,7 @@ l19EC:
 		sta pointer_06
 		bcs l19EC
 		bcc l1A1F
+
 ; jumped to by: l18EF
 l1A1F:
 		inc pointer_06
@@ -4088,6 +4085,7 @@ draw_hole_shape:
 		sta pointer_08 + $1
 		ldy #$04
 		bne l263B
+
 ; jumped to by: draw_hole_shape
 l262D:
 		lda (pointer_08), y
@@ -4811,6 +4809,7 @@ l2B4B:
 		bne l2B54
 		lda #$ff
 		bne l2B81
+
 ; jumped to by: project_vertex
 l2B54:
 		jsr project
@@ -5386,6 +5385,7 @@ l2E91:
 		lda green_view
 		bne l2EB3
 		beq l2ED2
+
 ; jumped to by: swing
 l2EB3:
 		jsr l32AD
@@ -6651,6 +6651,7 @@ l368B:
 		asl 
 		bcs l3698
 		bcc l3696
+
 ; jumped to by: l368B
 l3693:
 		asl 
@@ -6971,6 +6972,7 @@ l385B:
 		cmp #$0d
 		beq l386A
 		bne l3808
+
 ; jumped to by: select_club, l382B
 l386A:
 		jsr l434E
@@ -6979,6 +6981,7 @@ l386A:
 		cmp #$ff
 		beq l385B
 		bne l3808
+
 ; called by: select_club
 print_club_name:
 		lda #$50
@@ -7605,6 +7608,7 @@ l3CC1:
 		ldy #$ff
 		lda #$00
 		beq l3CF7
+
 ; jumped to by: l3CB7
 l3CC7:
 		tay 
@@ -7718,6 +7722,7 @@ l3D61:
 		cmp #$03
 		bcs l3D92
 		bcc l3D92
+
 ; jumped to by: $3d67, $3d6e, $3d7f
 l3D8A:
 		lda sprite_enable
@@ -7740,6 +7745,7 @@ l3D9F:
 		bmi l3DAB
 		lda #$00
 		beq l3DAD
+
 ; jumped to by: l3D9F
 l3DAB:
 		lda #$ff
@@ -8117,6 +8123,7 @@ l4098:
 		plp 
 		lda #$ff
 		bne l40AC
+
 ; jumped to by: l3EF4
 l40A1:
 		lda v0452
@@ -8144,6 +8151,7 @@ l40BE:
 		plp 
 		lda #$ff
 		bne l40D2
+
 ; jumped to by: l3EF4
 l40C7:
 		lda v0454
@@ -8162,6 +8170,7 @@ l40D2:
 		bcs l40E0
 		lda #$00
 		beq l40E2
+
 ; jumped to by: l3EF4
 l40E0:
 		lda #$01
@@ -11305,10 +11314,10 @@ lAB05:
 
 ; jumped to by: tamper_check
 lAB0A:
-		lda l08D0
+		lda $08d0
 		cmp #$7c
 		bne lAB16
-		lda l08D0 + 1
+		lda $08d1
 		cmp #$12
 ; jumped to by: tamper_check
 lAB16:
@@ -11317,7 +11326,7 @@ lAB16:
 
 ; jumped to by: tamper_check
 lAB1B:
-		lda l08D0 + 2
+		lda $08d2
 		cmp #$b9
 		bne lAB27
 		lda $08d3
@@ -11954,6 +11963,7 @@ lAF0A:
 		bcs lAF24
 		lda #$00
 		beq lAF26
+
 ; jumped to by: lAE92
 lAF24:
 		lda #$01
@@ -12129,6 +12139,7 @@ lB044:
 		beq lB055
 		lda #$01
 		bne lB057
+
 ; jumped to by: change_wind
 lB055:
 		lda #$ff
@@ -12166,6 +12177,7 @@ compute_drift:
 		sta drift_strength
 		lda #$01
 		bne lB099
+
 ; jumped to by: compute_drift
 lB08B:
 		lda tilt_direction
@@ -14148,9 +14160,7 @@ lC129:
 		jsr setnam
 		bcs lC13A
 		bcc lC13A
-; jumped to by: set_save_file
-lC137:
-		jmp lC137
+*=$c13a
 
 ; jumped to by: set_save_file
 lC13A:
@@ -15170,8 +15180,10 @@ $0800-$0801 byte basic_start
 $0801-$080d byte[12] basic_stub
 $080d-$0843 code decrunch
 $0843-$0878 byte[53] decruncher_leftover
-$0878-$08d0 code old_loader
-$08d0-$08da code l08D0
+$0878-$0883 code old_loader
+$0883-$088b gap
+$088b-$08d0 code l088B
+$08d0-$08da gap
 $08da-$08dc byte[2] loader_part
 $08dc-$08ea code
 $08ea-$08eb byte loader_part2
@@ -15818,7 +15830,9 @@ $c018-$c01a addr save_end
 $c01a-$c0f3 code save_game
 $c0f3-$c114 code set_save_file
 $c114-$c126 ascii[18] text_error_in_setlfs
-$c126-$c13b code lC126
+$c126-$c137 code lC126
+$c137-$c13a gap
+$c13a-$c13b code lC13A
 $c13b-$c161 code save_range
 $c161-$c176 ascii[21] text_save_routine_error
 $c176-$c17d code lC176

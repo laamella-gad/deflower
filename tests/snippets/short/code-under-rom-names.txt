@@ -16,9 +16,9 @@ include c64_basic_names.flo
 include c64_kernal_names.flo
 $a000 code basic_part
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 17 bytes emitted, 0 differ, 0 virtual, 1 gap
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 17 bytes emitted, 0 differ, 0 virtual, 1 gap
 gap $a007-$e000
 ~~~
 ; prints READY. and waits for the next command

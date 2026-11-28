@@ -1,5 +1,6 @@
 ## File paths in .flo lines (issue 0127) that a snippet can't hold: absolute
-## ones, which depend on where the test runs.
+## ones, which depend on where the test runs. And the output directories of
+## two .flo files in one directory (issue 0148).
 
 import std/[os, strutils, tempfiles, unittest]
 import deflower/[printing, runner]
@@ -31,9 +32,9 @@ suite "paths":
         "include " & dir / "binaries" / "names.flo" & "\n" &
         "$c100 code start\n")
     check deflower(dir / "work" / "game.flo", true)
-    let output = readFile(dir / "work" / "out" / "game.asm")
+    let output = readFile(dir / "work" / "game_out" / "game.asm")
     check "\t\tjmp done" in output
-    check printed[^1] == "Verify out/game.asm: 4 bytes emitted, 0 differ, 0 virtual, 0 gaps"
+    check printed[^1] == "Verify game_out/game.asm: 4 bytes emitted, 0 differ, 0 virtual, 0 gaps"
 
   test "an include cycle is caught however the lines name the file":
     createDir(dir / "sub")
@@ -42,3 +43,14 @@ suite "paths":
     writeFile(dir / "game.flo", "deflower game.prg\ninclude " & dir / "sub" / "a.flo" & "\n")
     check not deflower(dir / "game.flo")
     check printed.join("\n").contains("include cycle: game.flo -> " & dir / "sub" / "a.flo" & " -> ../sub/a.flo")
+
+  test "two .flo files in one directory write to directories of their own (issue 0148)":
+    writeFile(dir / "game.prg", "\x00\xc0\x60")
+    writeFile(dir / "game.flo", "deflower game.prg\n$c000 code start\n")
+    writeFile(dir / "other.flo", "deflower game.prg\n$c000 code begin\n")
+    check deflower(dir / "game.flo")
+    check deflower(dir / "other.flo")
+    check deflower(dir / "game.flo")
+    check "start" in readFile(dir / "game_out" / "game.asm")
+    check "begin" in readFile(dir / "other_out" / "game.asm")
+    check not dirExists(dir / "out")

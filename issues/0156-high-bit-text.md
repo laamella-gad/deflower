@@ -1,7 +1,6 @@
 ---
 title: Text stored with bit 7 set prints as a list of hex bytes
-status: open
-priority: medium
+status: rejected
 labels: enhancement
 ---
 
@@ -19,3 +18,7 @@ Issue 0040 closed with "reverse video stays hex: `$80-$ff` has no built-in 64tas
 Wanted: a type for such text that prints it as quoted text and still reassembles to the same bytes, e.g. `ascii7[n]` (or a modifier), emitted with a 64tass custom encoding (`.enc "high"` with `.cdef " _", $a0`) set up once at the top of the output.
 
 Done when a snippet with a bit-7 string declared with the new type prints as quoted text and passes the round trip. README updated.
+
+## Closing note
+
+Rejected: not worth a text type and a custom encoding in the output (and `.cdef` support in mpu6502's assembler) for one program's bit-7 strings. Such text stays as hex bytes, as 0040 decided for `$80-$ff`; a comment on the line can give the text.

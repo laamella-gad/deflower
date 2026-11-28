@@ -26,9 +26,9 @@ $c100-$c104 byte table
 $c104 table_end
 ^^^
 warning: $c013: selfmod line, but no traced instruction writes the operand
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 27 bytes emitted, 0 differ, 0 virtual, 1 gap
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 27 bytes emitted, 0 differ, 0 virtual, 1 gap
 gap $c017-$c100
 ~~~
 

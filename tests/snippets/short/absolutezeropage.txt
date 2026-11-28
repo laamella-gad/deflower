@@ -29,9 +29,9 @@ $10 virtual byte counter
 $11 virtual byte[2] pair
 $c000 code entry
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 29 bytes emitted, 0 differ, 3 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 29 bytes emitted, 0 differ, 3 virtual, 0 gaps
 ~~~
 
 .virtual $0010
