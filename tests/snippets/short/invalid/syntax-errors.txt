@@ -20,7 +20,7 @@ line 4: expected export, '{' or the end of the line, found 'noreturn'
 line 5: expected a number, found ']'
 line 6: expected a number, found ']'
 line 7: expected a file name, found the end of the line
-line 8: expected banked, selfmod, a type, a label, export, '{' or the end of the line, found 'virtual'
+line 8: expected banked, refers, a type, a label, export, '{' or the end of the line, found 'virtual'
 line 9: expected a file name, found the end of the line
 ~~~
 ~~~

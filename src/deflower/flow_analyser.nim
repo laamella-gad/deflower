@@ -140,7 +140,7 @@ proc decidedBranch(subject: Subject, entry: CodeEntry, opcode: Opcode): int =
     return -1
   let previous = before.instruction
   if previous.opcode in {Opcode.LDA, Opcode.LDX, Opcode.LDY} and
-      previous.addressingMode == AddressingMode.Immediate and entry.source notin subject.selfModNames:
+      previous.addressingMode == AddressingMode.Immediate and entry.source notin subject.refersNames:
     let value = subject.byteAt(entry.source + 1)
     let taken = case opcode
       of Opcode.BEQ: value == 0

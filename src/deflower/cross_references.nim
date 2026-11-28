@@ -108,18 +108,23 @@ proc addHighByte(references: var CrossReferences, pointer: int, subject: Subject
 
 proc add(references: var CrossReferences, area: Area, subject: Subject) =
   var target = area.target(subject)
-  let named = area.address in subject.selfModLabels
-  if named:
-    # A selfmod line (issue 0106) names the label itself.
-    target = subject.selfModLabels[area.address]
+  # A refers line (issue 0152) names the label itself; a name of its own
+  # has no label to list the reference above.
+  var name = ""
+  if area.address in subject.refersLabels:
+    name = subject.refersNames[area.address]
+    if name in subject.refersDefines or area.instruction.addressingMode == AddressingMode.Immediate:
+      return
+    target = subject.refersLabels[area.address]
   elif target == -1 or subject.operandModified(area.address):
     return
+  let named = name.len > 0
   if area.instruction.addressingMode == AddressingMode.Indirect and pointerHighByte(target) != target + 1:
     references.addHighByte(target, subject)
   let referrerAddress = referrerAddress(area, subject)
   let referrer = if referrerAddress != -1: subject.memory[referrerAddress].labelName else: asHexWord(area.address)
   let banked = subject.memory[target].banked
-  if (if named: banked != nil and banked.name == subject.selfModNames[area.address]
+  if (if named: banked != nil and banked.name == name
       else: subject.bankedTarget(area) != -1):
     references.referrersByBankedAddress.mgetOrPut(target, default(Referrers)).addName(area.instruction.kind, referrer)
     return

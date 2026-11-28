@@ -156,9 +156,9 @@ type
     banked*: bool
       ## True for a "banked" line (issue 0102): a flow target in memory
       ## banked in over the RAM, named but not traced.
-    selfMod*: bool
-      ## True for a "selfmod" line (issue 0106): the label the operand of the
-      ## self-modified instruction at the address names.
+    refers*: bool
+      ## True for a "refers" line (issue 0152): the name the operand of the
+      ## instruction at the address refers to.
 
   ImageFile* = object
     ## A file to load into memory, as a 'deflower' or 'load' line gives it
@@ -272,10 +272,16 @@ type
     operandWriters*: Table[int, seq[int]]
       ## The instructions that write or modify an instruction's operand
       ## (issue 0106), by the address of the instruction they change, sorted.
-    selfModNames*: Table[int, string]
-      ## The label a selfmod line (issue 0106) names, by the address of the
-      ## instruction, and the address of that label once it is found.
-    selfModLabels*: Table[int, int]
+    refersNames*: Table[int, string]
+      ## The name a refers line (issue 0152) gives the operand of an
+      ## instruction, by its address; both immediates of an address setup
+      ## once it is resolved.
+    refersLabels*: Table[int, int]
+      ## The address each of those names stands for: its label's, or the
+      ## operand's for a name of its own.
+    refersDefines*: Table[string, int]
+      ## The names refers lines bring in, which name no label, with the
+      ## address each defines.
 
 const memorySize* = 0x10000
 
@@ -696,10 +702,10 @@ proc annotate*(subject: Subject, annotation: Annotation) =
   if annotation.banked:
     subject.annotateBanked(annotation, location)
     return
-  if annotation.selfMod:
+  if annotation.refers:
     # The including file's own lines come first.
-    if address notin subject.selfModNames:
-      subject.selfModNames[address] = annotation.name
+    if address notin subject.refersNames:
+      subject.refersNames[address] = annotation.name
     if location.comment.len == 0:
       location.comment = annotation.comment
       location.commentIncluded = annotation.included
@@ -962,15 +968,19 @@ proc referencedAddresses*(subject: Subject): HashSet[int] =
       continue
     if area.kind == akInstruction:
       let target = area.target(subject)
-      if area.address in subject.selfModLabels:
-        result.incl subject.selfModLabels[area.address]
+      if area.address in subject.refersLabels:
+        if subject.refersNames[area.address] notin subject.refersDefines:
+          result.incl subject.refersLabels[area.address]
       elif target != -1 and subject.bankedTarget(area) == -1 and not subject.operandModified(area.address):
         result.incl target
     elif area.dataType == dtAddr and not area.isVirtual:
       result.incl subject.wordAt(area.address)
     elif area.dataType == dtRta and not area.isVirtual:
       result.incl subject.returnAddressAt(area.address)
-  for built in subject.lowByteSetups.values:
+  for low, built in subject.lowByteSetups:
+    if low in subject.refersLabels:
+      # Named by a refers line (issue 0152), done above.
+      continue
     # Only a label on the address itself prints (issue 0034).
     let area = subject.peek(built)
     if area == nil or area.labelAddressFor(built, subject) == built:
@@ -1036,7 +1046,7 @@ proc warnUsedSkeletonRanges*(subject: Subject) =
       continue
     let target = area.target(subject)
     if target == -1 or subject.bankedTarget(area) != -1 or subject.operandModified(area.address) or
-        area.address in subject.selfModLabels:
+        area.address in subject.refersLabels:
       continue
     # An included label names what is really there, like a KERNAL routine
     # in the ROM over the RAM.

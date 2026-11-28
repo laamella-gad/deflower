@@ -24,7 +24,7 @@ image       : file=fileName ('bank' bank=number)? ('at' address=number)?
 // quotes it may hold any character but a quote.
 fileName    : ID | PATH | STRING ;
 
-annotation  : at=place 'virtual'? 'banked'? 'selfmod'? type=dataType? label=name?
+annotation  : at=place 'virtual'? 'banked'? 'refers'? type=dataType? label=name?
               parameters? 'noreturn'? ('export' exportFile=ID)? '{'? ;
 
 // The words of the 'load' line are only keywords there.

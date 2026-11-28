@@ -51,7 +51,9 @@ The .flo file, one statement per line:
   <address or range> [virtual] [<type>[<size>]] [<label>] [(<parameters>)]
       [noreturn] [export <file>.bin|.prg] [{]
   <address> banked <label>    a routine in ROM banked over the RAM
-  <address> selfmod <label>   names a self-modified operand
+  <address> refers <label>    names the instruction's operand (also a
+                              self-modified one), or both immediates of an
+                              address setup; a new name becomes a define
   <address> [virtual] {       block: addresses inside are offsets
   }
 

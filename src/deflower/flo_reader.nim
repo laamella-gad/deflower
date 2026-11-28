@@ -35,7 +35,7 @@ type
     addressEnd: int
     virtual: bool
     banked: bool
-    selfMod: bool
+    refers: bool
     hasType: bool
     lineType: LineType
     size: seq[string]
@@ -150,7 +150,7 @@ proc buildLine(n: Node): Statement =
     result.addressEnd = number(place.`end`)
   result.virtual = n.has(tkVirtual)
   result.banked = n.has(tkBanked)
-  result.selfMod = n.has(tkSelfmod)
+  result.refers = n.has(tkRefers)
   result.noReturn = n.has(tkNoreturn)
   result.openBlock = n.has(tkLBrace)
   if n.`type` != nil:
@@ -187,7 +187,7 @@ proc build(n: Node): Statement =
 
 # Error messages.
 
-const partOrder = ["an address", "deflower", "load", "include", "'}'", "at", "from", "size", "'-'", "virtual", "banked", "selfmod", "a type",
+const partOrder = ["an address", "deflower", "load", "include", "'}'", "at", "from", "size", "'-'", "virtual", "banked", "refers", "a type",
     "a size", "a label", "parameters", "noreturn", "export", "a file name", "'{'", "a number", "until",
     "lengthbyte", "'*'", "'+'", "']'", "','", "')'", "a comment", "the end of the line"]
   ## The parts an error message can expect, in the order of a line.
@@ -210,7 +210,7 @@ proc partName(kind: TokenKind, e: SyntaxErrorInfo, codeLine: bool): string =
   of tkNL: (if tkDeflower in expected: "" else: "the end of the line")
   # The words of the load line can be labels too.
   of tkLoad, tkBank, tkAt, tkFrom, tkSize: (if tkID in expected: "a label" else: ($kind)[1 .. ^2])
-  of tkDeflower, tkInclude, tkVirtual, tkBanked, tkSelfmod, tkExport, tkUntil, tkLengthbyte:
+  of tkDeflower, tkInclude, tkVirtual, tkBanked, tkRefers, tkExport, tkUntil, tkLengthbyte:
     ($kind)[1 .. ^2]
   else: $kind
 
@@ -440,8 +440,8 @@ proc openBlock(collector: AnnotationCollector, statement: Statement, address, li
   if collector.blockBase != -1:
     collector.lineError(line, "blocks can't be nested (the open one starts at line " & $collector.blockLine & ")")
     return
-  if statement.addressEnd != -1 or statement.banked or statement.selfMod or statement.hasType or
-      statement.name.len > 0 or statement.exportFile.len > 0 or statement.hasParameters or statement.noReturn:
+  if statement.addressEnd != -1 or statement.banked or statement.refers or
+      statement.hasType or statement.name.len > 0 or statement.exportFile.len > 0 or statement.hasParameters or statement.noReturn:
     collector.lineError(line, "a block's opening line takes only an address and 'virtual'")
     return
   collector.blockBase = address
@@ -480,13 +480,14 @@ proc annotationLine(collector: AnnotationCollector, statement: Statement, line: 
       statement.hasParameters or statement.noReturn or statement.exportFile.len > 0):
     collector.lineError(line, "a banked line takes only an address and a label")
     return
-  if statement.selfMod and (addressEnd != -1 or statement.virtual or statement.banked or statement.hasType or
-      statement.name.len == 0 or statement.hasParameters or statement.noReturn or statement.exportFile.len > 0):
-    collector.lineError(line, "a selfmod line takes only an address and a label")
+  if statement.refers and (addressEnd != -1 or statement.virtual or statement.banked or
+      statement.hasType or statement.name.len == 0 or statement.hasParameters or statement.noReturn or
+      statement.exportFile.len > 0):
+    collector.lineError(line, "a refers line takes only an address and a label")
     return
   # A virtual block's 'virtual' is about the memory, not a banked name or a
-  # selfmod line.
-  isVirtual = isVirtual and not statement.banked and not statement.selfMod
+  # refers line.
+  isVirtual = isVirtual and not statement.banked and not statement.refers
   var parameters: seq[Parameter]
   if statement.hasParameters and not collector.parameters(statement, line, parameters):
     return
@@ -497,7 +498,7 @@ proc annotationLine(collector: AnnotationCollector, statement: Statement, line: 
       virtual: isVirtual, amount: evaluate(statement.size), name: statement.name, comment: comment,
       included: collector.included, exportFile: statement.exportFile, terminator: statement.terminator,
       lengthByte: statement.lengthByte, hasParameters: statement.hasParameters, parameters: parameters,
-      noReturn: statement.noReturn, banked: statement.banked, selfMod: statement.selfMod)
+      noReturn: statement.noReturn, banked: statement.banked, refers: statement.refers)
 
 proc collect(text, sourceName: string, collector: AnnotationCollector) =
   ## Parses `text` and turns its lines into annotations with `collector`,

@@ -764,10 +764,10 @@ proc ruleAnnotation(p: var Parser, returnState: int): Node =
       p.match(result, tkBanked)
     else:
       p.expect({tkBanked})
-    if p.peek in {tkSelfmod}:
-      p.match(result, tkSelfmod)
+    if p.peek in {tkRefers}:
+      p.match(result, tkRefers)
     else:
-      p.expect({tkSelfmod})
+      p.expect({tkRefers})
     if p.peek in {tkScreencode, tkAscii, tkByte, tkWord, tkLong, tkDword,
         tkAddr, tkRta, tkSbyte, tkSword, tkSlong, tkSdword, tkCode}:
       result.add(ruleDataType(p, 59), lbType)
@@ -974,11 +974,11 @@ const followSets: array[13, set[TokenKind]] = [
   {tkEOF, tkNL}, # annotation
   {tkEOF, tkNoreturn, tkExport, tkLBrace, tkLParen, tkComma, tkRParen,
       tkNL}, # name
-  {tkEOF, tkLoad, tkBank, tkAt, tkFrom, tkSize, tkVirtual, tkBanked, tkSelfmod,
+  {tkEOF, tkLoad, tkBank, tkAt, tkFrom, tkSize, tkVirtual, tkBanked, tkRefers,
       tkNoreturn, tkExport, tkLBrace, tkScreencode, tkAscii, tkByte, tkWord,
       tkLong, tkDword, tkAddr, tkRta, tkSbyte, tkSword, tkSlong, tkSdword,
       tkCode, tkLParen, tkID, tkNL}, # place
-  {tkEOF, tkLoad, tkBank, tkAt, tkFrom, tkSize, tkVirtual, tkBanked, tkSelfmod,
+  {tkEOF, tkLoad, tkBank, tkAt, tkFrom, tkSize, tkVirtual, tkBanked, tkRefers,
       tkNoreturn, tkExport, tkLBrace, tkMinus, tkRBracket, tkScreencode,
       tkAscii, tkByte, tkWord, tkLong, tkDword, tkAddr, tkRta, tkSbyte, tkSword,
       tkSlong, tkSdword, tkCode, tkStar, tkPlus, tkLParen, tkID, tkNL}, # number

@@ -1,0 +1,19 @@
+>>> A refers line on an operand other code sets (issue 0106) must name a
+label: what the image holds there names nothing, so a name of its own
+for it would be wrong (issue 0152). <<<
+*=$c000
+		inc $c004
+		lda $c100
+		rts
+*=$c100
+		.byte	1
+===
+deflower test.prg
+$c000 code start
+$c003 refers missing
+^^^
+Refers line at $c003 names missing, which is no label, on an operand code sets
+Errors detected for test.asm, not writing output.
+~~~
+~~~
+vvv

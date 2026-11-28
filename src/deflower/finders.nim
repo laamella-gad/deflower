@@ -80,39 +80,82 @@ proc findAddressSetups*(subject: Subject) =
   for low, built in subject.lowByteSetups:
     subject.labelDataReference(built, low)
 
-proc resolveSelfModNames(subject: Subject) =
-  ## Finds the label each selfmod line names (issue 0106), a .flo label or a
-  ## banked name, into `selfModLabels`. A line that isn't on an instruction
-  ## with an address operand, or names no such label, is an error; one on an
-  ## instruction no traced code writes is a warning.
-  var addressByName: Table[string, int]
+proc labelsByName(subject: Subject): Table[string, int] =
+  ## The address of each .flo label and banked name.
   for location in subject.memory:
-    if location.banked != nil and location.banked.name notin addressByName:
-      addressByName[location.banked.name] = location.address
-    if location.label != nil and not location.label.auto and location.label.name notin addressByName:
-      addressByName[location.label.name] = location.address
+    if location.banked != nil and location.banked.name notin result:
+      result[location.banked.name] = location.address
+    if location.label != nil and not location.label.auto and location.label.name notin result:
+      result[location.label.name] = location.address
+
+proc setupPartner(subject: Subject, address: int): int =
+  ## The other immediate of the address setup whose low or high byte the
+  ## immediate at `address` loads, or -1.
+  let isLow = address in subject.lowByteSetups
+  if not isLow and address notin subject.highByteSetups:
+    return -1
+  let built = if isLow: subject.lowByteSetups[address] else: subject.highByteSetups[address]
+  let others = if isLow: subject.highByteSetups else: subject.lowByteSetups
+  # The four instructions of a setup take at most 10 bytes.
+  for other in address - 10 .. address + 10:
+    if other in others and others[other] == built:
+      return other
+  -1
+
+proc resolveRefersNames(subject: Subject, addressByName: Table[string, int]) =
+  ## Finds what each refers line (issue 0152) names, into `refersLabels`: a
+  ## label or banked name, or else a name of its own for the operand's
+  ## address, into `refersDefines`. On an address setup's immediate the
+  ## name goes on both its immediates. On self-modifying code (issue 0106)
+  ## it must be a label. A line on anything else is an error.
   var addresses: seq[int]
-  for address in subject.selfModNames.keys:
+  for address in subject.refersNames.keys:
     addresses.add address
   addresses.sort()
   for address in addresses:
-    let name = subject.selfModNames[address]
+    let name = subject.refersNames[address]
     let area = subject.memory[address].area
-    if not area.isInstruction or area.address != address or area.target(subject) == -1 or
-        area.instruction.addressingMode == AddressingMode.Relative:
-      subject.errors.add "Selfmod line at " & asHexWord(address) & ": no instruction with an address operand there"
+    let place = "Refers line at " & asHexWord(address)
+    if not area.isInstruction or area.address != address:
+      subject.errors.add place & ": no instruction there"
       continue
-    if name notin addressByName:
-      subject.errors.add "Selfmod line at " & asHexWord(address) & " names " & name & ", which is no label"
+    let partner = subject.setupPartner(address)
+    var value = -1
+    if partner != -1:
+      value = if address in subject.lowByteSetups: subject.lowByteSetups[address]
+          else: subject.highByteSetups[address]
+    elif area.instruction.addressingMode != AddressingMode.Relative:
+      value = area.target(subject)
+    if value == -1:
+      subject.errors.add place & ": no instruction with an address operand or address setup there"
       continue
-    let labelAddress = addressByName[name]
-    if not subject.operandModified(address):
-      # Not an error: the code that writes it may not be traced yet.
-      subject.warn(address, "selfmod line, but no traced instruction writes the operand")
-    subject.selfModLabels[address] = labelAddress
-    let banked = subject.memory[labelAddress].banked
-    if banked != nil and banked.name == name:
-      subject.usedBanked.incl labelAddress
+    let modified = partner == -1 and subject.operandModified(address)
+    if modified and name notin addressByName:
+      # The operand is only what the image holds when the code sets it
+      # (issue 0106), so a name of its own would name nothing.
+      subject.errors.add place & " names " & name & ", which is no label, on an operand code sets"
+      continue
+    var labelAddress = value
+    if name in addressByName:
+      labelAddress = addressByName[name]
+      let banked = subject.memory[labelAddress].banked
+      if banked != nil and banked.name == name:
+        subject.usedBanked.incl labelAddress
+    elif name in subject.refersDefines and subject.refersDefines[name] != value:
+      subject.errors.add place & ": " & name & " is " & asHexWord(subject.refersDefines[name]) &
+          " on another refers line, not " & asHexWord(value)
+      continue
+    else:
+      subject.refersDefines[name] = value
+    if partner != -1 and labelAddress != value:
+      # `<label + 1` reads differently in 64tass and mpu6502 (issue 0034).
+      subject.errors.add place & " names " & name & ", at " & asHexWord(labelAddress) &
+          ", but the address setup builds " & asHexWord(value)
+      continue
+    subject.refersLabels[address] = labelAddress
+    if partner != -1:
+      subject.refersNames[partner] = name
+      subject.refersLabels[partner] = labelAddress
 
 proc findSelfModifications*(subject: Subject) =
   ## Records each instruction whose operand bytes an instruction writes to,
@@ -134,7 +177,8 @@ proc findSelfModifications*(subject: Subject) =
       if writer.address notin writers[]:
         writers[].add writer.address
         writers[].sort()
-  subject.resolveSelfModNames()
+  let addressByName = subject.labelsByName()
+  subject.resolveRefersNames(addressByName)
   let referenced = subject.referencedAddresses()
   for address in subject.operandWriters.keys:
     let target = subject.memory[address].area.target(subject)

@@ -2,7 +2,7 @@
 ## drives AssemblyFileFormat, which owns the layout and the printing of
 ## each type; LineEmitter is the low-level writer.
 
-import std/[strutils, tables]
+import std/[algorithm, strutils, tables]
 import mpu6502
 import printing, subject, cross_references
 
@@ -180,6 +180,18 @@ proc printBankedDefines(f: var AssemblyFileFormat, subject: Subject) =
     f.output.newLine()
     first = false
 
+proc printRefersDefines(f: var AssemblyFileFormat, subject: Subject) =
+  ## Prints the names refers lines bring in (issue 0152) as address
+  ## defines at the top of the file, by address: they name no memory of
+  ## their own.
+  var defines: seq[(int, string)]
+  for name, address in subject.refersDefines:
+    defines.add (address, name)
+  defines.sort()
+  for (address, name) in defines:
+    f.output.print(name & " = " & asHexWord(address))
+    f.output.newLine()
+
 func reservationDirective(dataType: DataType): string =
   case dataType
   of dtByte, dtUnknown, dtScreencode, dtAscii: ".byte"
@@ -325,12 +337,14 @@ proc numericOperand(instruction: Instruction, byte1, word: int): string =
   ## 0106), as numbers: what the image holds names nothing.
   operand(instruction, "$" & hexDigits(byte1, 2), (if word < 0x100: "@w $" else: "$") & hexDigits(word, 4))
 
-proc namedOperand(area: Area, subject: Subject): string =
-  ## The operand a selfmod line names (issue 0106): the label, plus or minus
-  ## the distance to the value the image holds.
-  let labelAddress = subject.selfModLabels[area.address]
+proc namedOperand(area: Area, subject: Subject, name: string, labelAddress: int): string =
+  ## The operand a refers line (issue 0152) names, also on self-modifying
+  ## code (issue 0106): the label, plus or minus the distance to the value the image
+  ## holds; an address setup's immediate as `<name` or `>name`.
+  if area.instruction.addressingMode == AddressingMode.Immediate:
+    return "#" & (if area.address in subject.lowByteSetups: "<" else: ">") & name
   let value = area.target(subject)
-  var name = subject.selfModNames[area.address]
+  var name = name
   if value > labelAddress:
     name.add " + $" & hex(value - labelAddress)
   elif value < labelAddress:
@@ -354,7 +368,8 @@ proc printInstruction(f: var AssemblyFileFormat, area: Area, subject: Subject) =
   let byte2 = subject.memoryByte(area.address + 2)
   let word = word(byte1, byte2)
   let operand =
-    if area.address in subject.selfModLabels: namedOperand(area, subject)
+    if area.address in subject.refersLabels:
+      namedOperand(area, subject, subject.refersNames[area.address], subject.refersLabels[area.address])
     elif subject.operandModified(area.address): numericOperand(instruction, byte1, word)
     else:
       case instruction.addressingMode
@@ -569,6 +584,7 @@ proc writeAssembly*(subject: Subject): string =
   var f = AssemblyFileFormat(output: LineEmitter(atLineStart: true), crossReferences: newCrossReferences(subject),
       needsToReOrg: true, encoding: "none", textArrayStart: -1, textArrayEnd: -1, textDirective: ".text")
   f.printBankedDefines(subject)
+  f.printRefersDefines(subject)
   var deferred: seq[int]
   var address = 0
   while address < memorySize:
