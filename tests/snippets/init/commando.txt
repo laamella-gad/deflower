@@ -25,6 +25,7 @@ $e4a0-$e4e2 virtual byte unused_e4a0
 $ffbe-$10000 virtual byte unused_ffbe
 include c64_zeropage.flo
 include c64_system.flo
+include c64_basic_names.flo
 include c64_io.flo
 include c64_kernal.flo
 vvv

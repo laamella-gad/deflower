@@ -38,7 +38,10 @@ The .flo file, one statement per line:
                               later file wins
   include <file>              read another .flo file, or a built-in one:
                               c64.flo (c64_zeropage, c64_system, c64_io,
-                              c64_basic, c64_kernal.flo); its lines are weak
+                              c64_basic, c64_kernal.flo); its lines are weak;
+                              c64_basic_names.flo, c64_kernal_names.flo: the
+                              ROM entry points without the ROM, for code
+                              under it
   <file>                      a path, relative to the .flo file it is in or
                               absolute; "in quotes" it may have spaces
   ; text   or   # text        comment on the next line's address

@@ -130,6 +130,11 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
     # in the image, so calling it is fine.
     if area.isData and not area.isVirtual:
       subject.warnFlow(entry, "data", "is data")
+    elif area.isData and area.included and entry.source == -1 and not entry.included:
+      # Issue 0141: an included virtual area, like the KERNAL ROM, over the
+      # program's own code, which then isn't traced.
+      subject.warn(startAddress, "code entry is in the included virtual area " & asHexWord(area.arrayStart) &
+          "-" & asHexWord(subject.endOfArray(area)) & ", not traced")
     elif area.isInstruction and area.address != startAddress:
       let instruction = "the instruction at " & asHexWord(area.address)
       subject.warnFlow(entry, "the middle of " & instruction, "is inside " & instruction)

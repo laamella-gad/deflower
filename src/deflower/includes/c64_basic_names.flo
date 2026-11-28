@@ -1,0 +1,6 @@
+; prints READY. and waits for the next command
+$a474 banked basic_ready
+; prints the zero-terminated string at A/Y (low/high)
+$ab1e banked basic_print_string
+; prints the unsigned number in X/A (low/high)
+$bdcd banked basic_print_number

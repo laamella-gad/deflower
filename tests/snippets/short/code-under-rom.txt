@@ -1,0 +1,29 @@
+>>> Issue 0141: code under the KERNAL or BASIC ROM. c64_kernal.flo and
+c64_basic.flo hide the RAM under the ROM, so a code line of the program's
+own in it is a warning, and nothing is traced there. <<<
+*=$a000
+basic_part	lda #$35
+		sta $01
+		jmp $e000
+*=$e000
+kernal_part	jsr $ffd2
+		rts
+===
+deflower test.prg
+include c64.flo
+$a000 code basic_part
+$e000 code kernal_part
+^^^
+warning: $a000: code entry is in the included virtual area $a000-$a002, not traced
+warning: $e000: code entry is in the included virtual area $e000-$fffa, not traced
+Writing out/test.asm
+Writing out/test.map
+Verify out/test.asm: 0 bytes emitted, 0 differ, 22528 virtual, 1 gap
+gap $c000-$d000
+~~~
+basic_part = $a000
+kernal_part = $e000
+~~~
+--- test.map
+$c000-$d000 gap
+vvv

@@ -10,5 +10,7 @@ cartridge/easyflash.crt bank 1
 deflower easyflash.crt bank 1
 include c64_zeropage.flo
 include c64_system.flo
+include c64_basic_names.flo
 include c64_io.flo
+include c64_kernal_names.flo
 vvv

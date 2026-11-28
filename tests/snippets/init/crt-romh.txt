@@ -13,5 +13,7 @@ $e00c code hardware_nmi
 $e000 code reset
 include c64_zeropage.flo
 include c64_system.flo
+include c64_basic_names.flo
 include c64_io.flo
+include c64_kernal_names.flo
 vvv

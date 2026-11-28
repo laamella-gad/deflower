@@ -79,8 +79,10 @@ type
 const builtIns = {
   "c64.flo": staticRead("includes/c64.flo"),
   "c64_basic.flo": staticRead("includes/c64_basic.flo"),
+  "c64_basic_names.flo": staticRead("includes/c64_basic_names.flo"),
   "c64_io.flo": staticRead("includes/c64_io.flo"),
   "c64_kernal.flo": staticRead("includes/c64_kernal.flo"),
+  "c64_kernal_names.flo": staticRead("includes/c64_kernal_names.flo"),
   "c64_system.flo": staticRead("includes/c64_system.flo"),
   "c64_zeropage.flo": staticRead("includes/c64_zeropage.flo"),
 }.toTable

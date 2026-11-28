@@ -153,8 +153,9 @@ Reads the lines of another `.flo` file into the current run, e.g. a machine's I/
 - `c64_zeropage.flo`;
 - `c64_system.flo`: `$0100-$0800`, the stack, KERNAL workspace and vectors, the screen;
 - `c64_io.flo`;
-- `c64_basic.flo`;
-- `c64_kernal.flo`.
+- `c64_basic.flo`: the BASIC ROM at `$a000-$bfff`, its entry points from `c64_basic_names.flo` and the ROM itself, a virtual range that hides the RAM under it;
+- `c64_kernal.flo`: the KERNAL ROM at `$e000-$ffff`, likewise with `c64_kernal_names.flo`;
+- `c64_basic_names.flo` and `c64_kernal_names.flo`: only the entry points, as `banked` lines, for a program that runs with the ROM banked out and its own code under it, but banks the ROM back in to call it. `--init` includes them for a snapshot with the ROM banked out.
 
 Included files may include others, but can't contain `deflower` lines.
 
@@ -162,7 +163,7 @@ Included files may include others, but can't contain `deflower` lines.
 
 The file of a `deflower`, `load` or `include` line is a path, relative to the directory of the `.flo` file the line is in, or absolute: `game.prg`, `original/game.prg`, `../shared/labels.flo`, `/home/me/c64/game.vsf`. Unquoted it is letters, digits and `.`, `_`, `?`, and with a `/` in it also `~` and `-`; `~` is not the home directory. In double quotes it may hold any character but a quote: `"my game (1984).vsf"`, `"snapshots/level 2.vsf"`. The file of an `export` is a plain name, as it goes into `out/`.
 
-A VICE snapshot holds the RAM only, not the ROMs or the I/O banked over it, so without these lines a jump into the KERNAL traces the RAM underneath. Include the pieces the program has banked in.
+A VICE snapshot holds the RAM only, not the ROMs or the I/O banked over it, so without these lines a jump into the KERNAL traces the RAM underneath. Include the pieces the program has banked in. A code line of the file's own inside an included virtual area, like code under the KERNAL with `c64_kernal.flo` included, is a warning, and isn't traced: include the `_names` file instead.
 
 Included lines are weak: any line of the including file that covers the same memory or names the same address wins, whatever the order, and an included element it overlaps is dropped. Included areas still stop the code tracing. Included virtual areas and included labels on memory no area covers are only printed when an instruction's operand or an `.addr` value refers to them.
 
@@ -316,4 +317,4 @@ WS      : [ \t]+ -> skip ;
 
 Illegal opcodes need 64tass's `-i` (`--6502`) option: `64tass -i -o game.prg out/game.asm`.
 
-The warnings point at suspect spots without stopping the output, as `warning: $addr: text`: a flow into data, into the middle of an instruction or into memory the binary doesn't load, a `jsr` that returns into data, an instruction that runs into another area or past the end of the binary, a jam, a `jmp ($xxff)`, which reads its high byte from `$xx00` as the 6502 does (both pointer bytes become `.byte`s where the binary loads them, the high one with a comment naming the pointer), a data line on memory the binary doesn't load, and an operand that refers into an `untouched_` or `unused_` range of the skeleton.
+The warnings point at suspect spots without stopping the output, as `warning: $addr: text`: a flow into data, into the middle of an instruction or into memory the binary doesn't load, a `jsr` that returns into data, an instruction that runs into another area or past the end of the binary, a jam, a `jmp ($xxff)`, which reads its high byte from `$xx00` as the 6502 does (both pointer bytes become `.byte`s where the binary loads them, the high one with a comment naming the pointer), a data line on memory the binary doesn't load, a code line inside an included virtual area, and an operand that refers into an `untouched_` or `unused_` range of the skeleton.

@@ -518,12 +518,12 @@ proc skeleton*(file: string, image: ImageFile): seq[string] =
   else:
     s.lines.add "include c64_zeropage.flo"
     s.lines.add "include c64_system.flo"
-    if s.basic:
-      s.lines.add "include c64_basic.flo"
+    # Banked out, the ROM's entry points still have their names, for when
+    # the program banks it back in (issue 0141).
+    s.lines.add(if s.basic: "include c64_basic.flo" else: "include c64_basic_names.flo")
     if s.io:
       s.lines.add "include c64_io.flo"
-    if s.kernal:
-      s.lines.add "include c64_kernal.flo"
+    s.lines.add(if s.kernal: "include c64_kernal.flo" else: "include c64_kernal_names.flo")
   s.lines
 
 proc skeleton*(file: string): seq[string] =

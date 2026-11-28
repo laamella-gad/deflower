@@ -97,6 +97,8 @@ type
     address*: int
     source*: int
     fallsThrough*: bool
+    included*: bool
+      ## True for a code line from an included file.
 
   Warning* = object
     ## A suspect spot the analysis found (issue 0077), printed after the run
@@ -632,7 +634,8 @@ proc annotate*(subject: Subject, annotation: Annotation) =
       subject.errors.add "Virtual address " & asHexWord(address) & " needs a type or a range"
     return
   if lineType == ltCode:
-    subject.potentialCodeLocations.add CodeEntry(address: address, source: -1, fallsThrough: false)
+    subject.potentialCodeLocations.add CodeEntry(address: address, source: -1, fallsThrough: false,
+        included: annotation.included)
     if annotation.hasParameters or annotation.noReturn:
       # The included lines come last, so they don't replace what the
       # including file says.
