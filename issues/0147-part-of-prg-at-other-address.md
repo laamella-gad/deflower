@@ -1,7 +1,6 @@
 ---
 title: No way to disassemble a part of a .prg at another address, and two runs of one binary overwrite each other's output
-status: open
-priority: medium
+status: done
 labels: enhancement
 ---
 
@@ -17,3 +16,9 @@ Done when:
 - `from` and `size` work on a `.prg` too, counted from the first byte after the load address, or given as an address (`from $c79e`), with `at` giving the new address.
 - Two runs that would write the same `out/` file are an error, or the output name can be given (`deflower fl.prg ... as fl_drive_load`).
 - Snippet tests.
+
+## Closing note
+
+`from` and `size` now work on a `.prg` (`loaders.imageBytes`), on `deflower` and `load` lines and for `--init`, `--dump`, `--find` and `--strings`: `from` is an address of the memory the `.prg` loads, not an offset as for a `.bin` or `.crt` bank, as that is what the disassembly and `--dump` show. The part loads where it is, or `at`. A part outside the loaded range is an error. `deflower fl.prg at $0300 from $c79e size $282` loads the first drive piece.
+
+Two runs of one `.flo` file that would write the same `.asm` are an error (`flo_reader.startRun`); since 0148 each `.flo` file has an output directory of its own, so the drive pieces each get a `.flo` file. No `as` option for the output name. `export` in an included file stays out. Snippets `short/prgpart.txt`, `short/invalid/prg-part-outside.txt` (was `load-from-prg.txt`) and `short/invalid/same-output.txt`.

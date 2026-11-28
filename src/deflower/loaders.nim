@@ -26,7 +26,7 @@ proc imageProblem*(image: ImageFile, loaded: bool): string =
   ## What is wrong with loading this file with these options, or "": a .vsf
   ## as it is and only as the main file, a .prg at its own address or the
   ## 'at' one, a .bin 'at' an address, a .crt by bank, 'from' and 'size'
-  ## picking a part of a .bin or a bank. `loaded` for a file loaded on top
+  ## picking a part of a .prg, a .bin or a bank. `loaded` for a file loaded on top
   ## of the main one.
   let kind = image.name.kind
   if kind notin [".vsf", ".prg", ".bin", ".crt"]:
@@ -39,8 +39,6 @@ proc imageProblem*(image: ImageFile, loaded: bool): string =
     "bank is for a .crt, not a " & kind
   elif kind == ".bin" and image.address == -1:
     image.name & " needs at <address>: a .bin has no load address"
-  elif kind == ".prg" and (image.offset != -1 or image.size != -1):
-    "from and size are for a .bin, not a .prg"
   elif image.address > 0xffff:
     "at $" & hex(image.address) & " is past $ffff"
   elif image.size == 0:
@@ -171,7 +169,16 @@ proc imageBytes*(path: string, image: ImageFile): tuple[address: int, bytes: seq
   else:
     if bytes.len < 2:
       raise newException(StateError, name & " has no load address.")
-    ((if image.address == -1: loadAddress(bytes) else: image.address), bytes[2 .. ^1])
+    # 'from' is an address of the .prg's own memory, 'at' where the part
+    # loads instead (issue 0147).
+    let load = loadAddress(bytes)
+    let first = if image.offset == -1: load else: image.offset
+    let start = first - load
+    let size = if image.size == -1: bytes.len - 2 - start else: image.size
+    if (image.offset != -1 or image.size != -1) and (start < 0 or size <= 0 or start + size > bytes.len - 2):
+      raise newException(StateError, name & " loads $" & hex(load) & "-$" & hex(load + bytes.len - 2) &
+          ", which doesn't hold from $" & hex(first) & " size $" & hex(max(size, 0)))
+    ((if image.address != -1: image.address else: first), bytes[2 + start ..< 2 + start + size])
 
 proc readSnapshot*(c64File: string): ViceVcfFile =
   ## Reads the snapshot, with the modules Deflower knows: memory, CPU,

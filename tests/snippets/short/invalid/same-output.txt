@@ -1,0 +1,15 @@
+>>> Two runs of one .flo file that would write the same .asm are an error
+(issue 0147). <<<
+*=$c000
+		rts
+===
+deflower test.prg
+$c000 code start
+deflower test.prg at $1000
+$1000 code moved
+^^^
+Failed to parse test.flo:
+line 3: the run on line 1 writes test.asm too: give each run of test.prg a .flo file of its own
+~~~
+~~~
+vvv

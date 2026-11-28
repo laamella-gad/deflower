@@ -15,11 +15,6 @@ proc loadFiles(subject: Subject, run: DeflowerRun, basePath: string, files: var 
       files.add path
     loadImage(path, image, subject)
 
-proc outputFileNameFor(targetFileName: string): string =
-  let baseName = extractFilename(targetFileName)
-  let dot = baseName.rfind('.')
-  (if dot > 0: baseName[0 ..< dot] else: baseName) & ".asm"
-
 proc outputDirectoryName*(flowerFile: string): string =
   ## The directory a .flo file's runs write into, next to it: its name
   ## without the extension, then `_out` (issue 0148).

@@ -29,11 +29,14 @@ Suggested loop: --init, then --watch --verify, read <flo name>_out/*.asm, annota
 
 The .flo file, one statement per line:
   deflower <file> [bank <n>] [at <address>] [from <offset>] [size <n>]
-                              start a run on a .vsf, .prg (at: elsewhere),
-                              .bin (at needed; from skips bytes, size
-                              takes that many) or a .crt bank (bank 0 if
-                              not given; its chips joined, at its first
-                              chip's address; at, from, size as a .bin)
+                              start a run on a .vsf, .prg (at: elsewhere;
+                              from an address in it, size bytes from
+                              there), .bin (at needed; from skips bytes,
+                              size takes that many) or a .crt bank (bank 0
+                              if not given; its chips joined, at its first
+                              chip's address; at, from, size as a .bin);
+                              one .asm per run, so two runs of one file
+                              need two .flo files
   load <file> [<options>]     load one more .prg, .bin or .crt bank; a
                               later file wins
   include <file>              read another .flo file, or a built-in one:

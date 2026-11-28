@@ -2,7 +2,7 @@
 ## the byte, the area it belongs to, a label and a comment; the code entries
 ## still to trace; and the errors and warnings found so far.
 
-import std/[algorithm, os, sequtils, sets, strutils, tables]
+import std/[algorithm, sequtils, sets, strutils, tables]
 import mpu6502
 import printing
 
@@ -172,9 +172,10 @@ type
       ## 'at': where it loads; a .prg's or .crt chip's own load address
       ## otherwise.
     offset*: int
-      ## 'from': the first byte of a .bin or .crt bank to load.
+      ## 'from': the first byte of a .bin or .crt bank to load, as an offset;
+      ## for a .prg, as an address of its own memory (issue 0147).
     size*: int
-      ## 'size': how many bytes of a .bin or .crt bank to load.
+      ## 'size': how many bytes of the file to load.
 
   DeflowerRun* = ref object
     ## One 'deflower <file>' line of a `.flo` file and the annotation lines

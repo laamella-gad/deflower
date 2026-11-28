@@ -67,6 +67,8 @@ type
       ## runs: they share one output directory.
     readFiles: ref seq[string]
       ## The included files read from disk so far, shared by all collectors.
+    outputLines: Table[string, int]
+      ## The line of the run that writes each .asm file (issue 0147).
     pendingComments: seq[string]
     errors: seq[string]
       ## Mistakes the grammar can't catch, like a misplaced block.
@@ -284,12 +286,24 @@ proc checkImage(collector: AnnotationCollector, line: int, image: ImageFile, loa
     collector.lineError(line, problem)
   problem.len == 0
 
+proc outputFileNameFor*(targetFileName: string): string =
+  ## The .asm file a run of this file writes.
+  let baseName = extractFilename(targetFileName)
+  let dot = baseName.rfind('.')
+  (if dot > 0: baseName[0 ..< dot] else: baseName) & ".asm"
+
 proc startRun(collector: AnnotationCollector, line: int, image: ImageFile) =
   if collector.included:
     collector.lineError(line, "an included file can't start a run")
     return
   collector.closeRun()
   discard collector.checkImage(line, image, false)
+  let output = outputFileNameFor(image.name)
+  if output in collector.outputLines:
+    collector.lineError(line, "the run on line " & $collector.outputLines[output] & " writes " & output &
+        " too: give each run of " & extractFilename(image.name) & " a .flo file of its own")
+  else:
+    collector.outputLines[output] = line
   collector.run = DeflowerRun(image: image)
   collector.pendingComments = @[]
   collector.runs.add collector.run

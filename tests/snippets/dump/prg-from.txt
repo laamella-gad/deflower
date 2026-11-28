@@ -1,5 +1,7 @@
->>> from and size are only for a .bin (issue 0117). <<<
-1nvader/1nvader.prg from 2 $0801-$0810
+>>> from and size pick a part of a .prg, from an address of the memory it
+loads, and at puts it elsewhere (issue 0147). <<<
+1nvader/1nvader.prg at $1000 from $0801 size $10 $0ffc-$1014
 ^^^
-from and size are for a .bin, not a .prg
+0ffc: .. .. .. .. 0b 08 14 00 9e 32 30 36 31 00 00 00      .....2061...      kht@↑2061@@@
+100c: a0 1e ba bd .. .. .. ..                           ...               ↑:=
 vvv

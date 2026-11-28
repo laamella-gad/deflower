@@ -100,7 +100,7 @@ proc runDeflower(flowerFile: string): seq[string] =
 proc loadedMemory(dir: string, lines: seq[string]): seq[int] =
   ## The 64K that a deflower line and its load lines load, as values 0-255
   ## and -1 for memory they don't load: each .prg at its own address or the
-  ## at one, each .bin at the at one, from its from offset and size bytes,
+  ## at one, from its from address and size bytes, each .bin at the at one, from its from offset and size bytes,
   ## each .crt bank likewise at its first chip's address or the at one.
   ## Read here without Deflower's loader, to check that too.
   result = newSeq[int](0x10000)
@@ -119,7 +119,7 @@ proc loadedMemory(dir: string, lines: seq[string]): seq[int] =
       let value = words[i + 1]
       options.add (words[i], if value.startsWith("$"): parseHexInt(value[1 .. ^1]) else: parseInt(value))
     var address = -1
-    var offset = 0
+    var offset = -1
     var size = -1
     var bank = 0
     for (name, value) in options:
@@ -130,16 +130,18 @@ proc loadedMemory(dir: string, lines: seq[string]): seq[int] =
       of "size": size = value
     var data: seq[byte]
     if words[1].endsWith(".prg"):
+      let load = int(bytes[0]) or int(bytes[1]) shl 8
+      let start = if offset == -1: 0 else: offset - load
+      data = bytes[2 + start ..< (if size == -1: bytes.len else: 2 + start + size)]
       if address == -1:
-        address = int(bytes[0]) or int(bytes[1]) shl 8
-      data = bytes[2 .. ^1]
+        address = load + start
     elif words[1].endsWith(".crt"):
-      let (chipAddress, chipBytes) = crtBank(bytes, bank, offset, size)
+      let (chipAddress, chipBytes) = crtBank(bytes, bank, offset.max(0), size)
       if address == -1:
         address = chipAddress
       data = chipBytes
     else:
-      data = bytes[offset ..< (if size == -1: bytes.len else: offset + size)]
+      data = bytes[offset.max(0) ..< (if size == -1: bytes.len else: offset.max(0) + size)]
     for i in 0 ..< min(data.len, 0x10000 - address):
       result[address + i] = int(data[i])
 

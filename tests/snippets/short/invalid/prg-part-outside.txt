@@ -1,0 +1,12 @@
+>>> from on a .prg is an address of the memory the .prg loads, and the part
+must lie inside it (issue 0147). <<<
+*=$c000
+		rts
+		rts
+===
+deflower test.prg from $c001 size 2
+^^^
+test.prg loads $c000-$c002, which doesn't hold from $c001 size $2
+~~~
+~~~
+vvv
