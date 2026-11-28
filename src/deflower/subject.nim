@@ -52,6 +52,9 @@ type
     local*: bool
     included*: bool
       ## True for a label from an included file (issue 0078).
+    codeLine*: bool
+      ## True for the label of a code line, which names its code whether
+      ## anything refers to it or not (issue 0142).
     auto*: bool
       ## True for a label Deflower made up (lXXXX, dXXXX, aXXXX), false for
       ## one from a .flo file (issue 0077).
@@ -712,6 +715,8 @@ proc annotate*(subject: Subject, annotation: Annotation) =
       subject.errors.add "Virtual address " & asHexWord(address) & " needs a type or a range"
     return
   if lineType == ltCode:
+    if replacesLabel:
+      location.label.codeLine = true
     subject.potentialCodeLocations.add CodeEntry(address: address, source: -1, fallsThrough: false,
         included: annotation.included)
     if annotation.hasParameters or annotation.noReturn:
@@ -973,10 +978,12 @@ proc dropUnusedIncludes*(subject: Subject) =
   for location in subject.memory:
     let area = location.area
     let onIncludedArea = area.isData and area.included and not area.isVirtual
-    if location.label != nil and location.label.included and not onIncludedArea and
+    let onCodeLine = area.isInstruction and location.label != nil and location.label.codeLine
+    if location.label != nil and location.label.included and not onIncludedArea and not onCodeLine and
         location.address notin labelAddresses:
       location.label = nil
-    if location.commentIncluded and (location.label == nil or not location.label.included) and not onIncludedArea:
+    if location.commentIncluded and (location.label == nil or not location.label.included) and not onIncludedArea and
+        not onCodeLine:
       location.comment = @[]
       location.commentIncluded = false
   for built in subject.lowByteSetups.values:
