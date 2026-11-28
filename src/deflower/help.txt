@@ -39,6 +39,8 @@ The .flo file, one statement per line:
   include <file>              read another .flo file, or a built-in one:
                               c64.flo (c64_zeropage, c64_system, c64_io,
                               c64_basic, c64_kernal.flo); its lines are weak
+  <file>                      a path, relative to the .flo file it is in or
+                              absolute; "in quotes" it may have spaces
   ; text   or   # text        comment on the next line's address
   <address or range> [virtual] [<type>[<size>]] [<label>] [(<parameters>)]
       [noreturn] [export <file>.bin|.prg] [{]

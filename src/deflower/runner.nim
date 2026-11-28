@@ -10,7 +10,7 @@ proc loadFiles(subject: Subject, run: DeflowerRun, basePath: string, files: var 
   ## Loads the run's file, then its 'load' lines' files on top, each winning
   ## where it overlaps the earlier ones (issue 0083).
   for image in @[run.image] & run.loads:
-    let path = basePath / image.name
+    let path = if image.name.isAbsolute: image.name else: basePath / image.name
     if path notin files:
       files.add path
     loadImage(path, image, subject)

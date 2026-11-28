@@ -484,8 +484,11 @@ proc readSnapshot(s: var Initializer, file, name: string) =
   s.chrgetPatch()
 
 proc text(image: ImageFile): string =
-  ## The file with its options, as a deflower line takes them.
+  ## The file with its options, as a deflower line takes them: the name in
+  ## quotes when it has characters a plain one can't (issue 0127).
   result = image.name
+  if not result.allCharsInSet({'A' .. 'Z', 'a' .. 'z', '0' .. '9', '.', '_', '?'}):
+    result = '"' & result & '"'
   if image.bank != -1:
     result.add " bank " & $image.bank
   if image.address != -1:

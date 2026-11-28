@@ -117,7 +117,7 @@ $2c75 code print_inline (ascii[until $ff] text)
 
 ### `deflower <file> [bank <n>] [at <address>] [from <offset>] [size <n>]`
 
-Starts a run: loads a file, relative to the `.flo` file's directory. The lines after it, up to the next `deflower` line, annotate that binary, and its output is `out/<file without extension>.asm`. It must come before any annotation line. The file is one of:
+Starts a run: loads a file (see [File names](#file-names)). The lines after it, up to the next `deflower` line, annotate that binary, and its output is `out/<file without extension>.asm`, from the last part of its path: `deflower original/game.prg` writes `out/game.asm`. It must come before any annotation line. The file is one of:
 - a `.vsf` VICE snapshot: its 64K of RAM, without options;
 - a `.prg`: a 2-byte load address, then the bytes. `at` loads them at another address;
 - a `.bin`: only the bytes, loaded at the `at` address, which it needs. `from` skips that many bytes of the file first and `size` takes only that many: `deflower kernal.bin at $e000`, `deflower cartridge.bin at $8000 from $50 size $2000`;
@@ -148,7 +148,7 @@ The words `load`, `bank`, `at`, `from` and `size` are only keywords on a `deflow
 
 ### `include <file>`
 
-Reads the lines of another `.flo` file into the current run, e.g. a machine's I/O registers and ROM routines. The file is looked up relative to the including file; when there is none, a file built into Deflower is used:
+Reads the lines of another `.flo` file into the current run, e.g. a machine's I/O registers and ROM routines. The file is looked up relative to the including file (see [File names](#file-names)); when there is none and its name is a plain one, a file built into Deflower is used:
 - `c64.flo`: all of the C64 pieces below, the view with `$01 = $37`;
 - `c64_zeropage.flo`;
 - `c64_system.flo`: `$0100-$0800`, the stack, KERNAL workspace and vectors, the screen;
@@ -157,6 +157,10 @@ Reads the lines of another `.flo` file into the current run, e.g. a machine's I/
 - `c64_kernal.flo`.
 
 Included files may include others, but can't contain `deflower` lines.
+
+### File names
+
+The file of a `deflower`, `load` or `include` line is a path, relative to the directory of the `.flo` file the line is in, or absolute: `game.prg`, `original/game.prg`, `../shared/labels.flo`, `/home/me/c64/game.vsf`. Unquoted it is letters, digits and `.`, `_`, `?`, and with a `/` in it also `~` and `-`; `~` is not the home directory. In double quotes it may hold any character but a quote: `"my game (1984).vsf"`, `"snapshots/level 2.vsf"`. The file of an `export` is a plain name, as it goes into `out/`.
 
 A VICE snapshot holds the RAM only, not the ROMs or the I/O banked over it, so without these lines a jump into the KERNAL traces the RAM underneath. Include the pieces the program has banked in.
 
@@ -250,7 +254,7 @@ file        : statement* EOF ;
 statement   : COMMENT? NL                                    # blank
             | 'deflower' image NL                            # deflower
             | 'load' image NL                                # load
-            | 'include' file=ID NL                           # include
+            | 'include' file=fileName NL                     # include
             | '}' NL                                         # endBlock
             | annotation NL                                  # line
             ;
@@ -258,8 +262,12 @@ statement   : COMMENT? NL                                    # blank
 // A file to load into memory: a .prg at its own address unless 'at' says
 // otherwise, a .bin at the 'at' address, a .crt bank at its chips' address
 // unless 'at' says otherwise, a .vsf as a whole.
-image       : file=ID ('bank' bank=number)? ('at' address=number)?
+image       : file=fileName ('bank' bank=number)? ('at' address=number)?
               ('from' offset=number)? ('size' length=number)? ;
+
+// A file name, a path relative to the .flo file or an absolute one; in
+// quotes it may hold any character but a quote.
+fileName    : ID | PATH | STRING ;
 
 annotation  : at=place 'virtual'? 'banked'? 'selfmod'? type=dataType? label=name?
               parameters? 'noreturn'? ('export' exportFile=ID)? '{'? ;
@@ -287,6 +295,8 @@ parameter   : dataType label=name? ;
 HEX     : '$' [0-9a-fA-F]+ ;
 INT     : [0-9]+ ;
 ID      : [A-Za-z0-9._?]+ ;
+PATH    : [A-Za-z0-9._?~-]* '/' [A-Za-z0-9._?~/-]* ;
+STRING  : '"' ~["\r\n]* '"' ;
 COMMENT : [;#] ~[\r\n]* ;
 NL      : [\r\n]+ ;
 WS      : [ \t]+ -> skip ;

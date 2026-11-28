@@ -37,7 +37,10 @@ proc prg(segments: seq[Segment]): seq[byte] =
 proc writeSnippetFile(dir, name, text: string) =
   ## Writes a file for a short snippet: a .prg is assembled from the text, a
   ## .bin too but without the load address, a .crt into a chip per segment
-  ## (`crtFile`), anything else is written as it is.
+  ## (`crtFile`), anything else is written as it is. A name may have
+  ## directories in it, inside `dir`.
+  assert not name.isAbsolute and ".." notin name.split('/'), name & " is outside the snippet's directory"
+  createDir(parentDir(dir / name))
   if name.endsWith(".prg"):
     writeFile(dir / name, cast[string](prg(assemble(text))))
   elif name.endsWith(".bin"):
@@ -104,8 +107,13 @@ proc loadedMemory(dir: string, lines: seq[string]): seq[int] =
   for i in 0 ..< result.len:
     result[i] = -1
   for line in lines:
-    let words = line.splitWhitespace
-    let bytes = readBytes(dir / words[1])
+    # The file name may be quoted, with spaces in it (issue 0127).
+    var words = line.splitWhitespace
+    let rest = line.strip[words[0].len .. ^1].strip
+    if rest.startsWith('"'):
+      let close = rest.find('"', 1)
+      words = @[words[0], rest[1 ..< close]] & rest[close + 1 .. ^1].splitWhitespace
+    let bytes = readBytes(if words[1].isAbsolute: words[1] else: dir / words[1])
     var options: seq[(string, int)]
     for i in countup(2, words.len - 2, 2):
       let value = words[i + 1]

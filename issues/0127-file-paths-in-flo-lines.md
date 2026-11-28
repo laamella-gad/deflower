@@ -1,7 +1,6 @@
 ---
 title: Allow full file paths in the file names of .flo lines
-status: open
-priority: medium
+status: done
 labels: enhancement
 ---
 
@@ -29,3 +28,9 @@ Done when:
 - `export` file names stay plain names (they go to `out/`), or a path there is rejected with a clear error.
 - Spaces in names are optional: a quoted name (`"my game.prg"`) would cover them, if wanted.
 - `README.md` ("The .flo format") says what a file name may be, and tests cover a `deflower` and a `load` line with a subdirectory and with an absolute path, and an `include` with a path.
+
+## Closing note
+
+The grammar's `fileName` (`flo.ldb`) is the file of a `deflower`, `load` and `include` line: a plain name (`ID`), a path with a `/` in it (`PATH`, which may also hold `~` and `-`; it needs the `/` so a decimal range like `1000-2000` still reads as numbers) or a name in double quotes (`STRING`), any character but a quote. A relative path is resolved against the directory of the `.flo` file the line is in, an absolute one used as it is (`runner.loadFiles`, `flo_reader.includeFile`). `~/` is not expanded. Only a plain name can be a built-in include. Include cycles are found by the files' full paths, so two spellings of one file are one file. The output is named after the last part of the path. `export` keeps a plain name: a path there says `expected a file name without a directory`, and an unclosed quote says `a quoted file name needs a closing quote on its line`. `--init` quotes a file name a plain name can't hold. The watcher watches the resolved paths, so absolute ones too.
+
+Tests: snippets `short/filepaths.txt` (a subdirectory, a quoted name with a space, an include from a subdirectory that goes `../`), `short/invalid/file-names.txt`, `init/quoted-name.txt`, and `tests/test_paths.nim` for absolute paths and an include cycle spelled two ways.

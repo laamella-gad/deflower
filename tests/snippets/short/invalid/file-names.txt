@@ -1,0 +1,17 @@
+>>> Issue 0127: an export file name stays a plain name, as it goes into
+out/, and a quoted file name ends with a quote on its line. A label can't
+be a path. <<<
+
+===
+deflower test.prg
+$c000-$c010 byte table export data/table.bin
+$c010 code some/label
+load "unclosed.bin at $c100
+^^^
+Failed to parse test.flo:
+line 2: expected a file name without a directory, found 'data/table.bin'
+line 3: expected a size, a label, parameters, noreturn, export, '{' or the end of the line, found 'some/label'
+line 4: a quoted file name needs a closing quote on its line
+~~~
+~~~
+vvv

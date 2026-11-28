@@ -58,7 +58,10 @@ type
     path: string
       ## The file being read, or empty for a built-in one.
     includeChain: seq[string]
-      ## The files being read, outermost first, to catch an include cycle.
+      ## The files being read, outermost first, as their lines name them.
+    includeKeys: seq[string]
+      ## The same files' full paths, or the names of built-in ones, to catch
+      ## an include cycle.
     exportLines: TableRef[string, int]
       ## The line each export file name was first given on, across all
       ## runs: they share one output directory.
@@ -116,9 +119,15 @@ proc readParameter(n: Node): RawParameter =
   if n.label != nil:
     result.name = n.label.text
 
+proc fileName(n: Node): string =
+  ## The text of a file name node, without the quotes around it.
+  result = n.text
+  if result.startsWith('"'):
+    result = result[1 .. ^2]
+
 proc readImage(n: Node): ImageFile =
   ## The file of an image node, with its options.
-  result = ImageFile(name: n.file.text, bank: -1, address: -1, offset: -1, size: -1)
+  result = ImageFile(name: fileName(n.file), bank: -1, address: -1, offset: -1, size: -1)
   if n.bank != nil:
     result.bank = number(n.bank)
   if n.address != nil:
@@ -166,7 +175,7 @@ proc build(n: Node): Statement =
   of nkLoad:
     Statement(kind: skLoad, image: readImage(n[1]))
   of nkInclude:
-    Statement(kind: skInclude, text: n.file.text)
+    Statement(kind: skInclude, text: fileName(n.file))
   of nkEndBlock:
     Statement(kind: skEndBlock)
   else:
@@ -190,7 +199,8 @@ proc partName(kind: TokenKind, e: SyntaxErrorInfo, codeLine: bool): string =
   of tkLParen: (if codeLine: "parameters" else: "")
   of tkNoreturn: (if codeLine: "noreturn" else: "")
   of tkHEX, tkINT: (if tkDeflower in expected: "an address" else: "a number")
-  of tkID: (if expected == @[tkID]: "a file name" else: "a label")
+  of tkID: (if expected == @[tkID] or tkPATH in expected: "a file name" else: "a label")
+  of tkPATH, tkSTRING: "a file name"
   # A blank or comment line is no fix for a line that starts wrong.
   of tkCOMMENT: (if tkDeflower in expected: "" else: "a comment")
   of tkNL: (if tkDeflower in expected: "" else: "the end of the line")
@@ -204,10 +214,15 @@ proc describe(e: SyntaxErrorInfo, lines: seq[string]): string =
   ## Says what was expected where the error is, in the words of README.md:
   ## "expected a type, a label or the end of the line, found 'x'".
   if not e.hasToken:
+    if e.text == "\"":
+      return "a quoted file name needs a closing quote on its line"
     return "unexpected '" & e.text.multiReplace(("\n", "\\n"), ("\r", "\\r"), ("\t", "\\t")) & "'"
   # Parameters and noreturn are only worth mentioning on a code line.
   let before = lines[e.pos.line - 1].runeSubStr(0, e.pos.col - 1)
   let codeLine = "code" in before.splitWhitespace
+  # An export file goes into out/, so it has no directory (issue 0127).
+  if foundKind(e) == tkPATH and expectedKinds(e) == @[tkID]:
+    return "expected a file name without a directory, found '" & e.text & "'"
   var parts: seq[string]
   for kind in expectedKinds(e):
     let part = partName(kind, e, codeLine)
@@ -240,10 +255,14 @@ proc parseStatements(text, sourceName: string, errors: var seq[string]):
 
 # Collecting the annotations.
 
-proc newCollector(run: DeflowerRun, included: bool, path: string, includeChain: seq[string],
+proc newCollector(run: DeflowerRun, included: bool, path: string, includeChain, includeKeys: seq[string],
     exportLines: TableRef[string, int], readFiles: ref seq[string]): AnnotationCollector =
   AnnotationCollector(run: run, included: included, path: path, includeChain: includeChain,
-      exportLines: exportLines, readFiles: readFiles, blockBase: -1)
+      includeKeys: includeKeys, exportLines: exportLines, readFiles: readFiles, blockBase: -1)
+
+proc fileKey(path: string): string =
+  ## A file's full path, the same however a line names it.
+  normalizedPath(absolutePath(path))
 
 proc collect(text, sourceName: string, collector: AnnotationCollector)
 
@@ -295,12 +314,19 @@ proc includeFile(collector: AnnotationCollector, line: int, name: string) =
     return
   # A comment above an include line is about the include.
   collector.pendingComments = @[]
-  if name in collector.includeChain:
+  # Issue 0127: a path is relative to the including file, unless absolute.
+  # Only a plain name can be a built-in file.
+  let local = if name.isAbsolute: name
+              elif collector.path.len > 0: collector.path.parentDir / name
+              else: ""
+  let onDisk = local.len > 0 and fileExists(local)
+  let key = if onDisk: fileKey(local) else: name
+  if key in collector.includeKeys:
     collector.lineError(line, "include cycle: " & collector.includeChain.join(" -> ") & " -> " & name)
     return
   let chain = collector.includeChain & name
-  let local = if collector.path.len > 0: collector.path.parentDir / name else: ""
-  if local.len > 0 and fileExists(local):
+  let keys = collector.includeKeys & key
+  if onDisk:
     if local notin collector.readFiles[]:
       collector.readFiles[].add local
     var text: string
@@ -309,9 +335,10 @@ proc includeFile(collector: AnnotationCollector, line: int, name: string) =
     except IOError as e:
       collector.lineError(line, "can't read " & name & ": " & e.msg)
       return
-    collect(text, name, newCollector(collector.run, true, local, chain, collector.exportLines, collector.readFiles))
+    collect(text, name, newCollector(collector.run, true, local, chain, keys, collector.exportLines,
+        collector.readFiles))
   elif name in builtIns:
-    collect(builtIns[name], name, newCollector(collector.run, true, "", chain, collector.exportLines,
+    collect(builtIns[name], name, newCollector(collector.run, true, "", chain, keys, collector.exportLines,
         collector.readFiles))
   else:
     collector.lineError(line, "no file " & name & " to include")
@@ -489,7 +516,7 @@ proc readFlo*(path, sourceName: string, includedFiles: var seq[string]): seq[Def
   ## Adds the paths of the files it includes from disk to `includedFiles`,
   ## even when it fails.
   let readFiles = new seq[string]
-  let collector = newCollector(nil, false, path, @[sourceName], newTable[string, int](), readFiles)
+  let collector = newCollector(nil, false, path, @[sourceName], @[fileKey(path)], newTable[string, int](), readFiles)
   try:
     collect(readFile(path), sourceName, collector)
   finally:

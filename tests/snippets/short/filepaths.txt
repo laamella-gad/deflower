@@ -1,0 +1,47 @@
+>>> Issue 0127: the files of deflower, load and include lines can be paths,
+relative to the file the line is in, and in quotes they can hold spaces.
+The output is named after the last part of the path. <<<
+
+===
+deflower original/game.prg
+load "more data/high part.bin" at $c100
+include labels/all.flo
+$c000 code start
+===
+; file: original/game.prg
+*=$c000
+		jsr $c100
+		rts
+===
+; file: more data/high part.bin
+*=$c100
+		inc $d020
+		rts
+===
+; file: labels/all.flo
+include ../shared/names.flo
+===
+; file: shared/names.flo
+$c100 flash
+^^^
+Writing out/game.asm
+Writing out/game.map
+Verify out/game.asm: 8 bytes emitted, 0 differ, 0 virtual, 0 gaps
+~~~
+
+*=$c000
+
+start:
+		jsr flash
+		rts 
+*=$c100
+
+; called by: start
+flash:
+		inc $d020
+		rts 
+~~~
+--- game.map
+$c000-$c004 code start
+$c100-$c104 code flash
+vvv

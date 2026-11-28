@@ -9,7 +9,7 @@ file        : statement* EOF ;
 statement   : COMMENT? NL                                    # blank
             | 'deflower' image NL                            # deflower
             | 'load' image NL                                # load
-            | 'include' file=ID NL                           # include
+            | 'include' file=fileName NL                     # include
             | '}' NL                                         # endBlock
             | annotation NL                                  # line
             ;
@@ -17,8 +17,12 @@ statement   : COMMENT? NL                                    # blank
 // A file to load into memory: a .prg at its own address unless 'at' says
 // otherwise, a .bin at the 'at' address, a .crt bank at its chips' address
 // unless 'at' says otherwise, a .vsf as a whole.
-image       : file=ID ('bank' bank=number)? ('at' address=number)?
+image       : file=fileName ('bank' bank=number)? ('at' address=number)?
               ('from' offset=number)? ('size' length=number)? ;
+
+// A file name, a path relative to the .flo file or an absolute one; in
+// quotes it may hold any character but a quote.
+fileName    : ID | PATH | STRING ;
 
 annotation  : at=place 'virtual'? 'banked'? 'selfmod'? type=dataType? label=name?
               parameters? 'noreturn'? ('export' exportFile=ID)? '{'? ;
@@ -46,6 +50,8 @@ parameter   : dataType label=name? ;
 HEX     : '$' [0-9a-fA-F]+ ;
 INT     : [0-9]+ ;
 ID      : [A-Za-z0-9._?]+ ;
+PATH    : [A-Za-z0-9._?~-]* '/' [A-Za-z0-9._?~/-]* ;
+STRING  : '"' ~["\r\n]* '"' ;
 COMMENT : [;#] ~[\r\n]* ;
 NL      : [\r\n]+ ;
 WS      : [ \t]+ -> skip ;
