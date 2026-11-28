@@ -1,0 +1,87 @@
+>>> Issue 0150: when an included element is dropped, its label goes with
+it. Two included files name the same virtual array: the later include
+wins, also for a plain label and its comment. An own array covers part of
+an included one: the included array loses its name, so the operands
+outside the own array print a plain address, and one inside the own array
+its name. <<<
+*=$c000
+start	lda $4110
+		sta $4112
+		lda $ca20
+		sta $ca24
+		sta $ca28
+		sta $ca2a
+		sta $ca38
+		lda $c100
+		rts
+===
+deflower test.prg
+include tables.flo
+include layout.flo
+$c000 code start
+$ca20 virtual byte[4] name_buffer
+$ca30 virtual byte[16] scratch
+===
+; file: tables.flo
+$4110 virtual byte[10] group_4110
+$ca20 virtual byte[8] neighbour_x
+$ca28 virtual byte[8] neighbour_y
+$ca38 virtual byte[4] inner
+; the old name
+$c100 old_name
+===
+; file: layout.flo
+$4110 virtual byte[10] walkable_tiles
+; the new name
+$c100 new_name
+^^^
+Writing out/test.asm
+Writing out/test.map
+Verify out/test.asm: 25 bytes emitted, 0 differ, 42 virtual, 0 gaps
+~~~
+
+.virtual $4110
+; read by: start
+; written by: start
+walkable_tiles:
+		.fill	10
+.endv
+
+*=$c000
+
+start:
+		lda walkable_tiles
+		sta walkable_tiles + $2
+		lda name_buffer
+		sta $ca24
+		sta neighbour_y
+		sta neighbour_y + $2
+		sta scratch + $8
+		lda new_name
+		rts 
+; the new name
+; read by: start
+new_name = $c100
+
+.virtual $ca20
+; read by: start
+name_buffer:
+		.fill	4
+.endv
+
+.virtual $ca28
+; written by: start
+neighbour_y:
+		.fill	8
+; written by: start
+scratch:
+		.fill	16
+.endv
+~~~
+--- test.map
+$4110-$411a virtual byte[10] walkable_tiles
+$c000-$c019 code start
+$ca20-$ca24 virtual byte[4] name_buffer
+$ca28-$ca30 virtual byte[8] neighbour_y
+$ca30-$ca40 virtual byte[16] scratch
+vvv

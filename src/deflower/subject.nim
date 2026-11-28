@@ -572,16 +572,76 @@ proc insideOwnArea(subject: Subject, address: int): bool =
   let area = subject.memory[address].area
   area != nil and area.address != address and not (area.isData and area.included)
 
-proc overlapsOwnArea(subject: Subject, area: Area): bool =
-  ## True when part of `area` is already covered by an area that isn't
-  ## from an included file.
-  var a = area.address
-  while a < area.address + area.size and a < memorySize:
+proc dataEnd(subject: Subject, annotation: Annotation): int =
+  ## The (exclusive) end of the memory a data line covers, or -1 when it
+  ## can't be worked out; annotate reports why.
+  let size = annotation.lineType.dataType.sizeInBytes
+  if annotation.addressEnd != -1:
+    return annotation.addressEnd
+  var amount = annotation.amount
+  if annotation.terminator != -1:
+    amount = subject.countUntil(annotation.address, size, annotation.terminator)
+  elif annotation.lengthByte:
+    amount = if subject.isLoaded(annotation.address, 1): 1 + subject.byteAt(annotation.address) else: -1
+  if amount <= 0: -1 else: min(annotation.address + amount * size, memorySize)
+
+proc overlapsOwnArea(subject: Subject, start, finish: int): bool =
+  ## True when part of the memory from `start` to `finish` (exclusive) is
+  ## covered by an area that isn't from an included file.
+  for a in start ..< finish:
     let existing = subject.memory[a].area
     if existing != nil and not (existing.isData and existing.included):
       return true
-    inc a
   false
+
+proc keepNameless(subject: Subject, elements: seq[Area], start, finish: int) =
+  ## Keeps the elements of an included array that lie outside `start` to
+  ## `finish` (exclusive), without the array's name (issue 0150), so they
+  ## still cover their memory but no operand prints a name the output
+  ## doesn't define. Each run of them is an array of its own.
+  var index = 0
+  for element in elements:
+    if element.address < finish and element.address + element.size > start:
+      index = 0
+      continue
+    element.arrayLabel = ""
+    element.indexInArray = index
+    inc index
+
+proc unnameIncludedArrays(subject: Subject, start, finish: int) =
+  ## A later included line replaces an earlier one where they overlap
+  ## (issue 0150): the earlier array loses its elements there, and its
+  ## name and comment everywhere.
+  var a = start
+  while a < finish:
+    let existing = subject.memory[a].area
+    if existing == nil or not existing.isData or not existing.included:
+      inc a
+      continue
+    let arrayStart = existing.arrayStart
+    let name = existing.arrayLabel
+    var elements: seq[Area]
+    var b = arrayStart
+    while b < memorySize:
+      let area = subject.memory[b].area
+      if area == nil or not area.isData or not area.included or area.arrayLabel != name or
+          area.arrayStart != arrayStart:
+        break
+      if area.address == b:
+        elements.add area
+      inc b
+    for element in elements:
+      if element.address < finish and element.address + element.size > start:
+        for c in element.address ..< element.address + element.size:
+          subject.memory[c].area = nil
+    subject.keepNameless(elements, start, finish)
+    let location = subject.memory[arrayStart]
+    if name.len > 0 and location.label != nil and location.label.included and location.label.name == name:
+      location.label = nil
+      if location.commentIncluded:
+        location.comment = @[]
+        location.commentIncluded = false
+    a = max(a + 1, b)
 
 proc annotateBanked(subject: Subject, annotation: Annotation, location: MemoryLocation) =
   ## Names what is banked in at the address for the flow that goes there
@@ -598,9 +658,10 @@ proc annotate*(subject: Subject, annotation: Annotation) =
   ## and a data line registers one data area per element.
   ##
   ## An included line (issue 0078) is weak, and must be applied after the
-  ## including file's own lines: its label and comment only go where there
-  ## are none yet, and an element that overlaps an area of the including
-  ## file is dropped.
+  ## including file's own lines: its label and comment only go where the
+  ## including file has none, and a data line that overlaps an area of the
+  ## including file is dropped as a whole, with its label (issue 0150). A
+  ## later included line replaces an earlier one.
   let address = annotation.address
   let location = subject.memory[address]
   if annotation.banked:
@@ -614,15 +675,32 @@ proc annotate*(subject: Subject, annotation: Annotation) =
       location.comment = annotation.comment
       location.commentIncluded = annotation.included
     return
+  let isDataLine = annotation.lineType != ltCode and
+      (annotation.lineType != ltUnknown or annotation.addressEnd != -1)
+  # An included data line that overlaps the including file's own areas
+  # loses its name (issue 0150): what is left of it only covers memory.
+  var nameless = false
+  if annotation.included and isDataLine:
+    let finish = subject.dataEnd(annotation)
+    if finish != -1:
+      nameless = subject.overlapsOwnArea(address, finish)
+      subject.unnameIncludedArrays(address, finish)
   # An included comment describes the included label, so it only goes
   # where that label does. An included label with the banked name of its
   # address names the same routine in the ROM (issue 0102).
   let weakLosesLabel = annotation.included and (location.label != nil and not location.label.included or
       subject.insideOwnArea(address) or
       location.banked != nil and location.banked.name == annotation.name)
-  if annotation.name.len > 0 and (not annotation.included or location.label == nil and not weakLosesLabel):
+  let replacesLabel = annotation.name.len > 0 and not nameless and
+      (not annotation.included or (location.label == nil or location.label.included) and not weakLosesLabel)
+  if replacesLabel:
+    if location.label != nil and location.label.included and location.commentIncluded:
+      # The earlier included comment described the label this one replaces.
+      location.comment = @[]
+      location.commentIncluded = false
     location.label = newLabel(annotation.name, false, annotation.included)
-  if annotation.comment.len > 0 and not weakLosesLabel and (not annotation.included or location.comment.len == 0):
+  if annotation.comment.len > 0 and not weakLosesLabel and not nameless and
+      (not annotation.included or location.comment.len == 0 or location.commentIncluded):
     location.comment = annotation.comment
     location.commentIncluded = annotation.included
   let lineType = annotation.lineType
@@ -673,6 +751,7 @@ proc annotate*(subject: Subject, annotation: Annotation) =
   # its bytes aren't printed as zeroes.
   var unloaded: seq[string]
   var unloadedStart = -1
+  var runIndex = 0
   for i in 0 ..< amount:
     let elementAddress = address + i * size
     let loaded = subject.isLoaded(elementAddress, size)
@@ -681,11 +760,15 @@ proc annotate*(subject: Subject, annotation: Annotation) =
     elif loaded and unloadedStart != -1:
       unloaded.add asHexWord(unloadedStart) & "-" & asHexWord(elementAddress)
       unloadedStart = -1
-    let area = newDataArea(elementAddress, dataType, annotation.virtual or not loaded, annotation.name, i,
-        annotation.included, region, annotation.terminator, annotation.lengthByte)
-    if not annotation.included or not subject.overlapsOwnArea(area):
-      subject.registerArea(area)
-      subject.addReturnAddress(area)
+    if annotation.included and subject.overlapsOwnArea(elementAddress, min(elementAddress + size, memorySize)):
+      runIndex = 0
+      continue
+    let area = newDataArea(elementAddress, dataType, annotation.virtual or not loaded,
+        (if nameless: "" else: annotation.name), (if nameless: runIndex else: i), annotation.included, region,
+        annotation.terminator, annotation.lengthByte)
+    inc runIndex
+    subject.registerArea(area)
+    subject.addReturnAddress(area)
   if unloadedStart != -1:
     unloaded.add asHexWord(unloadedStart) & "-" & asHexWord(address + amount * size)
   if unloaded.len > 0 and not annotation.included:

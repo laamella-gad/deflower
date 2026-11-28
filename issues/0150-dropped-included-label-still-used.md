@@ -1,7 +1,6 @@
 ---
 title: The label of a dropped included element is still printed in operands, so the output doesn't reassemble
-status: open
-priority: high
+status: done
 labels: bug
 ---
 
@@ -35,3 +34,7 @@ Done when:
 - An operand never refers to a label that the output doesn't define. When an included element is dropped, its label goes with it, and addresses it covered (outside the winning line) print as a plain address or a define, or the uncovered part of the included element is kept.
 - Two included lines on the same address: the later one wins completely (printed, and used by the operands), or Deflower reports the conflict naming both lines.
 - Snippet tests for both cases.
+
+## Closing note
+
+An included data line that overlaps an area of the including file's own loses its name and comment: the elements outside the own area are still registered, as unnamed runs, so they cover their memory (no gap in a snapshot, counted as virtual), but an operand there prints a plain address (`sta $ca24`). An included label at an address inside the own area isn't set. Between two included lines the later one wins: its elements, name and comment replace the earlier line's where they overlap, and the rest of the earlier array loses its name (`unnameIncludedArrays`); a later included label at the same address replaces an earlier included one, with its comment. So `walkable_tiles` names `$4110-$4119`, and `group_4110` is gone. Snippet `short/include-dropped-label.txt`.
