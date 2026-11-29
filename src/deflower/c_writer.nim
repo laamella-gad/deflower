@@ -361,6 +361,7 @@ proc layout(w: var CWriter) =
     let label = w.subject.memory[start].label
     if start notin w.names:
       w.names[start] = unique("routine_" & hexDigits(start, 4), w.globals)
+      w.subject.warn(start, "the C starts a routine here, " & w.names[start] & "; name it with a label")
     elif label.local:
       # A local label made a routine of its own needs a name that is unique
       # outside the functions: its 64tass scope's in front.

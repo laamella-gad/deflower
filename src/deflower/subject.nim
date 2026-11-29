@@ -1007,7 +1007,8 @@ proc dropUnusedIncludes*(subject: Subject) =
   ## Drops what included files declared but nothing uses (issue 0078),
   ## after the flow analysis: a virtual array without a name or that no
   ## instruction operand or .addr value points into, and a label no operand
-  ## or .addr value prints. An included comment goes with its label.
+  ## or .addr value prints, unless it starts an instruction. An included
+  ## comment goes with its label.
   ## Included areas still stopped the tracing before this.
   let targets = subject.referencedAddresses()
   var usedArrays: HashSet[int]
@@ -1027,7 +1028,9 @@ proc dropUnusedIncludes*(subject: Subject) =
   for location in subject.memory:
     let area = location.area
     let onIncludedArea = area.isData and area.included and not area.isVirtual
-    let onCodeLine = area.isInstruction and location.label != nil and location.label.codeLine
+    # A label on an instruction's first byte always prints, as a code line's
+    # (issue 0163).
+    let onCodeLine = area.isInstruction and location.label != nil and area.address == location.address
     if location.label != nil and location.label.included and not onIncludedArea and not onCodeLine and
         location.address notin labelAddresses:
       location.label = nil
