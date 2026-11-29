@@ -251,6 +251,26 @@ proc nameLabels(w: var CWriter) =
           name
         else: unique(location.labelName, w.globals)
 
+proc loadsX(w: CWriter, index: int): bool =
+  ## True when x holds a constant at the instruction `w.code[index]`: an
+  ## `ldx #imm` before it, with only instructions that leave x alone in
+  ## between (`ldx #$ff`, `sei`, `txs`), none of them a jump target.
+  const writesX = {Opcode.LDX, Opcode.TAX, Opcode.TSX, Opcode.INX, Opcode.DEX, Opcode.LAX, Opcode.AXS, Opcode.PLA,
+      Opcode.PLP, Opcode.JSR, Opcode.RTS, Opcode.RTI}
+  var k = index
+  while k > 0 and w.subject.memory[w.code[k]].label == nil:
+    let previous = w.instr(w.code[k - 1])
+    if w.code[k - 1] in w.hidden or previous.address + previous.size != w.code[k] or previous.endsFlow or
+        previous.instruction.addressingMode == AddressingMode.Relative:
+      return false
+    let opcode = previous.instruction.opcode
+    if opcode == Opcode.LDX:
+      return previous.instruction.addressingMode == AddressingMode.Immediate and not w.operandWritten(previous)
+    if opcode in writesX:
+      return false
+    dec k
+  false
+
 proc findCode(w: var CWriter) =
   ## The hidden instructions, all instructions, what they write, the
   ## addresses the data and the code point to and the stack resets.
@@ -288,15 +308,12 @@ proc findCode(w: var CWriter) =
     if w.instr(address) != nil:
       w.addressTaken.incl address
       w.forced.incl address
-  for address in w.code:
-    if w.instr(address).instruction.opcode == Opcode.TXS:
-      let load = w.instr(address - 2)
-      if load != nil and load.instruction.opcode == Opcode.LDX and
-          load.instruction.addressingMode == AddressingMode.Immediate and not w.operandWritten(load):
-        w.stackResets.incl address
-        if w.instr(address + 1) != nil:
-          w.addressTaken.incl address + 1
-          w.forced.incl address + 1
+  for index, address in w.code:
+    if w.instr(address).instruction.opcode == Opcode.TXS and w.loadsX(index):
+      w.stackResets.incl address
+      if w.instr(address + 1) != nil:
+        w.addressTaken.incl address + 1
+        w.forced.incl address + 1
   for returnAddress, call in subject.callsByReturnAddress:
     w.returnAddresses[call] = returnAddress
 

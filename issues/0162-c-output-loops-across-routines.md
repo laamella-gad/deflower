@@ -1,6 +1,7 @@
 ---
 title: C output: loops that jmp between routines grow the C stack
-status: done
+status: open
+priority: medium
 labels: enhancement
 ---
 
@@ -62,8 +63,21 @@ None of these return, so nothing is wrong yet, but the depth only grows. 241 tai
 Done in part, the rest left open until a real program needs it:
 - oscar64 (`-O1` and up) and gcc `-O2` turn `f(); return;` into a jump, so tail calls between routines, the
   `next_life` → `after_life` → `next_life` loop too, don't grow the C stack. README says so; at gcc `-O0` they do.
-- The instruction after `ldx #imm` `txs` starts a routine, and the `txs` runs `M6502_RESET_STACK(address)` with it:
-  a port can `longjmp` to its top level there and call `<binary>_goto(address)`, which covers `game_frame`'s
-  `beq main_restart` from under `play_life`. `setjmp`/`longjmp` work under oscar64 at `-O1`; at `-O2` a test hung,
+- The instruction after `ldx #imm` `txs` (instructions that leave `x` alone, like raidbb's `sei`, may sit between them) starts a routine, and the `txs` runs `M6502_RESET_STACK(address)` with it:
+  a port can `longjmp` to its top level there and call `<binary>_goto(address)`. Meant to cover `game_frame`'s
+  `beq main_restart` from under `play_life`, but doesn't yet in raidbb: see Reopened. `setjmp`/`longjmp` work under oscar64 at `-O1`; at `-O2` a test hung,
   so the hook leaves the choice to the port.
 - Merging routines only entered by jumps into one function isn't done.
+
+## Reopened
+
+raidbb's `main_restart` ($8009) is `ldx #$ff / sei / txs / cli`. The stack reset check (`c_writer.nim`, the
+`Opcode.TXS` loop) only takes an `ldx #imm` exactly 2 bytes before the `txs`, so the `sei` hides it: no
+`M6502_RESET_STACK` in `raidbb_out/raidbb.c`. `game_frame` (`beq main_restart`, $8030), `quit_game` ($80dd) and
+`attract_mode` ($8388) jump to `main_restart` from inside routines entered by `jsr`, and each restart leaves their C
+frames on the stack.
+
+- Fix: walk back from the `txs` over instructions that don't write `x` (`sei`, `cli`, `cld`, `clc`, `sec`, `nop`,
+  stores, `lda`/`ldy`, ...) to an `ldx #imm`, inside the same straight-line block (no label between, so no other
+  path reaches the `txs` with a different `x`).
+- Snippet case: `ldx #$ff / sei / txs`.
