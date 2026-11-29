@@ -1,7 +1,7 @@
 ## Runs the snippet files in `tests/snippets`. CLAUDE.md describes the
 ## kinds of snippets and their format.
 
-import std/[algorithm, options, os, sequtils, strutils, sugar, tempfiles, unittest]
+import std/[algorithm, options, os, osproc, sequtils, strutils, sugar, tempfiles, unittest]
 import mpu6502, snippets_test
 import deflower/[initializer, look, printing, runner]
 import cartridges
@@ -50,11 +50,13 @@ proc writeSnippetFile(dir, name, text: string) =
   else:
     writeFile(dir / name, text)
 
-proc outFiles(output: string, asmFiles: bool): seq[string] =
+proc outFiles(output: string, extensions: openArray[string], matching: bool): seq[string] =
+  ## The files in the output directory with one of the extensions, or with
+  ## none of them.
   if not dirExists(output):
     return
   for kind, file in walkDir(output):
-    if file.endsWith(".asm") == asmFiles:
+    if extensions.anyIt(file.endsWith(it)) == matching:
       result.add file
   result.sort()
 
@@ -72,27 +74,29 @@ proc endLine(text: string): string =
   ## a line of its own.
   if text.len == 0 or text.endsWith("\n"): text else: text & "\n"
 
-proc runDeflower(flowerFile: string): seq[string] =
-  ## Runs Deflower on the .flo file and returns the three outputs.
+proc runDeflower(flowerFile: string, c = false): seq[string] =
+  ## Runs Deflower on the .flo file and returns the three outputs. With `c`,
+  ## the second one is the .c rather than the .asm (issue 0158), and m6502.h
+  ## is left out of the third.
   var printed = ""
   let originalOut = printOut
   let originalErr = printErr
   printOut = proc (line: string) = printed.add line & "\n"
   printErr = printOut
   try:
-    discard deflower(flowerFile, verify = true)
+    discard deflower(flowerFile, verify = true, c = c)
   finally:
     printOut = originalOut
     printErr = originalErr
   let output = parentDir(flowerFile) / outputDirectoryName(flowerFile)
-  let asmFiles = outFiles(output, true)
+  let asmFiles = outFiles(output, [if c: ".c" else: ".asm"], true)
   var asmText = ""
   for file in asmFiles:
     if asmFiles.len > 1:
       asmText.add "--- " & extractFilename(file) & "\n"
     asmText.add readFile(file)
   var binaries = ""
-  for file in outFiles(output, false):
+  for file in outFiles(output, [".asm", ".c", "m6502.h"], false):
     binaries.add "--- " & extractFilename(file) & "\n"
     binaries.add(if file.endsWith(".map"): readFile(file) else: hexDump(readBytes(file)))
   @[endLine(printed), endLine(asmText), binaries]
@@ -191,7 +195,16 @@ proc assertReassembles(dir: string) =
           differences[0 ..< min(10, differences.len)].join("\n") &
           (if differences.len > 10: "\n... " & $(differences.len - 10) & " more" else: ""))
 
-proc runShort(parts: seq[string]): seq[string] =
+proc assertCompiles(dir: string) =
+  ## Every .c in the output compiles with gcc, without a warning.
+  let output = dir / outputDirectoryName(dir / "test.flo")
+  for file in outFiles(output, [".c"], true):
+    let (message, exitCode) = execCmdEx("gcc -std=c99 -Wall -Wextra -Werror -Wno-unused-label -c -o " &
+        quoteShell(file & ".o") & " " & quoteShell(file))
+    if exitCode != 0:
+      raise newException(SnippetTestFailure, extractFilename(file) & " doesn't compile:\n" & message)
+
+proc runShort(parts: seq[string], c: bool): seq[string] =
   if parts.len < 2:
     raise newException(SnippetTestFailure, "input parts: assembly, then the .flo file")
   let dir = createTempDir("deflower", "")
@@ -204,10 +217,18 @@ proc runShort(parts: seq[string]): seq[string] =
         raise newException(SnippetTestFailure, "extra input part doesn't start with " & fileHeader)
       let endOfHeader = part.find('\n')
       writeSnippetFile(dir, part[fileHeader.len ..< endOfHeader].strip, part[endOfHeader + 1 .. ^1])
-    result = runDeflower(dir / "test.flo")
+    result = runDeflower(dir / "test.flo", c)
     assertReassembles(dir)
+    if c:
+      assertCompiles(dir)
   finally:
     removeDir(dir)
+
+proc runShort(parts: seq[string]): seq[string] =
+  runShort(parts, false)
+
+proc runC(parts: seq[string]): seq[string] =
+  runShort(parts, true)
 
 var largeResources = ""
   ## A copy of tests/resources, made once, since a run writes into the
@@ -231,6 +252,9 @@ suite "short snippets":
     for lastLine in ["$c004 byte data", "; a comment"]:
       let flo = "deflower test.prg\n$c000 code start\n" & lastLine
       check runShort(@[source, flo]) == runShort(@[source, flo & "\n"])
+
+suite "c snippets":
+  runSnippetTests(format, fromPath(snippets / "c"), filesWithExtension("txt"), runC)
 
 suite "large snippets":
   runSnippetTests(format, fromPath(snippets / "large"), filesWithExtension("txt"), runLarge)

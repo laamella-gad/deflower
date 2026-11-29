@@ -4,7 +4,7 @@
 ## order (Subject.annotate) - and `deflower` analyses and writes each one.
 
 import std/[algorithm, os, sequtils, strutils, sugar]
-import printing, subject, flo_reader, loaders, flow_analyser, finders, result_writer, memory_map, verifier
+import printing, subject, flo_reader, loaders, flow_analyser, finders, result_writer, memory_map, verifier, c_writer
 
 proc loadFiles(subject: Subject, run: DeflowerRun, basePath: string, files: var seq[string]) =
   ## Loads the run's file, then its 'load' lines' files on top, each winning
@@ -64,6 +64,14 @@ proc write(subject: Subject): string =
   writeFile(mapFile, map)
   asmFile
 
+proc writeCFiles(subject: Subject, flowerFile: string) =
+  ## Writes the subject as C, and m6502.h next to it (issue 0158).
+  let cFile = subject.outputPath / subject.outputFileName.dup(removeSuffix(".asm")) & ".c"
+  let (text, untranslated) = writeC(subject, extractFilename(flowerFile))
+  printOut("Writing " & relativePath(cFile, subject.basePath) & " (" & $untranslated & " untranslated)")
+  writeFile(cFile, text)
+  writeFile(subject.outputPath / "m6502.h", c_writer.header)
+
 type
   Outcome* = enum
     ## How a run of a .flo file went.
@@ -83,9 +91,10 @@ proc analyse(subject: Subject) =
   subject.reportDuplicateLabels()
   subject.errors.add localLabelErrors(subject)
 
-proc run*(flowerFile: string, verify: bool, keepOnError: bool, files: var seq[string]): Outcome =
+proc run*(flowerFile: string, verify: bool, keepOnError: bool, files: var seq[string], c = false): Outcome =
   ## Runs the .flo file at this path and adds the paths of the files it is
-  ## made from to `files` (`configure`). With `keepOnError`, an error in any
+  ## made from to `files` (`configure`). With `c`, it also writes each run
+  ## as C. With `keepOnError`, an error in any
   ## of its runs leaves its output directory as it was, rather than only skipping that
   ## run's output (issue 0057).
   result = oFine
@@ -120,15 +129,17 @@ proc run*(flowerFile: string, verify: bool, keepOnError: bool, files: var seq[st
       if not writing:
         continue
       let asmFile = write(subject)
+      if c:
+        writeCFiles(subject, flowerFile)
       if verify and not verifier.verify(subject, asmFile) and result == oFine:
         result = oNotVerified
   except StateError as e:
     printErr(e.msg)
     result = oFailed
 
-proc deflower*(flowerFile: string, verify = false): bool =
+proc deflower*(flowerFile: string, verify = false, c = false): bool =
   ## Runs the .flo file at this path. Messages name files relative to its
   ## directory. Returns false when a run has errors or, when verifying,
   ## doesn't verify.
   var files: seq[string]
-  run(flowerFile, verify, false, files) == oFine
+  run(flowerFile, verify, false, files, c) == oFine

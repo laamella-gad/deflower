@@ -1,0 +1,95 @@
+>>> Issues 0161, 0162: a branch or jmp back, also a tail call to a routine
+before it, calls M6502_LOOP(address, cycles) first, with the cycles from the
+target up to the jump; m6502.h makes it nothing unless the port defines it.
+A txs after ldx #imm calls M6502_RESET_STACK(address) with the next
+instruction, which starts a routine. <<<
+*=$c000
+
+entry:
+		ldx #$ff
+		txs
+main:
+		ldy #$10
+_wait:
+		dey
+		bne _wait
+		jsr later
+		jmp main
+
+later:
+		lda $d012
+		bpl later
+		jmp entry
+===
+deflower test.prg
+$c000 code entry
+$c003 main
+$c00e code later
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.c (0 untranslated)
+Verify test_out/test.asm: 22 bytes emitted, 0 differ, 0 virtual, 0 gaps
+~~~
+// test.c, written by Deflower from test.flo (issue 0158).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+void entry(void);
+void main_(void);
+void later(void);
+void test_goto(m6502_word address);
+
+void entry(void) {
+    x = 0xff;                                       // ldx #$ff
+    sp = x; M6502_RESET_STACK(0xc003);              // txs
+    main_(); return;
+}
+
+void main_(void) {
+m6502_start:
+    y = 0x10;                                       // ldy #$10
+lC005:
+    dey();                                          // dey
+    if (!z) { M6502_LOOP(0xc006, 5); goto lC005; }  // bne lC005
+    jsr(0xc00a); later();                           // jsr later
+    M6502_LOOP(0xc00b, 15); goto m6502_start;       // jmp main
+}
+
+void later(void) {
+m6502_start:
+    lda_mem(0xd012);                                // lda $d012
+    if (!n) { M6502_LOOP(0xc011, 7); goto m6502_start; } // bpl later
+    M6502_LOOP(0xc013, 28); entry(); return;        // jmp entry
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: entry(); return;
+    case 0xc003: main_(); return;
+    case 0xc00e: later(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0xa2, 0xff, 0x9a,                               // $c000 entry
+    0xa0, 0x10,                                     // $c003 main
+    0x88, 0xd0, 0xfd, 0x20, 0x0e, 0xc0, 0x4c, 0x03, // $c005 lC005
+    0xc0,                                           // $c00d
+    0xad, 0x12, 0xd0, 0x10, 0xfb, 0x4c, 0x00, 0xc0, // $c00e later
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 22, test_c000},
+};
+const unsigned test_segment_count = 1;
+~~~
+--- test.map
+$c000-$c003 code entry
+$c003-$c00e code main
+$c00e-$c016 code later
+vvv

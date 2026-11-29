@@ -23,7 +23,7 @@ A disassembly reassembles to the original bytes when it verifies with 0 differ, 
 ## The command line
 
 ```
-deflower [--verify] [--watch] <file.flo>
+deflower [--verify] [--watch] [--c] <file.flo>
 deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]
 deflower --dump <file> [<options>] <start>-<end> ..
 deflower --dump <file.vsf> vic|colour
@@ -68,6 +68,24 @@ Does one run, then another whenever the `.flo` file, a `.flo` file it includes f
 ```
 
 or `doesn't verify` (with `--verify`), or `failed, game_out/ unchanged`.
+
+### C: `--c`
+
+Also writes each run as C, for porting the program: `<binary>.c` next to its `.asm`, and `m6502.h`, which the C includes. Each instruction becomes a call of `m6502.h`'s, with the original as a comment after it: `lda_mem(table + 0x2 + x);  // lda table + $2, x`. The run prints `Writing game_out/game.c (N untranslated)`. The C builds with oscar64 and with gcc or clang.
+- A routine, which starts at a label that isn't local (or at code nothing falls into), is a `void` function. The labels inside it are goto labels, and a jump to its own start is `goto m6502_start`.
+- A routine also starts where a jump or branch from another routine goes, where a `jsr` goes, where an address in the data (`addr`, `rta`), an address setup or a loaded `jmp (pointer)` vector points, and after `ldx #imm` `txs`. A local label that starts one takes its scope's name in front (`entry_jump`).
+- `jsr` pushes the return address and calls the function (`jsr(0xc004); clear();`), and `rts` pops it and returns. A branch or `jmp` to another routine, or a fall into the next one, calls it and returns.
+- A routine that returns past its caller (`pla` `pla` `rts`), or calls one that returns past more than one, is called with a check: `{ m6502_byte m6502_s = sp; jsr(0xc006); inner(); if (sp != m6502_s) return; }`.
+- A jump to a computed address goes through `<binary>_goto(address)`, a switch over the routines' starts: a `jmp (pointer)` (`<binary>_goto(m6502_vector(vector))`, with the 6502's page wrap), an `rts` after the routine pushed an address, and a `jmp` or `jsr` whose operand the code writes. Another instruction whose operand the code writes reads it from memory when it runs (`a = MEM(0xc016);`, `inc_mem(m6502_word_at(0xc01a));`).
+- An instruction whose flags nothing reads before they're set again, in this routine or after it returns, is plain C: `a = MEM(0xd012);`, `x++;`, `MEM(0x0400) = x;`. A `cmp` or `bit` then only keeps its read, `(void)MEM(0xd011);`, as it may be I/O, and a `clc`, `sec` or `clv` is only its comment. A store always is plain C. A routine that code the C doesn't see may call (a code entry, an interrupt, an address in the data) leaves all flags read at its `rts`.
+- A banked name is a function the port writes (`chrout();`), and a `jsr` or `jmp` to memory the binary doesn't load calls `m6502_call(address)`, which the port writes too. Neither pushes a return address.
+- An interrupt handler is a function like the others: `m6502_interrupt(irq)` runs it as the 6502 would, and `rti` restores the flags and returns.
+- The other labels are `#define`s of their addresses, renamed where they clash with C or its library (`int_`, `abort_`).
+- The loaded memory that isn't virtual follows as arrays, with `<binary>_segments`; `m6502_load(<binary>_segments, <binary>_segment_count)` copies them into memory.
+- What the C can't express is `UNTRANSLATED(address, "<instruction>")`, which calls the port's `m6502_untranslated`: an instruction whose opcode the code writes, an unstable illegal opcode, `brk`, a `jsr` or jump into loaded memory that isn't code, and a fall into memory that isn't code. `<binary>_goto` calls it for an address without a routine.
+- Hooks: a branch or `jmp` back, a tail call to a routine before it too, first runs `M6502_LOOP(address, cycles)`, with the cycles of the instructions from the target up to the jump, once each: a port can wait for a frame there, or count. A `txs` after `ldx #imm` runs `M6502_RESET_STACK(address)` with the instruction after it, where a port can unwind the C stack (with `longjmp`) and call `<binary>_goto(address)`. Both are nothing unless the port defines them before including `m6502.h`.
+
+Decimal mode is the NMOS 6502's; cycles aren't counted otherwise. Tail calls (a jump to another routine) only keep the C stack flat when the compiler makes them jumps, as oscar64 and gcc `-O2` do. Under oscar64, `MEM` is the C64's own memory, so the program's zero page and the compiler's share it, and a whole snapshot doesn't fit next to the compiled code: the port moves what it needs. Elsewhere `MEM` is a 64K array; define `MEM` before including `m6502.h` to hook I/O.
 
 ### Starting: `--init`
 

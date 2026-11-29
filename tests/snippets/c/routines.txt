@@ -1,0 +1,189 @@
+>>> Issue 0158: with --c, each run is also written as C on m6502.h's macros.
+A routine starts at a label that isn't local and becomes a function; the
+labels inside it become goto labels, a jmp to its own start too. A jsr pushes
+the return address and calls the function, a branch or jmp to another routine
+calls it and returns, and so does falling into the next one. The other labels
+are address defines, named in C (`int` isn't one), with an offset inside an
+array. The loaded memory that isn't virtual follows as segments. <<<
+*=$c000
+
+entry:
+		ldx #$03
+_loop:
+		jsr clear
+		dex
+		bne _loop
+		lda table + 2, x
+		sta $d020
+		bmi other
+		lda ($fb), y
+		sta $10, x
+		ldx $20, y
+		asl
+		rol $c100
+		jmp entry
+
+clear:
+		lda #$00
+		cmp int
+		beq other
+		jmp clear
+
+other:
+		inc int
+		inc $f0
+		clc
+		adc #$01
+		rts
+
+irq:
+		pha
+		lsr $d019
+		pla
+		rti
+
+next:
+		ldy #$00
+after:
+		iny
+		rts
+
+table:
+		.byte	$01, $02, $03, $04
+int:
+		.byte	$00
+===
+deflower test.prg
+$c000 code entry
+$c002 _loop
+$c01d clear
+$c027 other
+$c038 after
+; the interrupt
+$c030 code irq
+$c036 code next
+$c03a byte[4] table
+$c03e byte int
+$00f0 virtual byte counter
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.c (0 untranslated)
+Verify test_out/test.asm: 63 bytes emitted, 0 differ, 1 virtual, 0 gaps
+~~~
+// test.c, written by Deflower from test.flo (issue 0158).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+#define counter 0x00f0
+#define table 0xc03a
+#define int_ 0xc03e
+
+void entry(void);
+void clear(void);
+void other(void);
+void irq(void);
+void next(void);
+void after(void);
+void test_goto(m6502_word address);
+
+void entry(void) {
+m6502_start:
+    x = 0x03;                                       // ldx #$03
+_loop:
+    jsr(0xc004); clear();                           // jsr clear
+    dex();                                          // dex
+    if (!z) { M6502_LOOP(0xc006, 11); goto _loop; } // bne _loop
+    lda_mem(table + 0x2 + x);                       // lda table + $2, x
+    MEM(0xd020) = a;                                // sta $d020
+    if (n) { other(); return; }                     // bmi other
+    a = MEM(INDY(0xfb));                            // lda ($fb), y
+    MEM(ZPX(0x10)) = a;                             // sta $10, x
+    x = MEM(ZPY(0x20));                             // ldx $20, y
+    asl_a();                                        // asl
+    rol_mem(0xc100);                                // rol $c100
+    M6502_LOOP(0xc01a, 46); goto m6502_start;       // jmp entry
+}
+
+void clear(void) {
+m6502_start:
+    a = 0x00;                                       // lda #$00
+    cmp_mem(int_);                                  // cmp int
+    if (z) { other(); return; }                     // beq other
+    M6502_LOOP(0xc024, 11); goto m6502_start;       // jmp clear
+}
+
+void other(void) {
+    MEM(int_)++;                                    // inc int
+    MEM(counter)++;                                 // inc counter
+    clc();                                          // clc
+    adc_imm(0x01);                                  // adc #$01
+    rts();                                          // rts
+}
+
+// the interrupt
+void irq(void) {
+    pha();                                          // pha
+    MEM(0xd019) >>= 1;                              // lsr $d019
+    a = m6502_pull();                               // pla
+    rti();                                          // rti
+}
+
+void next(void) {
+    y = 0x00;                                       // ldy #$00
+    after(); return;
+}
+
+void after(void) {
+    iny();                                          // iny
+    rts();                                          // rts
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: entry(); return;
+    case 0xc01d: clear(); return;
+    case 0xc027: other(); return;
+    case 0xc030: irq(); return;
+    case 0xc036: next(); return;
+    case 0xc038: after(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0xa2, 0x03,                                     // $c000 entry
+    0x20, 0x1d, 0xc0, 0xca, 0xd0, 0xfa, 0xbd, 0x3c, // $c002 _loop
+    0xc0, 0x8d, 0x20, 0xd0, 0x30, 0x17, 0xb1, 0xfb, // $c00a
+    0x95, 0x10, 0xb6, 0x20, 0x0a, 0x2e, 0x00, 0xc1, // $c012
+    0x4c, 0x00, 0xc0,                               // $c01a
+    0xa9, 0x00, 0xcd, 0x3e, 0xc0, 0xf0, 0x03, 0x4c, // $c01d clear
+    0x1d, 0xc0,                                     // $c025
+    0xee, 0x3e, 0xc0, 0xe6, 0xf0, 0x18, 0x69, 0x01, // $c027 other
+    0x60,                                           // $c02f
+    0x48, 0x4e, 0x19, 0xd0, 0x68, 0x40,             // $c030 irq
+    0xa0, 0x00,                                     // $c036 next
+    0xc8, 0x60,                                     // $c038 after
+    0x01, 0x02, 0x03, 0x04,                         // $c03a table
+    0x00,                                           // $c03e int
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 63, test_c000},
+};
+const unsigned test_segment_count = 1;
+~~~
+--- test.map
+$00f0-$00f1 virtual byte counter
+$c000-$c01d code entry
+$c01d-$c027 code clear
+$c027-$c030 code other
+$c030-$c036 code irq
+$c036-$c038 code next
+$c038-$c03a code after
+$c03a-$c03e byte[4] table
+$c03e-$c03f byte int
+vvv

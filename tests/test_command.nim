@@ -30,7 +30,7 @@ suite "command":
   test "no arguments print the usage and fail":
     check command(@[]) == 2
     check printed.len == 0
-    check errors[0] == "Usage: deflower [--verify] [--watch] <file.flo>"
+    check errors[0] == "Usage: deflower [--verify] [--watch] [--c] <file.flo>"
     check errors[^1] == "       deflower --help"
 
   test "an unknown flag prints the usage and fails":

@@ -1,0 +1,116 @@
+>>> Issues 0158, 0159: what the C can't express is UNTRANSLATED(address,
+"instruction"), counted in the line the run prints: an instruction whose
+opcode the code writes, an opcode without a stable meaning, brk, and code
+running into data. <<<
+*=$c000
+
+entry:
+		jsr modify
+		jsr second
+		rts
+
+modify:
+		lda #$ea
+		sta _opcode
+_opcode:
+		lda #$00
+		rts
+
+second:
+		nop
+		inx
+		.byte	$8b, $00
+		brk
+		.byte	$ea
+
+third:
+		lda #$01
+		.byte	$00
+===
+deflower test.prg
+$c000 code entry
+$c007 modify
+$c00c _opcode
+$c00f code second
+$c015 code third
+$c017 byte stop
+^^^
+warning: $c015: falls through into data at $c017 (stop)
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.c (4 untranslated)
+Verify test_out/test.asm: 23 bytes emitted, 0 differ, 0 virtual, 1 gap
+gap $c014-$c015
+~~~
+// test.c, written by Deflower from test.flo (issue 0158).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+#define stop 0xc017
+
+void entry(void);
+void modify(void);
+void second(void);
+void third(void);
+void test_goto(m6502_word address);
+
+void entry(void) {
+    jsr(0xc002); modify();                          // jsr modify
+    jsr(0xc005); second();                          // jsr second
+    rts();                                          // rts
+}
+
+void modify(void) {
+    lda_imm(0xea);                                  // lda #$ea
+    MEM(0xc00c) = a;                                // sta _opcode
+    UNTRANSLATED(0xc00c, "lda #$00");               // lda #$00
+    rts();                                          // rts
+}
+
+void second(void) {
+    nop();                                          // nop
+    inx();                                          // inx
+    UNTRANSLATED(0xc011, "xaa #$00");               // xaa #$00
+    UNTRANSLATED(0xc013, "brk");                    // brk
+}
+
+void third(void) {
+    lda_imm(0x01);                                  // lda #$01
+    UNTRANSLATED(0xc017, "runs into memory that isn't code");
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: entry(); return;
+    case 0xc007: modify(); return;
+    case 0xc00f: second(); return;
+    case 0xc015: third(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0x20, 0x07, 0xc0, 0x20, 0x0f, 0xc0, 0x60,       // $c000 entry
+    0xa9, 0xea, 0x8d, 0x0c, 0xc0,                   // $c007 modify
+    0xa9, 0x00, 0x60,                               // $c00c _opcode
+    0xea, 0xe8, 0x8b, 0x00, 0x00, 0xea,             // $c00f second
+    0xa9, 0x01,                                     // $c015 third
+    0x00,                                           // $c017 stop
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 24, test_c000},
+};
+const unsigned test_segment_count = 1;
+~~~
+--- test.map
+$c000-$c007 code entry
+$c007-$c00f code modify
+$c00f-$c014 code second
+$c014-$c015 gap
+$c015-$c017 code third
+$c017-$c018 byte stop
+vvv

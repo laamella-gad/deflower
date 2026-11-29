@@ -6,7 +6,7 @@ import deflower/[initializer, look, printing, runner, watcher]
 const help = staticRead("deflower/help.txt")
 
 proc printUsage() =
-  printErr("Usage: deflower [--verify] [--watch] <file.flo>")
+  printErr("Usage: deflower [--verify] [--watch] [--c] <file.flo>")
   printErr("       deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]")
   printErr("       deflower --dump <file> [<options>] <start>-<end> ..")
   printErr("       deflower --find <file> [<options>] <address or bytes> [in <start>-<end> ..]")
@@ -40,12 +40,15 @@ proc command*(args: seq[string]): int =
     return 0
   var verify = false
   var watching = false
+  var c = false
   var flowerFile = ""
   for arg in args:
     if arg == "--verify":
       verify = true
     elif arg == "--watch":
       watching = true
+    elif arg == "--c":
+      c = true
     elif flowerFile.len == 0 and not arg.startsWith("-"):
       flowerFile = arg
     else:
@@ -59,8 +62,8 @@ proc command*(args: seq[string]): int =
     return 2
   if watching:
     setControlCHook(proc () {.noconv.} = quit(0))
-    watch(flowerFile, verify)
-  if not deflower(flowerFile, verify): 1 else: 0
+    watch(flowerFile, verify, c)
+  if not deflower(flowerFile, verify, c): 1 else: 0
 
 when isMainModule:
   quit(command(commandLineParams()))

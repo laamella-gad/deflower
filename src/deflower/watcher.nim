@@ -11,6 +11,7 @@ type
   Watcher* = object
     flowerFile: string
     verify: bool
+    c: bool
     files: seq[string]
       ## The files to watch, the .flo file first.
     stamps: seq[Time]
@@ -29,8 +30,8 @@ proc stamps(files: seq[string]): seq[Time] =
   for file in files:
     result.add stamp(file)
 
-proc newWatcher*(flowerFile: string, verify: bool): Watcher =
-  Watcher(flowerFile: flowerFile, verify: verify, files: @[absolutePath(flowerFile)])
+proc newWatcher*(flowerFile: string, verify: bool, c = false): Watcher =
+  Watcher(flowerFile: flowerFile, verify: verify, c: c, files: @[absolutePath(flowerFile)])
 
 proc changed*(watcher: Watcher): bool =
   ## Whether a watched file changed since the last run started.
@@ -45,7 +46,7 @@ proc run*(watcher: var Watcher): Outcome =
   let before = stamps(watcher.files)
   var found: seq[string]
   try:
-    result = run(watcher.flowerFile, watcher.verify, true, found)
+    result = run(watcher.flowerFile, watcher.verify, true, found, watcher.c)
   except CatchableError as e:
     # A missing or unreadable binary, say: wait for the next change.
     printErr(e.msg)
@@ -81,9 +82,9 @@ proc settle(watcher: Watcher) =
       return
     last = current
 
-proc watch*(flowerFile: string, verify: bool) =
+proc watch*(flowerFile: string, verify: bool, c = false) =
   ## Runs the .flo file, then again after every change, until interrupted.
-  var watcher = newWatcher(flowerFile, verify)
+  var watcher = newWatcher(flowerFile, verify, c)
   discard watcher.run()
   stdout.flushFile()
   while true:

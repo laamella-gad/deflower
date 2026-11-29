@@ -385,6 +385,32 @@ proc namedOperand(area: Area, subject: Subject, name: string, labelAddress: int)
       AddressingMode.ZeroPageY, AddressingMode.IndX, AddressingMode.IndY}
   operand(area.instruction, name, if zeroPageForm or value >= 0x100: name else: "@w " & name)
 
+proc operandText*(area: Area, subject: Subject): string =
+  ## The operand of the instruction in `area`, as the .asm prints it.
+  let instruction = area.instruction
+  let byte1 = subject.memoryByte(area.address + 1)
+  let byte2 = subject.memoryByte(area.address + 2)
+  let word = word(byte1, byte2)
+  if area.address in subject.refersLabels:
+    namedOperand(area, subject, subject.refersNames[area.address], subject.refersLabels[area.address])
+  elif subject.operandModified(area.address): numericOperand(instruction, byte1, word)
+  else:
+    case instruction.addressingMode
+    of AddressingMode.IndX: "(" & nameForAddress(byte1, 2, subject) & ", x)"
+    of AddressingMode.IndY: "(" & nameForAddress(byte1, 2, subject) & "), y"
+    of AddressingMode.Relative: nameForFlow(area, branchTarget(area.address, byte1), subject)
+    of AddressingMode.Indirect: "(" & nameForAddress(word, 4, subject) & ")"
+    of AddressingMode.Absolute:
+      if subject.bankedTarget(area) != -1: nameForFlow(area, word, subject)
+      else: nameForAbsoluteAddress(word, subject)
+    of AddressingMode.AbsoluteX: nameForAbsoluteAddress(word, subject) & ", x"
+    of AddressingMode.AbsoluteY: nameForAbsoluteAddress(word, subject) & ", y"
+    of AddressingMode.Immediate: "#" & nameForImmediate(area.address, byte1, subject)
+    of AddressingMode.ZeroPage: nameForAddress(byte1, 2, subject)
+    of AddressingMode.ZeroPageX: nameForAddress(byte1, 2, subject) & ", x"
+    of AddressingMode.ZeroPageY: nameForAddress(byte1, 2, subject) & ", y"
+    of AddressingMode.Jam, AddressingMode.Accumulator, AddressingMode.None: ""
+
 proc printInstruction(f: var AssemblyFileFormat, area: Area, subject: Subject) =
   let afterOrigin = f.needsToReOrg
   f.considerReOrg(area.address)
@@ -396,29 +422,7 @@ proc printInstruction(f: var AssemblyFileFormat, area: Area, subject: Subject) =
     f.output.finishLine()
     f.output.newLine()
   let instruction = area.instruction
-  let byte1 = subject.memoryByte(area.address + 1)
-  let byte2 = subject.memoryByte(area.address + 2)
-  let word = word(byte1, byte2)
-  let operand =
-    if area.address in subject.refersLabels:
-      namedOperand(area, subject, subject.refersNames[area.address], subject.refersLabels[area.address])
-    elif subject.operandModified(area.address): numericOperand(instruction, byte1, word)
-    else:
-      case instruction.addressingMode
-      of AddressingMode.IndX: "(" & nameForAddress(byte1, 2, subject) & ", x)"
-      of AddressingMode.IndY: "(" & nameForAddress(byte1, 2, subject) & "), y"
-      of AddressingMode.Relative: nameForFlow(area, branchTarget(area.address, byte1), subject)
-      of AddressingMode.Indirect: "(" & nameForAddress(word, 4, subject) & ")"
-      of AddressingMode.Absolute:
-        if subject.bankedTarget(area) != -1: nameForFlow(area, word, subject)
-        else: nameForAbsoluteAddress(word, subject)
-      of AddressingMode.AbsoluteX: nameForAbsoluteAddress(word, subject) & ", x"
-      of AddressingMode.AbsoluteY: nameForAbsoluteAddress(word, subject) & ", y"
-      of AddressingMode.Immediate: "#" & nameForImmediate(area.address, byte1, subject)
-      of AddressingMode.ZeroPage: nameForAddress(byte1, 2, subject)
-      of AddressingMode.ZeroPageX: nameForAddress(byte1, 2, subject) & ", x"
-      of AddressingMode.ZeroPageY: nameForAddress(byte1, 2, subject) & ", y"
-      of AddressingMode.Jam, AddressingMode.Accumulator, AddressingMode.None: ""
+  let operand = operandText(area, subject)
   # A comment or label right above has already closed its line.
   f.output.finishLine()
   f.output.indent()

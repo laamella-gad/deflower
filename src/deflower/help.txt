@@ -2,11 +2,12 @@ Deflower disassembles 6502 binaries: it traces the code from the entry points
 in a .flo file, which also holds your labels, comments and data types.
 
 Usage:
-  deflower [--verify] [--watch] <file.flo>
+  deflower [--verify] [--watch] [--c] <file.flo>
       Disassemble. Writes <binary>.asm and <binary>.map into <flo name>_out/
       next to the .flo file (game.flo: game_out/). --verify reassembles each
       .asm and reports the bytes that differ and the gaps (memory nothing
-      covers). --watch runs again on every change, until Ctrl-C.
+      covers). --watch runs again on every change, until Ctrl-C. --c also
+      writes <binary>.c and m6502.h: the code as C, one call per instruction.
   deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]
       Write a .flo skeleton next to the file: what it knows, entry points,
       includes.
