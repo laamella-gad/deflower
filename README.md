@@ -24,10 +24,10 @@ A disassembly reassembles to the original bytes when it verifies with 0 differ, 
 ```
 deflower [--verify] [--watch] <file.flo>
 deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]
-deflower --dump <file> [<options>] <start>-<end>
+deflower --dump <file> [<options>] <start>-<end> ..
 deflower --dump <file.vsf> vic|colour
-deflower --find <file> [<options>] <address or bytes> [in <start>-<end>]
-deflower --strings <file> [<options>] [<start>-<end>] [min <n>]
+deflower --find <file> [<options>] <address or bytes> [in <start>-<end> ..]
+deflower --strings <file> [<options>] [<start>-<end> ..] [min <n>]
 deflower --help
 ```
 
@@ -79,13 +79,15 @@ Takes a `.vsf` VICE snapshot, a `.prg`, a `.bin` or a `.crt` and writes a `.flo`
 
 ### Looking at the bytes: `--dump`
 
-Prints the range as hex, 16 bytes a line from its start, then as PETSCII and as screen codes. Both text columns read the bytes with the lower/upper case character set and show every character that has a printable counterpart (letters, digits, punctuation, `£↑←`, reversed or not), graphics and control codes as `.`. Memory the file doesn't load shows as `..`. The range can be pasted from a verify `gap` line.
+Prints the range as hex, 16 bytes a line from its start, then as PETSCII and as screen codes. Both text columns read the bytes with the lower/upper case character set and show every character that has a printable counterpart (letters, digits, punctuation, `£↑←`, reversed or not), graphics and control codes as `.`. Memory the file doesn't load shows as `..`.
 
 For a snapshot, `--dump <file.vsf> vic` prints the 64 VIC registers (`$d000-$d03f`, as last written), 16 a line, and `--dump <file.vsf> colour` the colour RAM (`$d800-$dbe7`): a line of 40 hex digits, the colour of each character, for each of the 25 screen rows. Both read the snapshot's `VIC-II` module (x64sc, VICE 3.x, version 1.3) and fail for any other.
 
+`--dump`, `--find` and `--strings` take any number of ranges, a blank line between the lines of two ranges. An argument may hold several, and a `gap` word in front of a range is skipped, so the `gap` lines of a verify report paste as they are, in quotes for the shell: `deflower --dump game.prg 'gap $5023-$5126 gap $5b2f-$5b38'`.
+
 ### Searching: `--find`
 
-Searches the file's memory, or the range after `in`, and prints each hit's address, kind, and the 8 bytes from there.
+Searches the file's memory, or the ranges after `in`, and prints each hit's address, kind, and the 8 bytes from there.
 - One number above 255, or one hex number of 3 or 4 digits, is an address. It is found as a word (`addr`), as the address minus one (`rta`, an `rts` dispatch table), and as a low and a high byte at the same index in two tables 2 to 256 bytes apart (`lo/hi`).
 - Anything else is a byte sequence, in one argument or several: `--find game.prg '$a9 $00 $8d'` or `--find game.prg '$a9' '$00' '$8d'`.
 
@@ -165,7 +167,9 @@ The file of a `deflower`, `load` or `include` line is a path, relative to the di
 
 A VICE snapshot holds the RAM only, not the ROMs or the I/O banked over it, so without these lines a jump into the KERNAL traces the RAM underneath. Include the pieces the program has banked in. A code line of the file's own inside an included virtual area, like code under the KERNAL with `c64_kernal.flo` included, is a warning, and isn't traced: include the `_names` file instead.
 
-Included lines are weak: any line of the including file that covers the same memory or names the same address wins, whatever the order, and an included element it overlaps is dropped. The rest of that included line loses its name and comment: it still covers its memory, but operands there print a plain address. Between two included lines, the later one wins in the same way: its name, comment and elements replace the earlier line's where they overlap, and the rest of the earlier line loses its name. Included areas still stop the code tracing. Included virtual areas and included labels on memory no area covers are only printed when an instruction's operand or an `.addr` value refers to them. The label and comment of an included `code` line always print, on the code it names, like those of an included data line that isn't virtual.
+Included lines are weak: any line of the including file that covers the same memory or names the same address wins, whatever the order, and an included element it overlaps is dropped. The rest of that included line loses its name and comment: it still covers its memory, but operands there print a plain address. Between two included lines, the later one wins in the same way: its name, comment and elements replace the earlier line's where they overlap, and the rest of the earlier line loses its name. Included areas still stop the code tracing. Included virtual areas and included labels on memory no area covers are only printed when an instruction's operand or an `.addr` value refers to them. The label and comment of an included `code` line always print, on the code it names, like those of an included data line that isn't virtual. An included `code` line on a data line of the including file's own is dropped without a warning; on data an included line declares, or found by the tracing, it still warns that the code entry is data.
+
+Putting `code` lines in a file other `.flo` files include is bad design. A `code` line says two things: the name of an address, and that the bytes there are code, to be traced. The second is only true for the binary the file describes, and a file included for its names is shared with runs of other binaries, which may hold something else at the address. Keep the names an included file shares to single-address labels and `banked` lines, as the built-in `_names` files do, and the `code` lines in the `.flo` file of the binary they describe, or in a file only it includes.
 
 ### `; text` or `# text`
 

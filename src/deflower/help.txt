@@ -10,13 +10,13 @@ Usage:
   deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]
       Write a .flo skeleton next to the file: what it knows, entry points,
       includes.
-  deflower --dump <file> [<options>] <start>-<end>
+  deflower --dump <file> [<options>] <start>-<end> ..
       Hex dump, with PETSCII and screen codes.
   deflower --dump <file.vsf> vic|colour
       The VIC registers or the colour RAM of a snapshot.
-  deflower --find <file> [<options>] <address or bytes> [in <start>-<end>]
+  deflower --find <file> [<options>] <address or bytes> [in <start>-<end> ..]
       Search for an address (as word, rta or lo/hi tables) or a byte sequence.
-  deflower --strings <file> [<options>] [<start>-<end>] [min <n>]
+  deflower --strings <file> [<options>] [<start>-<end> ..] [min <n>]
       List text candidates as pastable .flo lines.
   deflower --help
       This text.

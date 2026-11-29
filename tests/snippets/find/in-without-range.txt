@@ -1,0 +1,5 @@
+>>> in without a range. <<<
+1nvader/1nvader.prg $a9 in
+^^^
+Wrong arguments for --find: $a9 in
+vvv

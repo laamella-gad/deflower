@@ -8,9 +8,9 @@ const help = staticRead("deflower/help.txt")
 proc printUsage() =
   printErr("Usage: deflower [--verify] [--watch] <file.flo>")
   printErr("       deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]")
-  printErr("       deflower --dump <file> [<options>] <start>-<end>")
-  printErr("       deflower --find <file> [<options>] <address or bytes> [in <start>-<end>]")
-  printErr("       deflower --strings <file> [<options>] [<start>-<end>] [min <n>]")
+  printErr("       deflower --dump <file> [<options>] <start>-<end> ..")
+  printErr("       deflower --find <file> [<options>] <address or bytes> [in <start>-<end> ..]")
+  printErr("       deflower --strings <file> [<options>] [<start>-<end> ..] [min <n>]")
   printErr("       deflower --help")
 
 proc command*(args: seq[string]): int =

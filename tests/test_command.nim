@@ -45,3 +45,12 @@ suite "command":
     check command(@["--find", file, "$a9", "$00", "$8d", "in", "$0800-$1000"]) == 0
     check quoted == printed
     check quoted == @["$0878 bytes  a9 00 8d 21 d0 85 fb a9"]
+
+  test "pasted gap lines in one argument are several ranges (issue 0153)":
+    let file = currentSourcePath.parentDir / "resources" / "1nvader" / "1nvader.prg"
+    check command(@["--dump", file, "gap $0820-$0824\ngap $0830-$0832\n"]) == 0
+    let pasted = printed
+    printed = @[]
+    check command(@["--dump", file, "$0820-$0824", "$0830-$0832"]) == 0
+    check pasted == printed
+    check pasted.len == 3

@@ -1,0 +1,45 @@
+>>> Issue 0151: an included code line that the file's own data line
+covers loses without a warning, as an overlapped included data line does.
+The file's own code line on data still warns, and so does an included one
+on data another included line declares. <<<
+*=$c000
+		rts
+		.byte	1, 2, 3, 4, 5, 6
+===
+deflower test.prg
+include other.flo
+$c000 code start
+$c001 byte[3] table
+$c004 code own_entry
+$c004 byte more
+===
+; file: other.flo
+$c001 code other_vector
+$c005-$c007 byte included_bytes
+$c006 code other_entry
+^^^
+warning: $c004: code entry is data
+warning: $c006: code entry is data
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 7 bytes emitted, 0 differ, 0 virtual, 0 gaps
+~~~
+
+*=$c000
+
+start:
+		rts 
+
+table:
+		.byte	$01, $02, $03
+more:		.byte	$04
+included_bytes:
+		.byte	$05, $06
+other_entry = $c006
+~~~
+--- test.map
+$c000-$c001 code start
+$c001-$c004 byte[3] table
+$c004-$c005 byte more
+$c005-$c007 byte[2] included_bytes
+vvv

@@ -1,7 +1,6 @@
 ---
 title: An included code entry that the program's own data line overrides still warns "code entry is data"
-status: open
-priority: low
+status: done
 labels: enhancement
 ---
 
@@ -28,3 +27,7 @@ An included code entry that the including file covers with data was overridden o
 Related: 0141 (an included virtual range wins over the program's own code lines, the opposite direction).
 
 Done when: an included `code` line that is dropped because the including file's own line covers its address gives no warning (or one note, "included code entry at $c003 overridden"). A `code` line of the file itself on data still warns. Snippet test with a weak included code line under a data line.
+
+## Closing note
+
+`analyseCodeFlow` no longer warns "code entry is data" for an included `code` line on a data line of the including file's own: the weak line lost on purpose, as an overlapped included data line does. The file's own code line on data still warns, as does an included one on data an included line declares. README now calls `code` lines in a shared include bad design: a `code` line also says the bytes are code, which only holds for the binary the file describes, so a file shared for its names should hold labels and `banked` lines, as the built-in `_names` files do. Snippet `short/included-code-under-data.txt`.

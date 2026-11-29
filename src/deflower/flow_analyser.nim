@@ -193,7 +193,10 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
     # Issue 0077: a virtual area, like a KERNAL routine, is code that isn't
     # in the image, so calling it is fine.
     if area.isData and not area.isVirtual:
-      subject.warnFlow(entry, "data", "is data")
+      # Issue 0151: an included code line the file's own data line covers
+      # lost on purpose, as an overlapped included data line does.
+      if not (entry.source == -1 and entry.included and not area.included):
+        subject.warnFlow(entry, "data", "is data")
     elif area.isData and area.included and entry.source == -1 and not entry.included:
       # Issue 0141: an included virtual area, like the KERNAL ROM, over the
       # program's own code, which then isn't traced.

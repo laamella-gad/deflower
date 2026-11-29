@@ -1,0 +1,33 @@
+>>> Several ranges after in (issue 0153): the hits of each, a blank line between them. <<<
+1nvader/1nvader.prg $a9 in $0801-$1000 gap $2000-$3000
+^^^
+$0981 bytes  a9 87 e4 59 05 0e 14 13
+$09d7 bytes  a9 92 96 85 cd e6 dc 7f
+$0a57 bytes  a9 01 db 36 73 3d 93 03
+$0a61 bytes  a9 8a 9d 3b 00 da e8 e0
+$0a76 bytes  a9 02 8d 7d 60 6d f8 4a
+$0c49 bytes  a9 f7 3e 0b ad 41 cf c7
+$0e42 bytes  a9 00 99 06 d4 fe e6 ac
+$0e5f bytes  a9 f6 9d ff ce 0e b5 0a
+$0e8c bytes  a9 c3 dd fa 18 38 5a 7d
+$0ef8 bytes  a9 bf 0b 0c 0d 0e 0e 0f
+$0fda bytes  a9 30 22 c7 96 85 a6 52
+$0ffe bytes  a9 ac 0a 3c 6d 50 ad 12
+
+$20ba bytes  a9 c3 0d 7c 26 2e 4c c9
+$218f bytes  a9 80 7e 91 02 0a 5d 20
+$21f3 bytes  a9 db f7 8d e8 c0 4a 57
+$2211 bytes  a9 0e 2e fd 8d ef 04 b7
+$2221 bytes  a9 ea fe fe 96 ff 46 36
+$2243 bytes  a9 4b 5c 48 d2 4c a5 2e
+$22cb bytes  a9 fa a2 ac c8 20 d8 ff
+$22ee bytes  a9 01 bd 0f a6 6d e0 72
+$2316 bytes  a9 50 9d 13 c2 ca 10 f7
+$2323 bytes  a9 95 6f 9a 96 9a a0 00
+$2389 bytes  a9 00 85 9f e0 ff bd 26
+$239a bytes  a9 e6 59 b4 d0 03 b6 21
+$23f0 bytes  a9 ef 49 39 ac 01 a8 a5
+$2491 bytes  a9 00 85 9f e0 01 90 2f
+$249e bytes  a9 85 8d e6 07 a9 98 8d
+$24a3 bytes  a9 98 8d e7 07 ee e6 db
+vvv

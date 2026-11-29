@@ -72,6 +72,23 @@ proc range*(text: string): (int, int) =
     raise newException(ArgumentError, "Not a range inside $0000-$10000: " & text)
   (start, finish)
 
+proc ranges*(arguments: openArray[string]): seq[(int, int)] =
+  ## The ranges of `--dump`, `--find` and `--strings` (issue 0153), in any
+  ## number of arguments, each of them one or more ranges. A `gap` word in
+  ## front of one is skipped, so verify's gap lines paste as they are.
+  for argument in arguments:
+    for text in strutils.splitWhitespace(argument):
+      if text != "gap":
+        result.add range(text)
+
+proc joinRanges(parts: seq[seq[string]]): seq[string] =
+  ## The lines of each range, a blank line between those of two ranges.
+  for part in parts:
+    if part.len > 0:
+      if result.len > 0:
+        result.add ""
+      result.add part
+
 proc petsciiCharacter*(value: int): Rune =
   ## A PETSCII byte as the lower/upper character set shows it, or 0 for a
   ## control code or a graphic.
@@ -97,9 +114,7 @@ proc screenCodeCharacter*(value: int): Rune =
 proc orDot(character: Rune): string =
   if character == noCharacter: "." else: $character
 
-proc dump*(file: string, image: ImageFile, rangeText: string): seq[string] =
-  let (start, finish) = range(rangeText)
-  let memory = readMemoryImage(file, image)
+proc dumpRange(memory: seq[int], start, finish: int): seq[string] =
   var line = start
   while line < finish:
     var hex = asHexWord(line)[1 .. ^1] & ":"
@@ -120,6 +135,13 @@ proc dump*(file: string, image: ImageFile, rangeText: string): seq[string] =
         screenCode.add orDot(screenCodeCharacter(value and 0x7f))
     result.add (hex & "  " & petscii & "  " & screenCode).strip(leading = false)
     line += bytesPerLine
+
+proc dump*(file: string, image: ImageFile, ranges: seq[(int, int)]): seq[string] =
+  let memory = readMemoryImage(file, image)
+  var parts: seq[seq[string]]
+  for (start, finish) in ranges:
+    parts.add dumpRange(memory, start, finish)
+  joinRanges(parts)
 
 proc vicModule(file: string): Module =
   let module = readSnapshot(file).module("VIC-II", mkVicII)
@@ -226,10 +248,7 @@ proc splitTables(memory: seq[int], bounds: (int, int), address: int): seq[string
     if highs.len > 0:
       result.add asHexWord(lo) & " lo/hi  high byte at " & highs.join(", ")
 
-proc find*(file: string, image: ImageFile, pattern: seq[string], rangeText: string): seq[string] =
-  ## `rangeText` is "" for all of memory.
-  let bounds = if rangeText.len == 0: (0, 0x10000) else: range(rangeText)
-  let memory = readMemoryImage(file, image)
+proc findIn(memory: seq[int], pattern: seq[string], bounds: (int, int)): seq[string] =
   # A byte sequence may come as one argument, '$a9 $00 $8d' (issue 0154).
   var words: seq[string]
   for text in pattern:
@@ -253,6 +272,17 @@ proc find*(file: string, image: ImageFile, pattern: seq[string], rangeText: stri
     for at in bounds[0] ..< bounds[1]:
       if matches(memory, at, bounds[1], bytes):
         result.add hit(memory, at, "bytes")
+
+proc wholeMemory(ranges: seq[(int, int)]): seq[(int, int)] =
+  if ranges.len == 0: @[(0, 0x10000)] else: ranges
+
+proc find*(file: string, image: ImageFile, pattern: seq[string], ranges: seq[(int, int)]): seq[string] =
+  ## No ranges is all of memory.
+  let memory = readMemoryImage(file, image)
+  var parts: seq[seq[string]]
+  for bounds in wholeMemory(ranges):
+    parts.add findIn(memory, pattern, bounds)
+  joinRanges(parts)
 
 # TextFinder: lists the stretches of memory of a loadable file that read
 # as text (issue 0100), in PETSCII (`ascii` in a .flo file) and in screen
@@ -335,15 +365,19 @@ proc findText(memory: seq[int], bounds: (int, int), minimum: int, kind: string, 
     else:
       inc at
 
-proc strings*(file: string, image: ImageFile, rangeText: string, minimum: int): seq[string] =
-  ## `rangeText` is "" for all of memory.
+proc strings*(file: string, image: ImageFile, ranges: seq[(int, int)], minimum: int): seq[string] =
+  ## No ranges is all of memory.
   if minimum < 1:
     raise newException(ArgumentError, "Not a minimum length: " & $minimum)
-  let bounds = if rangeText.len == 0: (0, 0x10000) else: range(rangeText)
   let memory = readMemoryImage(file, image)
-  findText(memory, bounds, minimum, "ascii", petsciiCharacter, result)
-  findText(memory, bounds, minimum, "screencode", screenCodeCharacter, result)
-  result.sort()
+  var parts: seq[seq[string]]
+  for bounds in wholeMemory(ranges):
+    var lines: seq[string]
+    findText(memory, bounds, minimum, "ascii", petsciiCharacter, lines)
+    findText(memory, bounds, minimum, "screencode", screenCodeCharacter, lines)
+    lines.sort()
+    parts.add lines
+  joinRanges(parts)
 
 # Running one of them.
 
@@ -388,21 +422,23 @@ proc look*(flag, file: string, arguments: seq[string]): seq[string] =
   let image = takeImage(file, rest)
   case flag
   of "--dump":
-    if rest.len == 1:
-      if rest[0] == "vic" and image.name.isSnapshot:
-        return dumpRegisters(file)
-      if rest[0] == "colour" and image.name.isSnapshot:
-        return dumpColourRam(file)
-      return dump(file, image, rest[0])
+    if rest == @["vic"] and image.name.isSnapshot:
+      return dumpRegisters(file)
+    if rest == @["colour"] and image.name.isSnapshot:
+      return dumpColourRam(file)
+    let ranges = ranges(rest)
+    if ranges.len > 0:
+      return dump(file, image, ranges)
   of "--find":
-    let range = takeOption(rest, "in")
-    if rest.len > 0:
-      return find(file, image, rest, range)
+    let inAt = rest.find("in")
+    let pattern = if inAt < 0: rest else: rest[0 ..< inAt]
+    let ranges = if inAt < 0: @[] else: ranges(rest[inAt + 1 .. ^1])
+    if pattern.len > 0 and (inAt < 0 or ranges.len > 0):
+      return find(file, image, pattern, ranges)
   of "--strings":
     let minimum = takeOption(rest, "min")
-    if rest.len <= 1:
-      return strings(file, image, if rest.len == 0: "" else: rest[0],
-          if minimum.len == 0: minCharacters else: minimumLength(minimum))
+    return strings(file, image, ranges(rest),
+        if minimum.len == 0: minCharacters else: minimumLength(minimum))
   else:
     discard
   raise newException(ArgumentError, "Wrong arguments for " & flag & ": " & arguments.join(" "))

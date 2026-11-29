@@ -1,0 +1,9 @@
+>>> Several ranges (issue 0153), a blank line between them. A verify gap line's "gap" is skipped. <<<
+1nvader/1nvader.prg $0801-$0811 gap $0820-$0824 gap $0830-$0832
+^^^
+0801: 0b 08 14 00 9e 32 30 36 31 00 00 00 a0 1e ba bd  .....2061... ...  kht@↑2061@@@ ↑:=
+
+0820: df 43 98 08                                      .c..              .Cxh
+
+0830: 2d 45                                            -e                -E
+vvv

@@ -1,0 +1,7 @@
+>>> Several ranges (issue 0153): each listed on its own, a blank line between them. <<<
+1nvader/1nvader.prg $0801-$0850 $0850-$0900
+^^^
+$0830-$0836 screencode  "-E<zxv"
+
+$086c-$0874 screencode  "bhyd1jog"
+vvv
