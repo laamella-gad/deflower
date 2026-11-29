@@ -16,6 +16,7 @@ Deflower is written in [Nim](https://nim-lang.org/) 2.2 and needs nothing else.
 1. `./deflower --init game.prg` (or a VICE snapshot, `game.vsf`) writes `game.flo` next to it: a skeleton with what can be read from the file, as comments, then the `deflower` line, `code` lines for the entry points it found, and the matching includes.
 2. `./deflower --watch --verify game.flo` runs the disassembly, writes `game_out/game.asm`, and runs it again whenever you save `game.flo`.
 3. Read `game_out/game.asm`, the warnings and the verify report. Add labels, comments, data types and code entries to `game.flo`, and save.
+4. To see what the bytes are, use Deflower's own commands rather than a hex dumper or a script: `--dump` shows a range as hex, PETSCII and screen codes (verify's `gap` lines paste into it), `--find` finds the references to an address or a byte sequence, and `--strings` finds text, as lines for the `.flo` file. See [Looking at the bytes](#looking-at-the-bytes---dump).
 
 A disassembly reassembles to the original bytes when it verifies with 0 differ, and is complete when it also has 0 gaps: every loaded byte is code or declared data. That isn't the end, though: the goal is to understand the program, so name its routines and variables, type its data and explain what it does.
 
