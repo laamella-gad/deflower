@@ -61,7 +61,8 @@ The .flo file, one statement per line:
           ascii screencode
   sizes:  [n] ([40*21+5])  [until $xx]  [lengthbyte]
   A range without a type is a placeholder; an address without one only
-  labels it.
+  labels it. A label starting with _ is local to its routine (64tass's
+  cheap local label, seen up to the next label without _).
 
 Examples:
   deflower game.prg

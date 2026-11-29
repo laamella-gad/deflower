@@ -51,10 +51,10 @@ escape_code:		.byte	$02
 ; called by: store_literal, decrunch_loop
 ; read by: decrunch_loop, decrunch_done
 store_byte:
-		sta $7f89	; operand set by store_byte
 ; read by: decrunch_loop, decrunch_done
 ; modified by: store_byte
-output_pointer = $00fa
+output_pointer = * + 1
+		sta $7f89	; operand set by store_byte
 		inc output_pointer
 		bne l0102
 		inc store_byte + 2
@@ -165,10 +165,10 @@ decrunch_done:
 		lda store_byte + 2
 		sta decrunch_pointer + $1
 		cli 
-		jmp show_picture
 ; lengths for codes below $20, indexed from 1 through decrunch_table_base
 ; read by: decrunch_loop
-decrunch_table_base = $01a5
+decrunch_table_base = * + 2
+		jmp show_picture
 
 decrunch_table:
 		.byte	$ff, $00, $aa, $e8, $55, $e5, $e7, $ea, $0c, $c0, $fa, $fb, $3f, $fc, $02, $0f
@@ -186,11 +186,11 @@ stack:
 ; called by: get_gamma, get_bits
 decrunch_get_byte:
 		pha 
+; modified by: decrunch_get_byte
+input_pointer = * + 1
+; modified by: decrunch_get_byte
+d0203 = * + 2
 		lda $7f92	; operand set by decrunch_get_byte
-; modified by: decrunch_get_byte
-input_pointer = $0202
-; modified by: decrunch_get_byte
-d0203 = $0203
 		rol 
 		sta bit_buffer
 		inc input_pointer
@@ -295,12 +295,12 @@ l0822:
 ; jumped to by: decrunch
 l082D:
 		dex 
+; modified by: decrunch
+d0830 = * + 2
 		lda $0812, x	; operand set by decrunch
 ; modified by: decrunch
-d0830 = $0830
+d0833 = * + 2
 		sta $6d92, x	; operand set by decrunch
-; modified by: decrunch
-d0833 = $0833
 		txa 
 		bne l082D
 		dec d0833

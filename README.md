@@ -41,7 +41,7 @@ The exit code is 0 on success, 1 when a run has errors or doesn't verify (or `--
 
 Runs the `.flo` file: every `deflower` line in it is a run that loads a binary (and the files of its `load` lines), applies the annotations and traces the code. Each run writes into the `.flo` file's own output directory next to it, named after it: `game.flo` writes into `game_out/`. The directory is cleared first, so files of a renamed binary or a removed `export` don't stay behind; the output of other `.flo` files in the same directory is left alone, each in its own `<name>_out/`. An `out/` directory older versions wrote is left alone; delete it by hand. Inside it:
 - `<binary>.asm`, the disassembly (see [The output](#the-output));
-- `<binary>.map`, the memory map: one line per code run (split at routine labels), per array and per gap, e.g. `$c007-$c009 word table`;
+- `<binary>.map`, the memory map: one line per code run (split at routine labels, not at local `_` ones), per array and per gap, e.g. `$c007-$c009 word table`;
 - the exported binaries (`export` on a data line).
 
 A run with errors (an area conflict, say) writes no `.asm`. Besides those, a run prints only warnings, errors, and the files it writes.
@@ -197,9 +197,11 @@ The parts come in exactly this order, each at most once:
   A range without a type is a placeholder: printed as bytes, but a later, more specific line may narrow part of it without a conflict. A single address without a type only names (or comments) that address and covers no memory, so it can sit inside another line's array or word, e.g. a high score on the screen. Inside an array, a word or an instruction, a label is printed as `label = $addr` after it.
 - **size**:
   - `[n]`, the element count, e.g. `byte[8]`. `n` is a number, or `*` and `+` over numbers (`*` binds tighter, no parentheses): `byte[$af]`, `byte[40*21]`, `byte[40*19+5]`. A count of 0 (or a range too short for one element) is an error.
-  - `[until n]`: the elements up to and including the first one that holds `n`, e.g. `ascii[until $00]` for a null-terminated string. No such element before memory the binary doesn't load is an error.
-  - `[lengthbyte]`, only for one-byte types: a byte holding the number of elements after it, then those elements, e.g. `ascii[lengthbyte]` for a `.ptext` string.
+  - `[until n]`: the elements up to and including the first one that holds `n`, e.g. `ascii[until $00]` for a null-terminated string. No such element before memory the binary doesn't load is an error; on an included line it only names the address, as the line may describe a binary the run doesn't load.
+  - `[lengthbyte]`, only for one-byte types: a byte holding the number of elements after it, then those elements, e.g. `ascii[lengthbyte]` for a `.ptext` string. A length byte the binary doesn't load is an error, again only a name on an included line.
 - **label**: a name for the address, from `[A-Za-z0-9._?]`. It can't be a reserved word: `deflower`, `include`, `virtual`, `banked`, `refers`, `export`, `screencode`, `ascii`, `byte`, `word`, `long`, `dword`, `addr`, `rta`, `sbyte`, `sword`, `slong`, `sdword`, `code`, `until`, `lengthbyte`, `noreturn`.
+
+  A label starting with `_` is local to its routine, e.g. `$acb6 _attr_loop`, and prints as a 64tass cheap local label: the cross-references name its referrers by the routine, not by it, the map doesn't split there, and another routine can use the same name. 64tass only sees it from the last label before it that doesn't start with `_` up to the next one, an automatic `lXXXX` too; an operand from outside that is an error, as is one local name twice in it.
 - **(parameters)**, only on a code line: the data that follows every `jsr` to this address in memory, which the routine reads and steps over, as a comma-separated list of `<type>[<size>] [<name>]`, e.g. `$2c75 code print_inline (ascii[until $ff] text)`. At each call site the data is registered, the names are printed after the `jsr`, and the tracing carries on after the data. A data line at a call site wins over the list for that call; the tracing then carries on after that line's data.
 - **noreturn**, only on a code line: a `jsr` to this address doesn't return, so nothing after the call (or after its parameters) is traced.
 - **export `<file>.bin`** or **export `<file>.prg`**: writes the memory the line covers to `<file>.bin` in the output directory, or to `<file>.prg` after a 2-byte load address (the region's start), and puts `.binary "<file>.bin"` (or `.binary "<file>.prg", 2`, skipping the load address) there in the output instead of the data. Only for a data line (a range or a type, not code, not virtual) of the `.flo` file itself, not an included one; each file name once per `.flo` file. The region is fixed data: the code tracing stops at it, even without a type, and labels inside it are printed as `label = $addr` after it.
@@ -229,7 +231,7 @@ On an immediate of an address setup (an immediate `lda`, `ldx` or `ldy` of each 
 $c000 refers copy_start
 ```
 
-It also names the operand of self-modifying code: an instruction whose operand bytes another instruction writes or modifies (a branch aside). Such an operand otherwise prints as a number, since it is only what the binary holds, with a comment saying who sets it, and names nothing. With the line it prints the label, plus or minus the distance to the value the binary holds there: `lda voice_1_notes + $1000, y` for `$c1db refers voice_1_notes`. The name must be a label then: a name of its own would only name what the binary happens to hold.
+It also names the operand of self-modifying code: an instruction whose operand bytes another instruction writes or modifies (a branch aside). Such an operand otherwise prints as a number, since it is only what the binary holds, with a comment saying who sets it, and names nothing. With the line it prints the label, plus or minus the distance to the value the binary holds there: `lda voice_1_notes + $1000, y` for `$c1db refers voice_1_notes`. The name must be a label then: a name of its own would only name what the binary happens to hold. A self-modified immediate, which isn't an address, is named by a plain label on its operand byte instead: `$c33f receive_raster_compare` for `$c33e sbc #$32` prints `receive_raster_compare = * + 1` above the `sbc`, and the stores to `$c33f` use the name.
 
 A line on anything but an instruction with an address operand or an address setup's immediate is an error, as is a name of its own given two addresses. Takes nothing else: no range, type or `virtual`.
 
@@ -318,7 +320,7 @@ WS      : [ \t]+ -> skip ;
 - the data, as `.byte`, `.word`, `.long`, `.dword`, `.addr`, `.rta`, `.char`, `.sint`, `.lint`, `.dint`, `.text`, `.null`, `.ptext` and `.binary`, and the placeholders and loaded memory nobody claimed as `.byte`;
 - `.virtual` blocks for the virtual areas;
 - `*=` at every jump in the addresses;
-- labels on memory that isn't loaded, inside an array or inside an instruction as `label = $addr` defines;
+- labels on memory that isn't loaded or inside an array as `label = $addr` defines, and labels on an instruction's operand bytes as `label = * + 1` above the instruction;
 - above each label, the instructions that refer to it, named by the routine they are in: `; called by:`, `jumped to by:`, `read by:`, `written by:`, `modified by:`;
 - self-modified operands as numbers with `; operand set by <routine>`, unless a `refers` line names them;
 - an operand a `refers` line names with that name, and its name of its own as a define at the top;
@@ -327,5 +329,7 @@ WS      : [ \t]+ -> skip ;
 Illegal opcodes need 64tass's `-i` (`--6502`) option: `64tass -i -o game.prg game_out/game.asm`.
 
 A branch the instruction right before it decides is traced one way only: after `lda`, `ldx` or `ldy #<value>`, a `beq`, `bne`, `bmi` or `bpl` that the value always takes ends the flow like a `jmp` (`lda #$00` / `beq`, a short jump), and one it never takes isn't followed (its target keeps a label); the second of two branches in a row on the same flag with opposite conditions (`bne` / `beq`, `bcc` / `bcs`, `bpl` / `bmi`, `bvc` / `bvs`) is always taken. The bytes after an always taken branch aren't traced, so data there makes no warning, and the output has a blank line after it, as after a `jmp`. The other way is traced after all when another flow reaches the branch itself or when code writes the load's operand.
+
+A flow into the operand bytes of a `bit` that decode to an instruction ending where the `bit` ends, a BIT skip's hidden entry (`lda #$02` / `.byte $2c` / `lda #$03`), keeps both, whichever is traced first: the outer instruction prints, `bit $03a9`, the hidden one only as its label, `two = * + 1` above it, and the tracing carries on from both.
 
 The warnings point at suspect spots without stopping the output, as `warning: $addr: text`: a flow into data, into the middle of an instruction or into memory the binary doesn't load, a `jsr` that returns into data, an instruction that runs into another area or past the end of the binary, a jam, a `jmp ($xxff)`, which reads its high byte from `$xx00` as the 6502 does (both pointer bytes become `.byte`s where the binary loads them, the high one with a comment naming the pointer), a data line on memory the binary doesn't load, a code line inside an included virtual area, and an operand that refers into an `untouched_` or `unused_` range of the skeleton.

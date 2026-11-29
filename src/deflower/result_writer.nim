@@ -40,6 +40,10 @@ type
     ptextOpened: bool
       ## True right after a .ptext line was opened on its length byte, which
       ## prints nothing: the next character goes onto that same line.
+    scopeStarts: seq[int]
+      ## The addresses of the labels printed as `label:` that don't start
+      ## with `_`: each starts the 64tass scope of the cheap local labels
+      ## after it (issue 0143).
 
 const textBytesPerLine = 32
 
@@ -100,6 +104,11 @@ proc considerReOrg(f: var AssemblyFileFormat, address: int) =
     f.output.print("*=" & asHexWord(address))
     f.needsToReOrg = false
 
+proc printLabel(f: var AssemblyFileFormat, address: int, label: string) =
+  f.output.print(label & ":")
+  if not label.startsWith('_'):
+    f.scopeStarts.add address
+
 proc printCommentLines(f: var AssemblyFileFormat, address: int, subject: Subject) =
   ## Prints the comment at `address` and the cross-references to its label
   ## (issue 0076), one "; " line each.
@@ -140,7 +149,7 @@ proc printAnnotation(f: var AssemblyFileFormat, address: int, label: string, cur
     f.output.newLine()
   f.printCommentLines(address, subject)
   if label.len > 0:
-    f.output.print(label & ":")
+    f.printLabel(address, label)
     if sameKindAsPrevious and not isSingleValueRun(address, currentArea, subject):
       f.output.newLine()
   if f.lastArea.isInstruction:
@@ -161,6 +170,29 @@ proc printDefines(f: var AssemblyFileFormat, addresses: seq[int], subject: Subje
     let label = subject.memory[address].labelName
     if label.len > 0:
       f.output.print(label & " = " & asHexWord(address))
+
+proc printOperandDefines(f: var AssemblyFileFormat, area: Area, subject: Subject) =
+  ## Prints the labels on the operand bytes of the instruction in `area`
+  ## above it, relative to it (issue 0146): `name = * + 1`, each after its
+  ## comment lines, like the byte of a self-modified immediate.
+  var inside: seq[int]
+  for address in area.address + 1 ..< min(area.address + area.size, memorySize):
+    if subject.isAnnotated(address):
+      inside.add address
+  if inside.len == 0:
+    return
+  f.considerReOrg(area.address)
+  if f.lastArea.isInstruction and f.lastArea.endsFlow:
+    # Set apart from the flow end, as the instruction would be.
+    f.output.finishLine()
+    f.output.newLine()
+  f.lastArea = nil
+  for address in inside:
+    f.output.finishLine()
+    f.printCommentLines(address, subject)
+    let label = subject.memory[address].labelName
+    if label.len > 0:
+      f.output.print(label & " = * + " & $(address - area.address))
 
 proc printBankedDefines(f: var AssemblyFileFormat, subject: Subject) =
   ## Prints the banked names (issue 0102) as address defines, each after
@@ -233,7 +265,7 @@ proc printVirtualStretch(f: var AssemblyFileFormat, start: int, subject: Subject
     let finish = subject.endOfRun(area)
     let count = (finish - address) div area.size
     if label.len > 0:
-      f.output.print(label & ":")
+      f.printLabel(address, label)
     if count == 1:
       f.output.indent()
       f.output.print(reservationDirective(area.dataType) & "\t?")
@@ -261,7 +293,7 @@ proc printExport(f: var AssemblyFileFormat, region: ExportRegion, subject: Subje
   f.printCommentLines(region.start, subject)
   let label = subject.memory[region.start].labelName
   if label.len > 0:
-    f.output.print(label & ":")
+    f.printLabel(region.start, label)
     f.output.newLine()
   f.output.indent()
   f.output.print(".binary\t\"" & region.fileName & "\"" &
@@ -571,48 +603,112 @@ proc continuesPrevious(area: Area, address: int, subject: Subject): bool =
     return true
   previous.isData and subject.continuesArray(previous, address)
 
-proc writeAssembly*(subject: Subject): string =
-  ## The subject as 64tass assembly.
+proc write(subject: Subject): AssemblyFileFormat =
   ##
   ## Labels that would interrupt what is being printed become address
   ## defines instead (issue 0028): a label inside a declared array, inside
-  ## a multi-byte element or on an instruction's operand byte is printed as
-  ## `label = $XXXX` after the array or instruction, so its dump stays
-  ## unbroken and the label still gets its exact address. A label on memory
+  ## or a multi-byte element is printed as `label = $XXXX` after the array,
+  ## and one on an instruction's operand byte as `label = * + 1` above the
+  ## instruction (issue 0146), so the dump stays unbroken and the label
+  ## still gets its exact address. A label on memory
   ## no area covers is printed as a define in place, instead of an origin
   ## block with nothing in it.
-  var f = AssemblyFileFormat(output: LineEmitter(atLineStart: true), crossReferences: newCrossReferences(subject),
+  result = AssemblyFileFormat(output: LineEmitter(atLineStart: true), crossReferences: newCrossReferences(subject),
       needsToReOrg: true, encoding: "none", textArrayStart: -1, textArrayEnd: -1, textDirective: ".text")
-  f.printBankedDefines(subject)
-  f.printRefersDefines(subject)
+  result.printBankedDefines(subject)
+  result.printRefersDefines(subject)
   var deferred: seq[int]
   var address = 0
   while address < memorySize:
     let currentArea = subject.peek(address)
     if not continuesPrevious(currentArea, address, subject):
-      f.printDefines(deferred, subject)
+      result.printDefines(deferred, subject)
       deferred = @[]
     if currentArea != nil and currentArea.isVirtual:
-      address = f.printVirtualStretch(address, subject)
+      address = result.printVirtualStretch(address, subject)
       continue
     if currentArea.isData and currentArea.exported != nil:
-      address = f.printExport(currentArea.exported, subject)
+      address = result.printExport(currentArea.exported, subject)
       continue
     # Is there a comment or a label here? Print them.
     if subject.isAnnotated(address):
       if currentArea == nil:
-        f.printDefines(@[address], subject)
+        result.printDefines(@[address], subject)
+      elif currentArea.isInstruction and address != currentArea.address:
+        discard # Printed above the instruction.
       elif continuesPrevious(currentArea, address, subject):
         deferred.add address
       else:
-        f.printAnnotation(address, subject.memory[address].labelName, currentArea, subject)
+        result.printAnnotation(address, subject.memory[address].labelName, currentArea, subject)
+    if currentArea.isInstruction and address == currentArea.address:
+      result.printOperandDefines(currentArea, subject)
     if currentArea == nil:
-      f.needsToReOrg = true
+      result.needsToReOrg = true
     elif currentArea.isData:
-      f.printData(currentArea, address, subject)
+      result.printData(currentArea, address, subject)
     else:
-      f.printInstruction(currentArea, subject)
+      result.printInstruction(currentArea, subject)
     inc address
-  f.printDefines(deferred, subject)
-  f.output.closeQuotes()
-  f.output.text
+  result.printDefines(deferred, subject)
+  result.output.closeQuotes()
+
+proc writeAssembly*(subject: Subject): string =
+  ## The subject as 64tass assembly.
+  write(subject).output.text
+
+proc referredLabel(subject: Subject, address, value: int): int =
+  ## The address of the label a reference to `value` from `address` prints, or -1.
+  if value == -1:
+    return -1
+  let area = subject.peek(value)
+  if area != nil: area.labelAddressFor(value, subject)
+  elif subject.memory[value].label != nil: value
+  else: -1
+
+proc localLabelErrors*(subject: Subject): seq[string] =
+  ## The references to a local label (issue 0143) from outside its 64tass
+  ## scope, which ends at the next label printed as `label:` that doesn't
+  ## start with `_`, and the local labels defined twice in one scope.
+  let scopeStarts = write(subject).scopeStarts
+  proc scope(address: int): int =
+    let i = scopeStarts.upperBound(address) - 1
+    if i >= 0: scopeStarts[i] else: -1
+  proc isLocal(address: int): bool =
+    address != -1 and subject.memory[address].labelName.startsWith('_')
+  var defined: Table[(int, string), int]
+  for location in subject.memory:
+    let name = location.labelName
+    if name.startsWith('_'):
+      let key = (scope(location.address), name)
+      if key in defined:
+        result.add "Duplicate label " & name & " at " & asHexWord(location.address) & ", already defined at " &
+            asHexWord(defined[key]) & " in the same routine"
+      else:
+        defined[key] = location.address
+  for location in subject.memory:
+    let area = location.area
+    if area == nil or area.address != location.address or area.isVirtual:
+      continue
+    var labelAddress = -1
+    if area.isInstruction:
+      if area.address in subject.refersLabels:
+        labelAddress = subject.refersLabels[area.address]
+      elif subject.operandModified(area.address) or subject.bankedTarget(area) != -1:
+        continue
+      elif area.address in subject.lowByteSetups:
+        labelAddress = subject.lowByteSetups[area.address]
+      elif area.address in subject.highByteSetups:
+        labelAddress = subject.highByteSetups[area.address]
+      elif area.instruction.addressingMode != AddressingMode.Immediate:
+        labelAddress = subject.referredLabel(area.address, area.target(subject))
+    elif area.dataType == dtAddr and subject.bankedValueName(subject.wordAt(area.address)).len == 0:
+      labelAddress = subject.referredLabel(area.address, subject.wordAt(area.address))
+    elif area.dataType == dtRta and subject.memory[subject.returnAddressAt(area.address)].banked == nil:
+      labelAddress = subject.referredLabel(area.address, subject.returnAddressAt(area.address))
+    if isLocal(labelAddress) and scope(labelAddress) != scope(area.address):
+      let start = scope(labelAddress)
+      let next = scopeStarts.upperBound(labelAddress)
+      result.add "Local label " & subject.memory[labelAddress].labelName & " at " & asHexWord(labelAddress) &
+          " is used at " & asHexWord(area.address) & ", outside its scope from " &
+          (if start == -1: "the start" else: subject.memory[start].labelName) & " to " &
+          (if next < scopeStarts.len: subject.memory[scopeStarts[next]].labelName else: "the end")

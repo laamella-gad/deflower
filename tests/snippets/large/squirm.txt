@@ -682,9 +682,9 @@ l2437:
 		sta screen_ram + $34d, x
 		inx 
 		cpx #$4b
-		bne l2437
 ; called by: reset_everything
-l2441 = $2441
+l2441 = * + 1
+		bne l2437
 		rts 
 
 ; reset_everything calls $2441, two bytes early: the end of draw_high_score_screen

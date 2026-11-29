@@ -1,7 +1,6 @@
 >>> Deflower zwark. <<<
 zwark/zwark.flo
 ^^^
-warning: $0140: beq $0147 (l0147) goes into the middle of the instruction at $0146
 warning: $01c9: bne $01cd (decrunch_table) goes into data
 warning: $01cb: falls through into data at $01cd (decrunch_table)
 warning: $9047: falls through into data at $9049 (player_state)
@@ -141,9 +140,9 @@ l013E:
 		beq l0147
 		cmp #$01
 		beq l0191
-		bit $02e6
 ; jumped to by: decrunch
-l0147 = $0147
+l0147 = * + 1
+		bit $02e6
 		jsr l019F
 		rol decrunch_bits
 		jsr l019F

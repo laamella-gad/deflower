@@ -207,6 +207,43 @@ table = $c000
         .byte %1111, $40 + 2 ; a comment
 """) == @[0xad, 0x03, 0xc0, 0xa9, 0xc0, 0xa9, 0x02, 0xa9, 0x41, 0x0e, 0xc0, 0x0f, 0x42]
 
+  test "the address of the line":
+    check assembleOne("""
+*=$c000
+        lda #$00
+operand = * + 1
+        sbc #$32
+        sta operand
+        jmp *
+        .word *, * - 2
+""") == @[0xa9, 0x00, 0xe9, 0x32, 0x8d, 0x03, 0xc0, 0x4c, 0x07, 0xc0, 0x0a, 0xc0, 0x08, 0xc0]
+
+  test "cheap local labels":
+    check assembleOne("""
+*=$c000
+first:
+        ldx #3
+_loop:
+        dex
+_x = * + 1
+        bne _loop
+        lda _x
+second:
+_loop:
+        bne _loop
+        jmp _later
+_later:
+        rts
+""") == @[0xa2, 0x03, 0xca, 0xd0, 0xfd, 0xad, 0x04, 0xc0, 0xd0, 0xfe, 0x4c, 0x0d, 0xc0, 0x60]
+    check sourceErrorOf("""
+*=$c000
+first:
+_loop:
+        nop
+second:
+        bne _loop
+""") == "line 6: second._loop is not defined"
+
   test "text":
     check assembleOne("""
 *=$c000

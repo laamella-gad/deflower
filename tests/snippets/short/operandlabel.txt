@@ -29,12 +29,12 @@ Verify test_out/test.asm: 16 bytes emitted, 0 differ, 0 virtual, 0 gaps
 
 entry:
 		lda #$05	; operand set by entry
+; modified by: entry
+dC003 = * + 1
 		lda #$00	; operand set by entry
 ; modified by: entry
-dC003 = $c003
+count = * + 1
 		ldx #$03	; operand set by entry
-; modified by: entry
-count = $c005
 		dec dC003
 		dec count
 		inc entry + 1

@@ -1,7 +1,6 @@
 ---
 title: Naming a branch target in the .flo file makes it a routine label and splits the cross-references
-status: open
-priority: medium
+status: done
 labels: enhancement
 ---
 
@@ -16,8 +15,17 @@ All four callers are in `view_member` (The Magic Candle, `~/dev/magic_candle/re/
 
 This is the "Renaming in the .flo file" question of [0091](0091-name-local-labels-by-role.md), which can come first, independent of the role names.
 
+## Decided (2026-11-29)
+
+- A leading `_` marks a `.flo` label local (`$acb6 code _attr_loop`), printed as 64tass's cheap local `_attr_loop`. No `local` word.
+- An instruction in another routine that refers to a local `.flo` label is an error: the label isn't local after all.
+
 Done when:
 - A `.flo` label can be marked local to the routine its address is in: a leading `_` (`$acb6 code _attr_loop`, printed as a 64tass `_attr_loop`), or a `local` word on the line.
 - A local label doesn't count as a routine for the cross-references and the map's routine splits; the same local name can be used again in another routine.
 - A reference from another routine to a local `.flo` label is an error or a warning (64tass couldn't resolve it).
 - Snippet test.
+
+## Closing note
+
+A `.flo` label starting with `_` is local (`Label.local`, set in `annotate`) and prints as a 64tass cheap local label. `cross_references.referrerAddress` and the map already skip local labels, so the referrers keep their routine's name and the map doesn't split there; `reportDuplicateLabels` skips `_` names. The scope is 64tass's: from the last printed `label:` without `_` (an automatic `lXXXX` too) to the next one. `result_writer.localLabelErrors` does a trial write to collect those labels (`scopeStarts`) and reports an operand, `.addr` or `.rta` referring to a local label from outside its scope, and a local name defined twice in one scope; `runner.analyse` adds them to the errors. `addCallTarget` no longer turns a `.flo` local label into an auto one. mpu6502's assembler scopes `_` names the same way (`SourceParser.scope`). Snippets `short/local-labels.txt` and `short/invalid/local-label-scope.txt`.

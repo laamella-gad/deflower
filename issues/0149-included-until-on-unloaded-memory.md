@@ -1,7 +1,6 @@
 ---
 title: An included [until n] line on memory the program doesn't load is an error
-status: open
-priority: medium
+status: done
 labels: bug
 ---
 
@@ -17,3 +16,7 @@ The Magic Candle: `~/dev/magic_candle/re/overlays/engine_labels.flo` includes th
 Workaround: every `until` in the engine modules was turned into a fixed size by a script (`re/tools/fix_until.py`), which loses the "up to the terminator" meaning.
 
 Done when: an included `[until n]` line on memory the program doesn't load gives only its label (like a sized line there), no error. The top-level file's own `until` lines keep the error. Snippet test.
+
+## Closing note
+
+`Subject.annotate`: an included `[until n]` line that finds no terminator before memory the image doesn't load, and an included `[lengthbyte]` line on an unloaded length byte, only name the address, so the label prints as a define where it is referred to. The file's own lines keep the errors. `re/tools/fix_until.py`'s fixed sizes can go back to `until`. Snippet `short/included-until-unloaded.txt`.

@@ -81,6 +81,7 @@ proc analyse(subject: Subject) =
   subject.warnUsedSkeletonRanges()
   subject.dropUnusedIncludes()
   subject.reportDuplicateLabels()
+  subject.errors.add localLabelErrors(subject)
 
 proc run*(flowerFile: string, verify: bool, keepOnError: bool, files: var seq[string]): Outcome =
   ## Runs the .flo file at this path and adds the paths of the files it is

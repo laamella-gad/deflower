@@ -1,0 +1,40 @@
+>>>
+Issue 0143: a local label used from another routine is an error, as is a
+local label used past an auto label that ends its 64tass scope, and one
+local name twice in a routine.
+<<<
+*=$c000
+first:
+        ldx #3
+loop:
+        dex
+        bne loop
+        beq second
+        jmp loop
+second:
+        nop
+inner:
+        bne inner
+        beq skip
+        nop
+skip:
+        bne inner
+        rts
+third:
+        jmp inner
+===
+deflower test.prg
+$c000 code first
+$c002 _loop
+$c003 _loop
+$c00a second
+$c00b _inner
+$c013 code third
+^^^
+Duplicate label _loop at $c003, already defined at $c002 in the same routine
+Local label _inner at $c00b is used at $c010, outside its scope from second to lC010
+Local label _inner at $c00b is used at $c013, outside its scope from second to lC010
+Errors detected for test.asm, not writing output.
+~~~
+~~~
+vvv

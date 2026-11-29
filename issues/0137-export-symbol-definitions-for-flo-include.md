@@ -1,7 +1,6 @@
 ---
 title: Include a .flo file that starts a run, for its annotation lines
-status: open
-priority: medium
+status: wontfix
 labels: enhancement
 ---
 
@@ -32,3 +31,7 @@ Done when:
 - An overlay's `.flo` file can `include` the engine's `.flo` file and gets its names, without warnings.
 - The watcher reruns the overlay when the engine's `.flo` file changes (it watches includes already).
 - Snippets, README.md and help.txt.
+
+## Closing note
+
+Rejected (decided 2026-11-29): including a `.flo` file that starts a run, only for its names, is an abuse of `include`. The way to share an engine's names is the one README.md gives since 0151: a names-only file (single-address labels and `banked` lines, as the built-in `_names` files do) that both the engine's `.flo` file and the overlays include, with the `code` lines kept in the engine's own files. The engine's lines are then weak in its own run, which is the workaround's cost and accepted.

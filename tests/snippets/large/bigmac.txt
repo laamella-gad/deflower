@@ -7762,9 +7762,9 @@ voice_1_read_note:
 ; called by: voice_1_tick
 voice_1_read_parameter:
 		ldy voice_1_position
-		lda voice_1_parameters, y	; operand set by voice_1_set_page
 ; written by: voice_1_set_page
-dC1E4 = $c1e4
+dC1E4 = * + 2
+		lda voice_1_parameters, y	; operand set by voice_1_set_page
 		rts 
 
 ; also how a voice stops when its stream ends
@@ -7926,9 +7926,9 @@ voice_2_read_note:
 ; called by: voice_2_tick
 voice_2_read_parameter:
 		ldy voice_2_position
-		lda voice_2_parameters, y	; operand set by voice_2_set_page
 ; written by: voice_2_set_page
-dC2E4 = $c2e4
+dC2E4 = * + 2
+		lda voice_2_parameters, y	; operand set by voice_2_set_page
 		rts 
 
 ; jumped to by: voice_2_tick, silence_voice_2
@@ -8087,9 +8087,9 @@ voice_3_read_note:
 ; called by: voice_3_tick
 voice_3_read_parameter:
 		ldy voice_3_position
-		lda voice_3_parameters, y	; operand set by voice_3_set_page
 ; written by: voice_3_set_page
-dC3E4 = $c3e4
+dC3E4 = * + 2
+		lda voice_3_parameters, y	; operand set by voice_3_set_page
 		rts 
 
 ; jumped to by: voice_3_tick, silence_voice_3
@@ -8121,11 +8121,11 @@ lC40A:
 ; modified by: copy_music_data
 lC40C:
 		lda voice_1_notes_copy + $1000, y	; operand set by copy_music_data
-		sta voice_1_notes + $1000, y	; operand set by copy_music_data
 ; read by: copy_music_data
 ; written by: copy_music_data
 ; modified by: copy_music_data
-dC411 = $c411
+dC411 = * + 2
+		sta voice_1_notes + $1000, y	; operand set by copy_music_data
 		iny 
 		bne lC40C
 		inc lC40C + 2
@@ -8597,9 +8597,9 @@ lC69F:
 lC6A9:
 		inc $63
 		lda $63
-		cmp block_pages + $1, x	; operand set by clear_block_tails, lC6CE
 ; written by: clear_block_tails, lC6CE
-dC6AE = $c6ae
+dC6AE = * + 1
+		cmp block_pages + $1, x	; operand set by clear_block_tails, lC6CE
 		beq lC6B8
 		jsr lC6CC
 		clc 
@@ -8665,9 +8665,9 @@ lC6F4:
 ; jumped to by: lC6CE
 lC700:
 		ldx $6d
-		lda block_pages + $8, x	; operand set by lC6CE
 ; written by: lC6CE
-dC703 = $c703
+dC703 = * + 1
+		lda block_pages + $8, x	; operand set by lC6CE
 		sta $63
 		lda #$00
 		sta $62

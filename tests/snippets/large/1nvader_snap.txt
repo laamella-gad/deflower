@@ -94,13 +94,13 @@ l010D:
 ; jumped to by: read_more_bits
 l011C:
 		dec decrunch_input
-		lda $081f	; operand set by read_more_bits
 ; the operand of read_more_bits's lda: where the next packed byte is read, counting down
 ; read by: read_more_bits
 ; modified by: read_more_bits
-decrunch_input = $0120
+decrunch_input = * + 1
 ; modified by: read_more_bits
-d0121 = $0121
+d0121 = * + 2
+		lda $081f	; operand set by read_more_bits
 		bcc l0137
 		ror 
 		sta decrunch_bit_buffer
@@ -201,9 +201,9 @@ l0191:
 l01A4:
 		dec cpu_port
 		cli 
-		jmp crack_intro
 ; read by: decrunch
-d01A9 = $01a9
+d01A9 = * + 2
+		jmp crack_intro
 
 ; read by: decrunch
 decrunch_table:
@@ -537,9 +537,9 @@ l15CD:
 		cpy #$34
 		bne build_decrunch_tables
 		ldy #$00
-		jmp decrunch
 ; read by: decrunch_start
-d15E5 = $15e5
+d15E5 = * + 2
+		jmp decrunch
 
 decrunch_zero_page:
 		.byte	$48, $17, $c2

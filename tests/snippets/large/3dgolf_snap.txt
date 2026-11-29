@@ -288,11 +288,11 @@ stack:
 ; called by: l0211, l0226
 decrunch_get_byte:
 		pha 
+; modified by: decrunch_get_byte
+d0202 = * + 1
+; modified by: decrunch_get_byte
+d0203 = * + 2
 		lda $ed13	; operand set by decrunch_get_byte
-; modified by: decrunch_get_byte
-d0202 = $0202
-; modified by: decrunch_get_byte
-d0203 = $0203
 		rol 
 		sta vf7
 		inc d0202
@@ -733,12 +733,12 @@ l0822:
 ; jumped to by: decrunch
 l082D:
 		dex 
+; modified by: decrunch
+d0830 = * + 2
 		lda $077b, x	; operand set by decrunch
 ; modified by: decrunch
-d0830 = $0830
+d0833 = * + 2
 		sta $8313, x	; operand set by decrunch
-; modified by: decrunch
-d0833 = $0833
 		txa 
 		bne l082D
 		dec d0833
@@ -1277,9 +1277,9 @@ l0CDE:
 l0CFB:
 		sta view_x + $1
 		stx view_x
-		jmp $0d4d	; operand set by set_direction
 ; written by: set_direction
-rotate_45_next = $0d02
+rotate_45_next = * + 1
+		jmp $0d4d	; operand set by set_direction
 
 rotate_4:
 		lda #$00

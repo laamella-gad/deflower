@@ -1,0 +1,90 @@
+>>>
+Issue 0145: a BIT skip. The bytes of the bit's operand are an instruction of
+their own, entered from elsewhere. Both are traced, whichever comes first:
+the bit prints, the hidden entry as a label on its operand. one_skip, the last
+code line, is traced first, before the bne to its hidden two. four and
+carry_clear are traced before the bit around them. carry_set hides a clc
+behind a bit $18.
+<<<
+*=$c000
+one_skip:
+        lda #$02
+        .byte $2c
+two:
+        lda #$03
+        sta $0400
+        jmp done
+three_skip:
+        lda #$04
+        .byte $2c
+four:
+        lda #$05
+        sta $0401
+        jsr carry_set
+        bne two
+done:
+        rts
+carry_set:
+        sec
+        .byte $24
+carry_clear:
+        clc
+        rts
+        jsr carry_clear
+        rts
+===
+deflower test.prg
+$c003 two
+$c00b code three_skip
+$c00e code four
+$c018 done
+$c019 carry_set
+$c01b carry_clear
+$c01d code caller
+$c000 code one_skip
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Verify test_out/test.asm: 33 bytes emitted, 0 differ, 0 virtual, 0 gaps
+~~~
+
+*=$c000
+
+one_skip:
+		lda #$02
+; jumped to by: three_skip
+two = * + 1
+		bit $03a9
+		sta $0400
+		jmp done
+
+three_skip:
+		lda #$04
+four = * + 1
+		bit $05a9
+		sta $0401
+		jsr carry_set
+		bne two
+; jumped to by: one_skip
+done:
+		rts 
+
+; called by: three_skip
+carry_set:
+		sec 
+; called by: caller
+carry_clear = * + 1
+		bit $18
+		rts 
+
+caller:
+		jsr carry_clear
+		rts 
+~~~
+--- test.map
+$c000-$c00b code one_skip
+$c00b-$c018 code three_skip
+$c018-$c019 code done
+$c019-$c01d code carry_set
+$c01d-$c021 code caller
+vvv

@@ -52,9 +52,9 @@ message:
 		jmp table
 
 load:
-		lda #$60
 ; called by: entry
-lC00B = $c00b
+lC00B = * + 1
+		lda #$60
 		jsr l1000
 		rts 
 

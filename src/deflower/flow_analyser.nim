@@ -2,7 +2,7 @@
 ## instructions it reaches into instruction areas, and registers the data
 ## a routine's parameter list says follows each jsr to it (InlineData).
 
-import std/[options, strutils, tables]
+import std/[options, sets, strutils, tables]
 import mpu6502
 import printing, subject, cross_references
 
@@ -99,6 +99,14 @@ proc runsIntoExistingArea(subject: Subject, address: int, instruction: Instructi
       subject.warn(address, "the instruction runs past the image, not decoded")
       return true
     let existing = subject.memory[address + offset].area
+    if instruction.opcode == Opcode.BIT and existing.isInstruction and existing.address == address + offset and
+        existing.address + existing.size == address + instruction.addressingMode.totalBytes:
+      # Issue 0145: a BIT skip whose hidden entry was traced first. The
+      # outer instruction takes its bytes, and the hidden one stays traced.
+      subject.hiddenEntries.incl existing.address
+      for a in existing.address ..< existing.address + existing.size:
+        subject.memory[a].area = nil
+      continue
     if existing != nil and not existing.isPlaceholder:
       let what = if existing.isInstruction: "the instruction at " & asHexWord(existing.address)
                  else: "data at " & asHexWord(address + offset)
@@ -111,6 +119,33 @@ proc absoluteOperand(subject: Subject, address: int): int =
 
 proc relativeOperand(subject: Subject, address: int): int =
   branchTarget(address, subject.memory[address + 1].data)
+
+proc hiddenInstruction(subject: Subject, outer: Area, address: int): Option[Instruction] =
+  ## The instruction at `address`, inside the operand bytes of the bit in
+  ## `outer`, when it ends where the bit ends: a BIT skip's hidden entry
+  ## (issue 0145), as `$2c` before `lda #$03`. Other instructions keep the
+  ## warning: a flow into one is more often a mistake.
+  if outer.instruction.opcode != Opcode.BIT or address <= outer.address or address >= outer.address + outer.size:
+    return
+  let inner = instructionByNr[subject.memory[address].data]
+  if inner.isSome and address + inner.get.addressingMode.totalBytes == outer.address + outer.size:
+    return inner
+
+proc traceHidden(subject: Subject, address: int, instruction: Instruction) =
+  ## Follows the flow on from a hidden instruction (issue 0145), which keeps
+  ## the bytes the outer instruction owns.
+  if address in subject.hiddenEntries:
+    return
+  subject.hiddenEntries.incl address
+  let next = (address + instruction.addressingMode.totalBytes) and 0xffff
+  case instruction.opcode
+  of Opcode.RTS, Opcode.RTI, Opcode.BRK:
+    discard
+  of Opcode.BCC, Opcode.BCS, Opcode.BEQ, Opcode.BMI, Opcode.BNE, Opcode.BPL, Opcode.BVC, Opcode.BVS:
+    subject.addPotentialCodeLocation(subject.relativeOperand(address), true, address)
+    subject.addPotentialCodeLocation(next, false, address)
+  else:
+    subject.addPotentialCodeLocation(next, false, address)
 
 proc markFree(subject: Subject, address: int, dataType: DataType) =
   ## Marks a pointer at `address` as data, unless an area already covers it
@@ -203,6 +238,10 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
       subject.warn(startAddress, "code entry is in the included virtual area " & asHexWord(area.arrayStart) &
           "-" & asHexWord(subject.endOfArray(area)) & ", not traced")
     elif area.isInstruction and area.address != startAddress:
+      let hidden = subject.hiddenInstruction(area, startAddress)
+      if hidden.isSome:
+        subject.traceHidden(startAddress, hidden.get)
+        return
       let instruction = "the instruction at " & asHexWord(area.address)
       subject.warnFlow(entry, "the middle of " & instruction, "is inside " & instruction)
     return

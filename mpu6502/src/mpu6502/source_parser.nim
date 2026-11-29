@@ -10,8 +10,11 @@
 ## - Instructions: every opcode in every addressing mode, including the
 ##   illegal ones (see `opcodeFor`). Zero page is used when the operand is
 ##   below $100, unless it is prefixed with `@w`.
-## - Values: `$hex`, `%binary`, decimal, `'c'` and names, combined with `+`
-##   and `-`, and prefixed with `<` (low byte), `>` (high byte) or `-`.
+## - A name starting with `_` is a cheap local label, as in 64tass: visible
+##   from the last label before it that isn't one up to the next.
+## - Values: `$hex`, `%binary`, decimal, `'c'`, names and `*` (the address of
+##   the line), combined with `+` and `-`, and prefixed with `<` (low byte),
+##   `>` (high byte) or `-`.
 ## - Directives: `.byte`, `.word`, `.addr`, `.long`, `.dword` and their
 ##   signed counterparts `.char`, `.sint`, `.lint`, `.dint`, and `.rta` (an
 ##   address minus one, for an `rts` to return to), where `?` reserves a
@@ -43,6 +46,9 @@ type
     lineNumber: int
     line: seq[Rune]
     pos: int
+    scope: string
+      ## The last label not starting with `_`: the scope of the cheap local
+      ## labels after it, as in 64tass.
 
 # Mnemonics.
 
@@ -196,6 +202,11 @@ proc add(p: SourceParser, assemblable: Assemblable) =
   assemblable.sourceLine = p.lineNumber
   p.assembler.add assemblable
 
+proc scoped(p: SourceParser, name: string): string =
+  ## A cheap local name (`_loop`) is only visible up to the next label that
+  ## isn't one, so it is told apart by the label before it.
+  if name.startsWith('_'): p.scope & "." & name else: name
+
 proc checkNew(p: SourceParser, name: string) =
   if p.assembler.isDefined(name):
     raise p.error(name & " is already defined")
@@ -260,6 +271,11 @@ proc term(p: var SourceParser): Value =
     return p.term().map(proc (v: int32): int32 = (v shr 8) and 0xff)
   elif p.skip('-'):
     return p.term().map(proc (v: int32): int32 = 0'i32 -% v)
+  elif p.skip('*'):
+    # The address of the line, as in 64tass: an unnamed label there holds it.
+    let here = label()
+    p.add here
+    return proc (): Option[int32] = here.address
   elif p.skip('$'):
     return constant(p.number(16))
   elif p.skip('%'):
@@ -270,7 +286,7 @@ proc term(p: var SourceParser): Value =
     p.pos += 3
     return constant(p.encode(p.line[p.pos - 2]))
   elif c.isLetter or c == '_':
-    let name = p.identifier()
+    let name = p.scoped(p.identifier())
     if name notin p.references:
       p.references[name] = p.lineNumber
     return p.assembler.symbol(name)
@@ -543,14 +559,18 @@ proc parseLine(p: var SourceParser, text: string) =
   p.skipSpaces()
   if p.peek == '=':
     inc p.pos
-    p.checkNew(name)
-    p.add define(name, p.expression())
+    let scopedName = p.scoped(name)
+    p.checkNew(scopedName)
+    p.add define(scopedName, p.expression())
     p.expectEnd()
   elif p.peek == ':' or atLineStart and not isMnemonic(name):
     if p.peek == ':':
       inc p.pos
-    p.checkNew(name)
-    p.add label(name)
+    if not name.startsWith('_'):
+      p.scope = name
+    let scopedName = p.scoped(name)
+    p.checkNew(scopedName)
+    p.add label(scopedName)
     p.statement()
   else:
     p.parseInstruction(name)

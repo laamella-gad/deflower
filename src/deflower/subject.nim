@@ -260,6 +260,9 @@ type
     decidedBranches*: Table[int, DecidedBranch]
       ## The branches the instruction before them decides (issues 0144,
       ## 0155), by address.
+    hiddenEntries*: HashSet[int]
+      ## The instructions hidden in the operand bytes of another one, like a
+      ## BIT skip's (issue 0145), traced but printed only as a label.
     callsByReturnAddress*: Table[int, int]
       ## The jsr each call with inline data returns from, by the address it
       ## returns to, after the data (issue 0068).
@@ -561,7 +564,7 @@ proc addCallTarget*(subject: Subject, address: int, referencingAddress: int) =
   ## isn't local even when a branch or jmp labelled it first.
   subject.addPotentialCodeLocation(address, true, referencingAddress)
   let location = subject.memory[address]
-  if location.banked == nil and location.label.local:
+  if location.banked == nil and location.label.local and location.label.auto:
     location.label = newAutoLabel(location.label.name, false)
 
 proc returnAddressAt*(subject: Subject, address: int): int =
@@ -733,7 +736,9 @@ proc annotate*(subject: Subject, annotation: Annotation) =
       # The earlier included comment described the label this one replaces.
       location.comment = @[]
       location.commentIncluded = false
-    location.label = newLabel(annotation.name, false, annotation.included)
+    # A leading _ makes it local to its routine (issue 0143), a 64tass cheap
+    # local label.
+    location.label = newLabel(annotation.name, annotation.name.startsWith('_'), annotation.included)
   if annotation.comment.len > 0 and not weakLosesLabel and not nameless and
       (not annotation.included or location.comment.len == 0 or location.commentIncluded):
     location.comment = annotation.comment
@@ -764,11 +769,18 @@ proc annotate*(subject: Subject, annotation: Annotation) =
   if annotation.addressEnd == -1 and annotation.terminator != -1:
     amount = subject.countUntil(address, size, annotation.terminator)
     if amount == -1:
+      # Issue 0149: an included line describes a binary this run may not
+      # load, like an engine's names in an overlay's run, so there it only
+      # names the address.
+      if annotation.included:
+        return
       subject.errors.add "No " & $dataType & " ending in $" & hexDigits(annotation.terminator, 2) & " at " &
           asHexWord(address) & " before memory the image doesn't load"
       return
   if annotation.addressEnd == -1 and annotation.lengthByte:
     if not subject.isLoaded(address, 1):
+      if annotation.included:
+        return
       subject.errors.add "No length byte for " & $dataType & " at " & asHexWord(address) &
           ": memory the image doesn't load"
       return
@@ -931,7 +943,8 @@ proc reportDuplicateLabels*(subject: Subject) =
   var firstAddressByLabel: Table[string, int]
   for location in subject.memory:
     for label in [location.label, if subject.isPrintedBanked(location.address): location.banked else: nil]:
-      if label == nil:
+      if label == nil or label.name.startsWith('_'):
+        # A local label is only checked in its scope (issue 0143).
         continue
       if label.name in firstAddressByLabel:
         subject.errors.add "Duplicate label " & label.name & " at " & asHexWord(location.address) &
