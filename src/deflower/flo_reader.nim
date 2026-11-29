@@ -203,8 +203,8 @@ proc partName(kind: TokenKind, e: SyntaxErrorInfo, codeLine: bool): string =
   of tkLParen: (if codeLine: "parameters" else: "")
   of tkNoreturn: (if codeLine: "noreturn" else: "")
   of tkHEX, tkINT: (if tkDeflower in expected: "an address" else: "a number")
-  of tkID: (if expected == @[tkID] or tkPATH in expected: "a file name" else: "a label")
-  of tkPATH, tkSTRING: "a file name"
+  of tkID: (if tkFILE in expected: "a file name" else: "a label")
+  of tkFILE, tkPATH, tkSTRING: "a file name"
   # A blank or comment line is no fix for a line that starts wrong.
   of tkCOMMENT: (if tkDeflower in expected: "" else: "a comment")
   of tkNL: (if tkDeflower in expected: "" else: "the end of the line")
@@ -225,8 +225,13 @@ proc describe(e: SyntaxErrorInfo, lines: seq[string]): string =
   let before = lines[e.pos.line - 1].runeSubStr(0, e.pos.col - 1)
   let codeLine = "code" in before.splitWhitespace
   # An export file goes into the output directory, so it has no directory (issue 0127).
-  if foundKind(e) == tkPATH and expectedKinds(e) == @[tkID]:
+  if foundKind(e) == tkPATH and tkFILE in expectedKinds(e) and tkPATH notin expectedKinds(e):
     return "expected a file name without a directory, found '" & e.text & "'"
+  # Issue 0131: without a '.' or '/', a '-' can't be part of a file name.
+  let words = before.splitWhitespace
+  if e.text == "-" and words.len == 2 and words[0] in ["deflower", "load", "include"] and
+      not before[^1].isSpaceAscii:
+    return "a file name with '-' needs a '.' or '/' in it, or quotes"
   var parts: seq[string]
   for kind in expectedKinds(e):
     let part = partName(kind, e, codeLine)

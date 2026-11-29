@@ -1,0 +1,13 @@
+>>> Issue 0131: a file name without a '.' or '/' can't hold '-', and an
+export file still can't have a directory. <<<
+
+===
+deflower my-game
+$c000-$c010 byte table export data/table-1.bin
+^^^
+Failed to parse test.flo:
+line 1: a file name with '-' needs a '.' or '/' in it, or quotes
+line 2: expected a file name without a directory, found 'data/table-1.bin'
+~~~
+~~~
+vvv

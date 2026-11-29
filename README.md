@@ -164,7 +164,7 @@ Included files may include others, but can't contain `deflower` lines.
 
 ### File names
 
-The file of a `deflower`, `load` or `include` line is a path, relative to the directory of the `.flo` file the line is in, or absolute: `game.prg`, `original/game.prg`, `../shared/labels.flo`, `/home/me/c64/game.vsf`. Unquoted it is letters, digits and `.`, `_`, `?`, and with a `/` in it also `~` and `-`; `~` is not the home directory. In double quotes it may hold any character but a quote: `"my game (1984).vsf"`, `"snapshots/level 2.vsf"`. The file of an `export` is a plain name, as it goes into the output directory.
+The file of a `deflower`, `load` or `include` line is a path, relative to the directory of the `.flo` file the line is in, or absolute: `game.prg`, `original/game.prg`, `../shared/labels.flo`, `/home/me/c64/game.vsf`. Unquoted it is letters, digits and `.`, `_`, `?`, and with a `.` or `/` in it also `-`, `+` and `~`: `vice-snapshot-20261105081036.vsf`; `~` is not the home directory. Other characters, like spaces, brackets and commas, need the quotes. In double quotes it may hold any character but a quote: `"my game (1984).vsf"`, `"snapshots/level 2.vsf"`. The file of an `export` is a name without a `/`, as it goes into the output directory: `export sprites-1.bin`.
 
 A VICE snapshot holds the RAM only, not the ROMs or the I/O banked over it, so without these lines a jump into the KERNAL traces the RAM underneath. Include the pieces the program has banked in. A code line of the file's own inside an included virtual area, like code under the KERNAL with `c64_kernal.flo` included, is a warning, and isn't traced: include the `_names` file instead.
 
@@ -279,10 +279,12 @@ image       : file=fileName ('bank' bank=number)? ('at' address=number)?
 
 // A file name, a path relative to the .flo file or an absolute one; in
 // quotes it may hold any character but a quote.
-fileName    : ID | PATH | STRING ;
+fileName    : ID | FILE | PATH | STRING ;
+// An export file goes into the output directory, so it has no directory.
+exportName  : ID | FILE ;
 
 annotation  : at=place 'virtual'? 'banked'? 'refers'? type=dataType? label=name?
-              parameters? 'noreturn'? ('export' exportFile=ID)? '{'? ;
+              parameters? 'noreturn'? ('export' exportFile=exportName)? '{'? ;
 
 // The words of the 'load' line are only keywords there.
 name        : ID | 'load' | 'bank' | 'at' | 'from' | 'size' ;
@@ -307,7 +309,10 @@ parameter   : dataType label=name? ;
 HEX     : '$' [0-9a-fA-F]+ ;
 INT     : [0-9]+ ;
 ID      : [A-Za-z0-9._?]+ ;
-PATH    : [A-Za-z0-9._?~-]* '/' [A-Za-z0-9._?~/-]* ;
+// A name with a '.' that ID can't hold, like vice-snapshot-1.vsf; with no
+// '.' it would take a decimal range like 10-20.
+FILE    : [A-Za-z0-9._?~+-]* '.' [A-Za-z0-9._?~+-]* ;
+PATH    : [A-Za-z0-9._?~+-]* '/' [A-Za-z0-9._?~/+-]* ;
 STRING  : '"' ~["\r\n]* '"' ;
 COMMENT : [;#] ~[\r\n]* ;
 NL      : [\r\n]+ ;
