@@ -1,0 +1,52 @@
+>>> A BASIC stub SYSes to a mover that copies a routine to $0340 and jumps
+there; the routine fills $c000-$c00f and jumps to it. flower starts at the
+SYS and stops at --until; the dump holds the copied routine and the filled
+memory. <<<
+
+*=$0801
+		.word	$080b, 10
+		.byte	$9e, $32, $30, $36, $31, 0
+		.word	0
+start:
+		ldx	#routine_end - routine
+copy:
+		lda	routine - 1, x
+		sta	$033f, x
+		dex
+		bne	copy
+		jmp	$0340
+routine:
+		ldx	#$0f
+fill:
+		txa
+		sta	$c000, x
+		dex
+		bpl	fill
+		lda	#$60
+		sta	$c010
+		jmp	$c000
+routine_end:
+===
+test.prg --until $c000 -o unpacked.bin
+^^^
+; Ran 138 instructions, 444 cycles, from $080d
+; Stopped at $c000: reached --until
+; CPU: PC $c000 A $60 X $ff Y $00 SP $f6 P $20
+; Banking: $01 = $37 (BASIC, I/O, KERNAL)
+; Executed: $0340-$0351, $080d-$081b
+; Written: $0340-$0351, $c000-$c011
+; ROM called: none
+; ROM read: none
+; I/O read: none
+; I/O written: none
+Writing unpacked.bin, for: deflower unpacked.bin at $0000
+exit 0
+~~~
+--- unpacked.bin
+0000: 2f 37 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+01f0: 00 00 00 00 00 00 00 45 e1 00 00 00 00 00 00 00
+0340: a2 0f 8a 9d 00 c0 ca 10 f9 a9 60 8d 10 c0 4c 00
+0350: c0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+c000: 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f
+c010: 60 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+vvv

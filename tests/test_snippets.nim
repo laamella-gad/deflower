@@ -4,6 +4,7 @@
 import std/[algorithm, options, os, osproc, sequtils, strutils, sugar, tempfiles, unittest]
 import mpu6502, snippets_test
 import deflower/[initializer, look, printing, runner]
+import flower
 import cartridges
 
 const
@@ -292,3 +293,52 @@ suite "find snippets":
 
 suite "strings snippets":
   runSnippetTests(format, fromPath(snippets / "strings"), filesWithExtension("txt"), runLook("--strings"))
+
+proc runFlower(parts: seq[string]): seq[string] =
+  ## Assembles the first part into test.prg (and the `; file:` parts), runs
+  ## flower in that directory with the arguments of the second part, and
+  ## returns what it printed with its exit code, and the 16-byte lines of the
+  ## dump that differ from the memory test.prg loads.
+  if parts.len < 2:
+    raise newException(SnippetTestFailure, "input parts: assembly, then flower's arguments")
+  let dir = createTempDir("flower", "")
+  let original = getCurrentDir()
+  try:
+    writeSnippetFile(dir, "test.prg", parts[0])
+    for part in parts[2 .. ^1]:
+      if not part.startsWith(fileHeader):
+        raise newException(SnippetTestFailure, "extra input part doesn't start with " & fileHeader)
+      let endOfHeader = part.find('\n')
+      writeSnippetFile(dir, part[fileHeader.len ..< endOfHeader].strip, part[endOfHeader + 1 .. ^1])
+    setCurrentDir(dir)
+    var printed = ""
+    let originalOut = printOut
+    let originalErr = printErr
+    printOut = proc (line: string) = printed.add line & "\n"
+    printErr = printOut
+    var exitCode: int
+    try:
+      exitCode = flower(parts[1].strip.splitWhitespace)
+    finally:
+      printOut = originalOut
+      printErr = originalErr
+    printed.add "exit " & $exitCode & "\n"
+    var changed = ""
+    for kind, file in walkDir(dir, relative = true):
+      if file.endsWith(".bin"):
+        let dump = readBytes(file)
+        let loaded = loadedMemory(dir, @["deflower test.prg"])
+        changed.add "--- " & file & "\n"
+        for line in countup(0, 0xfff0, 16):
+          if (line ..< line + 16).toSeq.anyIt(int(dump[it]) != max(loaded[it], 0)):
+            changed.add toLowerAscii(toHex(line, 4)) & ":"
+            for i in line ..< line + 16:
+              changed.add " " & toLowerAscii(toHex(int(dump[i]), 2))
+            changed.add "\n"
+    @[printed, changed]
+  finally:
+    setCurrentDir(original)
+    removeDir(dir)
+
+suite "flower snippets":
+  runSnippetTests(format, fromPath(snippets / "flower"), filesWithExtension("txt"), runFlower)

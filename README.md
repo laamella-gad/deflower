@@ -6,8 +6,8 @@ Deflower semi-automatically disassembles 6502 binaries, made for the Commodore 6
 
 Deflower is written in [Nim](https://nim-lang.org/) 2.2 and needs nothing else.
 
-- `nimble build` writes the executable `bin/deflower`.
-- The `./deflower` script runs it from anywhere, and rebuilds it first when it is missing or a source is newer.
+- `nimble build` writes the executables `bin/deflower` and `bin/flower` ([Running the code](#running-the-code-flower)).
+- The `./deflower` and `./flower` scripts run them from anywhere, and rebuild them first when they are missing or a source is newer.
 - `nimble test` runs the tests.
 - `nimble flo` regenerates the `.flo` parser from its grammar, `src/deflower/flo/flo.ldb`, with [lindeboom](../lindeboom) (its sources in `LINDEBOOM_SRC`, else next to this project). The generated parser and lindeboom's runtime are committed in `src/deflower/flo/`, so building needs no lindeboom; a test fails when they are out of date with the grammar.
 
@@ -16,7 +16,8 @@ Deflower is written in [Nim](https://nim-lang.org/) 2.2 and needs nothing else.
 1. `./deflower --init game.prg` (or a VICE snapshot, `game.vsf`) writes `game.flo` next to it: a skeleton with what can be read from the file, as comments, then the `deflower` line, `code` lines for the entry points it found, and the matching includes.
 2. `./deflower --watch --verify game.flo` runs the disassembly, writes `game_out/game.asm`, and runs it again whenever you save `game.flo`.
 3. Read `game_out/game.asm`, the warnings and the verify report. Add labels, comments, data types and code entries to `game.flo`, and save.
-4. To see what the bytes are, use Deflower's own commands rather than a hex dumper or a script: `--dump` shows a range as hex, PETSCII and screen codes (verify's `gap` lines paste into it), `--find` finds the references to an address or a byte sequence, and `--strings` finds text, as lines for the `.flo` file. See [Looking at the bytes](#looking-at-the-bytes---dump).
+4. A packed program (a cruncher's decruncher and a block of packed data) has to run before there is anything to disassemble: `./flower game.prg --until '$080d'` runs it until the PC gets to `$080d` and writes the memory then as `game_run.bin`, for a `deflower game_run.bin at $0000` line. See [Running the code](#running-the-code-flower).
+5. To see what the bytes are, use Deflower's own commands rather than a hex dumper or a script: `--dump` shows a range as hex, PETSCII and screen codes (verify's `gap` lines paste into it), `--find` finds the references to an address or a byte sequence, and `--strings` finds text, as lines for the `.flo` file. See [Looking at the bytes](#looking-at-the-bytes---dump).
 
 A disassembly reassembles to the original bytes when it verifies with 0 differ, and is complete when it also has 0 gaps: every loaded byte is code or declared data. That isn't the end, though: the goal is to understand the program, so name its routines and variables, type its data and explain what it does.
 
@@ -118,6 +119,49 @@ Lists the stretches that read as PETSCII (`ascii`) or screen codes (`screencode`
 - `$c100-$c10c ascii` otherwise.
 
 These are only candidates.
+
+## Running the code: `flower`
+
+```
+flower <file> [--bank <n>] [--at <address>] [--from <offset>] [--size <n>]
+              [--run <address>] [--until <address> ..] [--limit <n>] [-o <file.bin>]
+flower --help
+```
+
+Flower runs a program's code and writes the 64K memory after the run as a `.bin`, for Deflower to disassemble with `deflower <dump>.bin at $0000`: a packed program unpacked, code copied to where it runs, tables the program builds at the start. It is a separate command, the second executable of this package, on mpu6502's 6502 emulator.
+
+- The `<file>` is a `.prg`, `.bin`, `.crt` or `.vsf`, with the options of a [`deflower` line](#deflower-file-bank-n-at-address-from-offset-size-n) as flags: `--bank`, `--at`, `--from`, `--size`. A dump loads with `--at 0`, so one run's output is the next run's input: run a program in stages.
+- `--run <address>`: where to start. By default a snapshot's PC, or else the SYS in the first BASIC line at the load address, which starts as BASIC's `SYS` does, with the return to BASIC on the stack. A `.vsf` also gives the registers, the processor port and the VIC registers.
+- `--until <address>`: stop when the PC gets here, after at least one instruction (so `--until` may be the start). May be given more than once.
+- `--limit <n>`: stop after this many instructions, 100000000 by default.
+- `-o <file.bin>`: the dump, `<file without extension>_run.bin` next to the file by default.
+
+The machine is a C64 without ROM images, deterministic, so a run always gives the same dump:
+
+- 64K of RAM, banked by the processor port at `$00`/`$01`: BASIC, KERNAL, character ROM and I/O where the C64 has them. Writes go to the RAM under a ROM.
+- A jump or `jsr` into a banked-in BASIC or KERNAL ROM returns at once, as an `rts`, and is listed as a ROM call. Reading a banked-in ROM reads the RAM under it, and is listed.
+- I/O reads give what was last written there, except `$d011`/`$d012`, a raster line that follows the cycles (63 a line, 312 lines), and `$dc01`, which gives `$ff`: no key pressed. There are no interrupts.
+- The run stops at `--until`, at the instruction limit, when the program returns to BASIC, at a jam or an unstable illegal opcode (XAA, LAX #, AHX, TAS, SHX, SHY), or at a `brk` with the KERNAL banked in.
+
+It prints a report, `--init`-style comments, then the dump it writes:
+
+```
+; Ran 394392 instructions, 1279759 cycles, from $080d
+; Stopped at $080d: reached --until
+; CPU: PC $080d A $00 X $00 Y $11 SP $f6 P $23
+; Banking: $01 = $37 (BASIC, I/O, KERNAL)
+; Executed: $0100-$012b, $0130-$01a3, $080d-$081c, $1829-$1865
+; Written: $009f-$00a0, $00a7-$00a8, $00ae-$00b0, $00fd-$01f9, $0334-$03d0, $07e7-$316f
+; ROM called: none
+; ROM read: none
+; I/O read: none
+; I/O written: colour RAM $dbe7-$dbe8
+Writing upic_run.bin, for: deflower upic_run.bin at $0000
+```
+
+The ranges are end exclusive; the I/O lines list each register with how often it was read or written, colour RAM as ranges. At the instruction limit the report also says where the last 256 instructions ran and the I/O registers they read: code waiting for a key, a joystick or an interrupt never gets further on this machine (`The last instructions ran in $5851-$585c, reading $dc01`). That is where a VICE snapshot is still the answer.
+
+The exit code is 0 when the run reached `--until`, or without `--until` stopped at the limit or returned to BASIC; 1 when it stopped any other way (the dump is written anyway); 2 for bad arguments or a missing file.
 
 ## The .flo format
 

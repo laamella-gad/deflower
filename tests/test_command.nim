@@ -1,7 +1,7 @@
 ## The command line: `--help` and the usage.
 
 import std/[os, sequtils, strutils, unittest]
-import deflower
+import deflower, flower
 import deflower/printing
 
 suite "command":
@@ -54,3 +54,20 @@ suite "command":
     check command(@["--dump", file, "$0820-$0824", "$0830-$0832"]) == 0
     check pasted == printed
     check pasted.len == 3
+
+  test "flower --help prints its manual and succeeds":
+    check flower(@["--help"]) == 0
+    check printed[0].startsWith("Flower runs")
+    check printed[^1] == "The full manual is README.md."
+
+  test "flower without a file prints the usage and fails":
+    check flower(@[]) == 2
+    check errors[0] == "No file"
+    check errors[1].startsWith("Usage: flower <file>")
+
+  test "flower rejects an unknown flag and a missing value":
+    check flower(@["game.prg", "--frobnicate", "1"]) == 2
+    check errors[^1] == "Unknown flag: --frobnicate"
+    check flower(@["game.prg", "--until"]) == 2
+    check errors[^1] == "No value for --until"
+

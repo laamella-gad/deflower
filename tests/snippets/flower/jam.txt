@@ -1,0 +1,25 @@
+>>> A jam stops the run before --until: exit code 1. <<<
+
+*=$c000
+		nop
+		.byte	$02
+===
+test.prg --run $c000 --until $c010
+^^^
+; Ran 1 instructions, 2 cycles, from $c000
+; Stopped at $c001: jammed
+; CPU: PC $c001 A $00 X $00 Y $00 SP $f6 P $20
+; Banking: $01 = $37 (BASIC, I/O, KERNAL)
+; Executed: $c000-$c001
+; Written: none
+; ROM called: none
+; ROM read: none
+; I/O read: none
+; I/O written: none
+Writing test_run.bin, for: deflower test_run.bin at $0000
+exit 1
+~~~
+--- test_run.bin
+0000: 2f 37 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+01f0: 00 00 00 00 00 00 00 45 e1 00 00 00 00 00 00 00
+vvv

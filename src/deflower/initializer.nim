@@ -130,6 +130,14 @@ proc basicStub(s: Initializer, start: int): Option[(int, int)] =
     line = link
   none((int, int))
 
+proc firstSys*(memory: seq[int], start: int): int =
+  ## The address the first line of the BASIC program at `start` SYSes to,
+  ## or -1; what follows that line doesn't matter. `memory` is the 64K as
+  ## values 0-255, -1 where nothing is loaded.
+  let s = Initializer(memory: memory)
+  let link = s.word(start)
+  if link <= start: -1 else: s.sysAddress(start + 4, link)
+
 proc readProgram(s: var Initializer, file: string, image: ImageFile) =
   s.memory = readMemoryImage(file, image)
   let (load, bytes) = imageBytes(file, image)

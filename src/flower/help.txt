@@ -1,0 +1,35 @@
+Flower runs a C64 program's code and writes the memory after it as a 64K
+dump, for Deflower to disassemble: an unpacked program, code copied to where
+it runs, tables the program builds.
+
+Usage: flower <file> [<options>]
+
+The file is a .prg, .bin, .crt or .vsf, as on a .flo file's deflower line:
+  --bank <n>       the bank of a .crt (0 by default)
+  --at <address>   where a .bin, a .prg or a .crt bank loads
+  --from <offset>  the first address of a .prg, the offset in a .bin or bank
+  --size <n>       the number of bytes to load
+
+The run:
+  --run <address>  where to start: a snapshot's PC, or else the SYS of a
+                   BASIC stub at the load address, by default
+  --until <address> stop when the PC gets here, after at least one
+                   instruction; may be given more than once
+  --limit <n>      stop after this many instructions (100000000)
+  -o <file.bin>    the dump, <file without extension>_run.bin by default
+
+The machine: 64K RAM, banked by $00/$01, without ROM images. A jump into a
+banked-in BASIC or KERNAL ROM returns at once and is listed. I/O reads give
+what was last written; $d011/$d012 give a raster line that follows the
+cycles, $dc01 gives $ff (no key pressed). A brk with the KERNAL banked in stops the run.
+
+The report lists the stop, the registers, the banking, the memory executed,
+written and read from ROM, the ROM entries called and the I/O registers read
+and written. At the instruction limit it also shows where the last 256
+instructions ran and the I/O they read: a loop waiting for something.
+
+Exit code: 0 when the run reached --until, or without --until stopped at
+the limit or returned to BASIC; 1 when it stopped otherwise; 2 for bad
+arguments.
+
+The full manual is README.md.
