@@ -64,12 +64,15 @@ proc write(subject: Subject): string =
   writeFile(mapFile, map)
   asmFile
 
-proc writeCFiles(subject: Subject, text: string, untranslated: int) =
-  ## Writes the subject as C, and m6502.h next to it (issue 0158).
+proc writeCFiles(subject: Subject, text: string, untranslated: int, headers: seq[(string, string)]) =
+  ## Writes the subject as C, and m6502.h next to it (issue 0158), and the
+  ## .h files that hold the exported files' bytes (issue 0164).
   let cFile = subject.outputPath / subject.outputFileName.dup(removeSuffix(".asm")) & ".c"
   printOut("Writing " & relativePath(cFile, subject.basePath) & " (" & $untranslated & " untranslated)")
   writeFile(cFile, text)
   writeFile(subject.outputPath / "m6502.h", c_writer.header)
+  for (name, contents) in headers:
+    writeFile(subject.outputPath / name, contents)
 
 type
   Outcome* = enum
@@ -113,9 +116,9 @@ proc run*(flowerFile: string, verify: bool, keepOnError: bool, files: var seq[st
       createDir(outputDirectory)
     for subject in subjects:
       # The C comes first, as its warnings go with the others (issue 0163).
-      var (cText, untranslated) = ("", 0)
+      var (cText, untranslated, headers) = ("", 0, newSeq[(string, string)]())
       if c and subject.errors.len == 0 and writing:
-        (cText, untranslated) = writeC(subject, extractFilename(flowerFile))
+        (cText, untranslated, headers) = writeC(subject, extractFilename(flowerFile))
       let warnings = subject.warnings.sorted(proc (a, b: Warning): int = cmp(a.address, b.address))
       var printed: seq[string]
       for warning in warnings:
@@ -133,7 +136,7 @@ proc run*(flowerFile: string, verify: bool, keepOnError: bool, files: var seq[st
         continue
       let asmFile = write(subject)
       if c:
-        writeCFiles(subject, cText, untranslated)
+        writeCFiles(subject, cText, untranslated, headers)
       if verify and not verifier.verify(subject, asmFile) and result == oFine:
         result = oNotVerified
   except StateError as e:

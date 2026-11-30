@@ -1,0 +1,110 @@
+>>> Issue 0164: an exported region is a segment of its own, read from its
+file: with oscar64's #embed, else from a .h file of its bytes next to it. A
+.prg skips its load address. <<<
+*=$c000
+
+		lda colours
+		sta $d020
+		lda font
+		sta $d021
+		rts
+colours:
+		.byte 1, 2, 3, 4
+font:
+		.byte $10, $20, $30, $40, $50, $60, $70, $80
+		.byte $90, $a0, $b0, $c0, $d0, $e0, $f0, $ff, $01
+end:
+		.byte 0
+===
+deflower test.prg
+$c000 code start
+$c00d-$c011 byte colours export colours.bin
+$c011-$c022 byte font export font.prg
+^^^
+Writing test_out/test.asm
+Writing test_out/colours.bin
+Writing test_out/font.prg
+Writing test_out/test.map
+Writing test_out/test.c (0 untranslated)
+Verify test_out/test.asm: 34 bytes emitted, 0 differ, 0 virtual, 1 gap
+gap $c022-$c023
+~~~
+// test.c, written by Deflower from test.flo (issue 0158).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+#define colours 0xc00d
+#define font 0xc011
+
+void start(void);
+void test_goto(m6502_word address);
+
+void start(void) {
+    a = MEM(colours);                               // lda colours
+    MEM(0xd020) = a;                                // sta $d020
+    lda_mem(font);                                  // lda font
+    MEM(0xd021) = a;                                // sta $d021
+    rts();                                          // rts
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: start(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0xad, 0x0d, 0xc0, 0x8d, 0x20, 0xd0, 0xad, 0x11, // $c000 start
+    0xc0, 0x8d, 0x21, 0xd0, 0x60,                   // $c008
+};
+
+static const m6502_byte test_c00d[] = {             // $c00d colours, colours.bin
+#ifdef __OSCAR64C__
+#embed 4 0 "colours.bin"
+#else
+#include "colours.h"
+#endif
+};
+
+static const m6502_byte test_c011[] = {             // $c011 font, font.prg
+#ifdef __OSCAR64C__
+#embed 17 2 "font.prg"
+#else
+#include "font.h"
+#endif
+};
+
+static const m6502_byte test_c022[] = {
+    0x00,                                           // $c022
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 13, test_c000},
+    {0xc00d, 4, test_c00d},
+    {0xc011, 17, test_c011},
+    {0xc022, 1, test_c022},
+};
+const unsigned test_segment_count = 4;
+~~~
+--- colours.bin
+0000: 01 02 03 04
+--- colours.h
+// colours.bin, for a compiler without oscar64's #embed.
+0x01, 0x02, 0x03, 0x04,
+--- font.h
+// font.prg, for a compiler without oscar64's #embed.
+0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90, 0xa0, 0xb0, 0xc0, 0xd0, 0xe0, 0xf0, 0xff,
+0x01,
+--- font.prg
+0000: 11 c0 10 20 30 40 50 60 70 80 90 a0 b0 c0 d0 e0
+0010: f0 ff 01
+--- test.map
+$c000-$c00d code start
+$c00d-$c011 byte[4] export colours.bin colours
+$c011-$c022 byte[17] export font.prg font
+$c022-$c023 gap
+vvv

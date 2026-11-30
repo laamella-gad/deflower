@@ -5,7 +5,7 @@
 ## a dispatcher (issue 0159), and loops and stack resets call the port's hooks
 ## (issues 0161, 0162).
 
-import std/[algorithm, options, sequtils, sets, strutils, sugar, tables]
+import std/[algorithm, options, os, sequtils, sets, strutils, sugar, tables]
 import mpu6502
 import printing, subject, result_writer, cross_references
 
@@ -116,6 +116,9 @@ type
       ## The flags read after each instruction before they are set again.
     untranslated*: int
     lines: seq[string]
+    headers: seq[(string, string)]
+      ## The `.h` files that hold the exported files' bytes for a compiler
+      ## without oscar64's `#embed` (issue 0164), name and text.
 
 proc cIdentifier(name: string): string =
   ## The name with what C doesn't allow in a name made `_`.
@@ -780,24 +783,76 @@ proc writeDispatcher(w: var CWriter) =
   w.add "    m6502_untranslated(address, \"a jump to an address without a routine\");"
   w.add "}"
 
+proc headerName(subject: Subject, region: ExportRegion, part, parts: int): string =
+  ## The name of the `.h` file that holds (part of) an exported file's bytes:
+  ## `charset.bin` gives `charset.h`, unless another export has that stem.
+  let (_, stem, extension) = splitFile(region.fileName)
+  result = stem
+  if subject.exports.anyIt(it != region and splitFile(it.fileName).name == stem):
+    result.add "_" & extension[1 .. ^1]
+  if parts > 1:
+    result.add "_" & $part
+  result.add ".h"
+
 proc writeImage(w: var CWriter) =
-  ## The loaded memory that isn't virtual, as arrays and a table of them.
+  ## The loaded memory that isn't virtual, as arrays and a table of them. An
+  ## exported region is a segment of its own, read from its file (issue 0164).
   let subject = w.subject
   let base = w.base
+  var exportAt: Table[int, ExportRegion]
+  for region in subject.exports:
+    if not subject.isVirtualAt(region.start):
+      exportAt[region.start] = region
   var segments: seq[(int, int)]
+  var parts: Table[int, (ExportRegion, int, int)]
+    ## The export segments by start: the region, the part and the parts.
   var address = 0
   while address < memorySize:
-    if subject.memory[address].loaded and not subject.isVirtualAt(address):
+    if address in exportAt:
+      let region = exportAt[address]
+      let count = (region.finish - region.start + segmentLimit - 1) div segmentLimit
+      for part in 0 ..< count:
+        let start = region.start + part * segmentLimit
+        segments.add (start, min(region.finish, start + segmentLimit))
+        parts[start] = (region, part + 1, count)
+      address = region.finish
+    elif subject.memory[address].loaded and not subject.isVirtualAt(address):
       let start = address
       while address < memorySize and address - start < segmentLimit and subject.memory[address].loaded and
-          not subject.isVirtualAt(address):
+          not subject.isVirtualAt(address) and (address == start or address notin exportAt):
         inc address
       segments.add (start, address)
     else:
       inc address
   for (start, finish) in segments:
     w.add ""
-    w.add "static const m6502_byte " & base & "_" & hexDigits(start, 4) & "[] = {"
+    let declaration = "static const m6502_byte " & base & "_" & hexDigits(start, 4) & "[] = {"
+    if start in parts:
+      let (region, part, count) = parts[start]
+      let label = subject.memory[start].labelName
+      let header = subject.headerName(region, part, count)
+      w.add declaration & repeat(' ', max(1, commentColumn - declaration.len)) & "// $" & hexDigits(start, 4) &
+          (if label.len > 0: " " & label else: "") & ", " & region.fileName
+      w.add "#ifdef __OSCAR64C__"
+      w.add "#embed " & $(finish - start) & " " & $(region.headerSize + start - region.start) & " \"" &
+          region.fileName & "\""
+      w.add "#else"
+      w.add "#include \"" & header & "\""
+      w.add "#endif"
+      w.add "};"
+      var text = "// " & region.fileName & (if count > 1: ", part " & $part & " of " & $count else: "") &
+          ", for a compiler without oscar64's #embed.\n"
+      for lineStart in countup(start, finish - 1, 16):
+        let lineEnd = min(finish, lineStart + 16)
+        var line = ""
+        for a in lineStart ..< lineEnd:
+          line.add number(subject.memory[a].data, 2) & ","
+          if a + 1 < lineEnd:
+            line.add " "
+        text.add line & "\n"
+      w.headers.add (header, text)
+      continue
+    w.add declaration
     var line = ""
     var lineStart = start
     proc flush(w: var CWriter) =
@@ -823,8 +878,9 @@ proc writeImage(w: var CWriter) =
   w.add "};"
   w.add "const unsigned " & base & "_segment_count = " & $segments.len & ";"
 
-proc writeC*(subject: Subject, flowerName: string): (string, int) =
-  ## The subject as C, and the number of statements left untranslated.
+proc writeC*(subject: Subject, flowerName: string): (string, int, seq[(string, string)]) =
+  ## The subject as C, the number of statements left untranslated, and the
+  ## `.h` files for the exported files (issue 0164), name and text.
   var w = CWriter(subject: subject)
   w.base = cIdentifier(subject.outputFileName.dup(removeSuffix(".asm")))
   for name in ["_goto", "_segments", "_segment_count"]:
@@ -872,4 +928,4 @@ proc writeC*(subject: Subject, flowerName: string): (string, int) =
   for routine in routines:
     text.add routine & "\n"
   text.add image & "\n"
-  (text, w.untranslated)
+  (text, w.untranslated, w.headers)

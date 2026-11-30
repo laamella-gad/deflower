@@ -98,7 +98,7 @@ proc runDeflower(flowerFile: string, c = false): seq[string] =
   var binaries = ""
   for file in outFiles(output, [".asm", ".c", "m6502.h"], false):
     binaries.add "--- " & extractFilename(file) & "\n"
-    binaries.add(if file.endsWith(".map"): readFile(file) else: hexDump(readBytes(file)))
+    binaries.add(if file.endsWith(".map") or file.endsWith(".h"): readFile(file) else: hexDump(readBytes(file)))
   @[endLine(printed), endLine(asmText), binaries]
 
 proc loadedMemory(dir: string, lines: seq[string]): seq[int] =

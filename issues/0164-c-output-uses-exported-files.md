@@ -1,7 +1,6 @@
 ---
 title: C output: include the exported .bin/.prg files instead of repeating their bytes
-status: open
-priority: low
+status: done
 labels: enhancement
 ---
 
@@ -44,3 +43,13 @@ the segments of the memory around them.
 
 - 0158: the C output.
 - The `.flo` format's `export` (`ExportRegion`, `bytesOf`).
+
+## Closing note
+
+Done: `writeImage` makes each exported region (not virtual) a segment of its own, in address order with the rest,
+split at the 16K segment limit like the others. Its array reads the file under oscar64,
+`#embed <size> <offset> "font.prg"` (the offset skips a `.prg`'s load address), and `#include "font.h"` elsewhere:
+gcc 13 and clang 18 here have no `#embed`, and C23's would need a third spelling. The run writes the `.h` next to
+the export, its bytes as C (`<stem>.h`; `<stem>_prg.h` when two exports share a stem, `_<part>` for a split one).
+The snippet test shows `.h` files as text. Snippet `c/exported-files.txt`. On raidbb the 10 exports' arrays read the
+same under oscar64 (`#embed`) as under gcc (`.h`).
