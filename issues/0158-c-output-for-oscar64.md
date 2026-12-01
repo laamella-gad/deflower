@@ -98,7 +98,7 @@ The C snippets (`tests/snippets/c/`) compile their `.c` with gcc `-Wall -Wextra 
 gcc builds without warnings; oscar64 builds most, but a whole snapshot (squirm, commando) doesn't fit next to the
 compiled code, which is the port's to solve.
 
-oscar64 (commit 9bac6de) drops `a` from `a + value + c` when `c` was just set from a bit, as by `lsr`; `m6502.h` puts
-the carry first in its sums, and the bug is reported upstream.
+oscar64 (commit 9bac6de) drops `a` from `a + value + c` when `c` was just set from a bit, as by `lsr`; `m6502.h` put
+the carry first in its sums until oscar64 fixed it (oscar64 issue 493), then went back to `a + value + c`.
 
 Left for 0159: a self-modified operand could read its operand from `MEM` at run time instead of being untranslated.

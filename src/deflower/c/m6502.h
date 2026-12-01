@@ -136,16 +136,14 @@ static inline void m6502_set_status(m6502_byte status) {
     c = status & 1;
 }
 
-// Arithmetic, with decimal mode as the NMOS 6502 has it. The carry comes
-// first in the sums: oscar64 (October 2026) drops `a` from `a + value + c`
-// when c was just set from a bit, as by lsr.
+// Arithmetic, with decimal mode as the NMOS 6502 has it.
 static inline void m6502_adc(m6502_byte value) {
     if (d) {
-        int low = c + (a & 0x0f) + (value & 0x0f);
+        int low = (a & 0x0f) + (value & 0x0f) + c;
         if (low > 9)
             low += 6;
         int high = (a >> 4) + (value >> 4) + (low > 0x0f);
-        z = ((c + a + value) & 0xff) == 0;
+        z = ((a + value + c) & 0xff) == 0;
         n = (high >> 3) & 1;
         v = (((high << 4) ^ a) & 0x80) && !((a ^ value) & 0x80);
         if (high > 9)
@@ -153,7 +151,7 @@ static inline void m6502_adc(m6502_byte value) {
         c = high > 0x0f;
         a = (m6502_byte)(high << 4 | (low & 0x0f));
     } else {
-        unsigned sum = c + a + value;
+        unsigned sum = a + value + c;
         v = (~(a ^ value) & (a ^ sum) & 0x80) != 0;
         c = sum > 0xff;
         a = m6502_nz((m6502_byte)sum);
