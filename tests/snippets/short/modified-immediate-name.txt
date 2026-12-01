@@ -14,7 +14,9 @@ $c340 receive_raster_compare
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 8 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 8, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 
 *=$c33a
@@ -30,4 +32,7 @@ receive_raster_compare = * + 1
 ~~~
 --- test.map
 $c33a-$c342 code fl_load
+--- test.vs
+al C:c33a .fl_load
+al C:c340 .receive_raster_compare
 vvv

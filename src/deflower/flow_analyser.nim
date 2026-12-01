@@ -62,15 +62,19 @@ proc registerInlineData*(subject: Subject, jsrAddress, start: int, routine: Rout
     subject.callComments[jsrAddress] = names.join(", ")
   address
 
+proc targetText(subject: Subject, address: int): string =
+  ## A flow target for a warning: "$3013 (l3013)".
+  result = asHexWord(address)
+  var label = subject.memory[address].labelName
+  if label.len == 0 and subject.memory[address].area != nil:
+    label = subject.memory[address].area.labelFor(address, subject)
+  if label.len > 0:
+    result.add " (" & label & ")"
+
 proc warnFlow(subject: Subject, entry: CodeEntry, into, entryProblem: string) =
   ## Warns about flow into memory that isn't code to decode (issue 0077),
   ## at the instruction the flow comes from, or at a .flo code entry.
-  var target = asHexWord(entry.address)
-  var label = subject.memory[entry.address].labelName
-  if label.len == 0 and subject.memory[entry.address].area != nil:
-    label = subject.memory[entry.address].area.labelFor(entry.address, subject)
-  if label.len > 0:
-    target.add " (" & label & ")"
+  let target = subject.targetText(entry.address)
   if entry.source == -1:
     subject.warn(entry.address, "code entry " & entryProblem)
     return
@@ -87,7 +91,59 @@ proc warnFlow(subject: Subject, entry: CodeEntry, into, entryProblem: string) =
   else:
     subject.warn(entry.source, mnemonic & " " & target & " goes into " & into)
 
-proc runsIntoExistingArea(subject: Subject, address: int, instruction: Instruction): bool =
+proc flowRoot(subject: Subject, entry: CodeEntry): int =
+  ## The code line the flow to `entry` started from, or -1.
+  if entry.source == -1: entry.address else: subject.flowRoots.getOrDefault(entry.source, -1)
+
+proc fromCodeLine(subject: Subject, entry: CodeEntry): string =
+  ## Names the code line a flow came from, for a warning where it went
+  ## wrong (issue 0136).
+  let root = subject.flowRoot(entry)
+  if root < 0 or root == entry.address: "" else: ", in the flow from the code line at " & asHexWord(root)
+
+const suspectSteps = 8
+  ## A brk, or a second illegal opcode, this few instructions after a flow's
+  ## start says the flow went into data (issue 0105). One illegal opcode
+  ## alone is no sign: programs use lax and the like.
+
+proc countSteps(subject: Subject, entry: CodeEntry, decoded: Area) =
+  ## Counts the instructions since the flow's last jsr, jmp, rta or code
+  ## line, and warns there when a brk or a second illegal opcode comes soon
+  ## after (issue 0105): a guessed entry wandering into graphics decodes
+  ## those.
+  let origin = if entry.source == -1: nil else: subject.memory[entry.source].area
+  var start = entry
+  var steps = 0
+  var illegal = 0
+  if origin != nil and origin.isInstruction and
+      (entry.fallsThrough or origin.instruction.opcode notin {Opcode.JSR, Opcode.JMP}):
+    if entry.source notin subject.flowSteps:
+      return
+    (start, steps, illegal) = subject.flowSteps[entry.source]
+    inc steps
+  if steps > suspectSteps:
+    return
+  let instruction = decoded.instruction
+  if instruction.illegal:
+    inc illegal
+  subject.flowSteps[decoded.address] = (start, steps, illegal)
+  if instruction.opcode != Opcode.BRK and illegal < 2:
+    return
+  if (start.source, start.address) in subject.suspectFlows:
+    return
+  subject.suspectFlows.incl (start.source, start.address)
+  let found = (if instruction.opcode == Opcode.BRK: "brk" else: "a second illegal opcode, " &
+      toLowerAscii($instruction.opcode) & ",") & " at " & asHexWord(decoded.address) &
+      (if steps == 0: " right away" else: " after " & $steps & (if steps == 1: " instruction" else: " instructions")) &
+      ": data?"
+  if start.source == -1:
+    subject.warn(start.address, "code entry reaches " & found)
+  else:
+    let source = subject.memory[start.source].area
+    let what = if source.isData: "rta" else: toLowerAscii($source.instruction.opcode)
+    subject.warn(start.source, what & " " & subject.targetText(start.address) & " reaches " & found)
+
+proc runsIntoExistingArea(subject: Subject, entry: CodeEntry, address: int, instruction: Instruction): bool =
   ## Decoding started cleanly at a free address, but a 2- or 3-byte
   ## instruction's own length can still run into an address another area
   ## already owns - typically a .flo-declared data area (issue 0023). Don't
@@ -96,7 +152,7 @@ proc runsIntoExistingArea(subject: Subject, address: int, instruction: Instructi
   ## memory the image loads (issue 0065) is refused too.
   for offset in 1 ..< instruction.addressingMode.totalBytes:
     if address + offset > 0xffff or not subject.memory[address + offset].loaded:
-      subject.warn(address, "the instruction runs past the image, not decoded")
+      subject.warn(address, "the instruction runs past the image, not decoded" & subject.fromCodeLine(entry))
       return true
     let existing = subject.memory[address + offset].area
     if instruction.opcode == Opcode.BIT and existing.isInstruction and existing.address == address + offset and
@@ -110,7 +166,7 @@ proc runsIntoExistingArea(subject: Subject, address: int, instruction: Instructi
     if existing != nil and not existing.isPlaceholder:
       let what = if existing.isInstruction: "the instruction at " & asHexWord(existing.address)
                  else: "data at " & asHexWord(address + offset)
-      subject.warn(address, "the instruction runs into " & what & ", not decoded")
+      subject.warn(address, "the instruction runs into " & what & ", not decoded" & subject.fromCodeLine(entry))
       return true
   false
 
@@ -255,13 +311,17 @@ proc analyseCodeFlow(subject: Subject, entry: CodeEntry) =
   let opcodeEntry = instructionByNr[memoryLocation.data]
   let address = memoryLocation.address
   if opcodeEntry.isNone:
-    subject.warn(address, "jam ($" & hexDigits(memoryLocation.data, 2) & "), not decoded")
+    subject.warn(address, "jam ($" & hexDigits(memoryLocation.data, 2) & "), not decoded" & subject.fromCodeLine(entry))
     return
   let instruction = opcodeEntry.get
-  if subject.runsIntoExistingArea(address, instruction):
+  if subject.runsIntoExistingArea(entry, address, instruction):
     return
   let decoded = newInstructionArea(address, instruction)
   subject.registerArea(decoded)
+  let root = subject.flowRoot(entry)
+  if root >= 0:
+    subject.flowRoots[address] = root
+  subject.countSteps(entry, decoded)
   let next = (address + instruction.addressingMode.totalBytes) and 0xffff
   case instruction.opcode
   of Opcode.RTS, Opcode.RTI, Opcode.BRK:

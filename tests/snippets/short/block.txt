@@ -44,7 +44,9 @@ $c00c {
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 16 bytes emitted, 0 differ, 4 virtual, 0 gaps
+  code 12, text 0, typed data 4, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -84,4 +86,11 @@ $c00d-$c010 byte[3] notes
 $d400-$d402 virtual word freq1
 $d404-$d405 virtual byte control1
 $d418-$d419 virtual byte volume
+--- test.vs
+al C:c000 .entry
+al C:c00c .waveform
+al C:c00d .notes
+al C:d400 .freq1
+al C:d404 .control1
+al C:d418 .volume
 vvv

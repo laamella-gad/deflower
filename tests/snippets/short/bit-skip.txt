@@ -45,7 +45,9 @@ $c000 code one_skip
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 33 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 33, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -87,4 +89,13 @@ $c00b-$c018 code three_skip
 $c018-$c019 code done
 $c019-$c01d code carry_set
 $c01d-$c021 code caller
+--- test.vs
+al C:c000 .one_skip
+al C:c003 .two
+al C:c00b .three_skip
+al C:c00e .four
+al C:c018 .done
+al C:c019 .carry_set
+al C:c01b .carry_clear
+al C:c01d .caller
 vvv

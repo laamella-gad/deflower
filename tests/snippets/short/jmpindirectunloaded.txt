@@ -13,7 +13,9 @@ $c003 code second
 warning: $c003: jmp ($03ff) reads its high byte from $0300, not $0400, as the 6502 does
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 6, text 0, typed data 0, plain bytes 0, auto labels 3
 ~~~
 ; high byte of the pointer at a03FF
 a0300 = $0300
@@ -32,4 +34,7 @@ second:
 --- test.map
 $c000-$c003 code start
 $c003-$c006 code second
+--- test.vs
+al C:c000 .start
+al C:c003 .second
 vvv

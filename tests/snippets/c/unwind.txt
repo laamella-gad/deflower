@@ -31,8 +31,10 @@ $c00e code abort
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Writing test_out/test.c (0 untranslated)
 Verify test_out/test.asm: 19 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 19, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 // test.c, written by Deflower from test.flo (issue 0158).
 // The instructions are m6502.h's, or plain C where nothing reads the flags
@@ -98,4 +100,9 @@ $c000-$c004 code entry
 $c004-$c00a code outer
 $c00a-$c00e code inner
 $c00e-$c013 code abort
+--- test.vs
+al C:c000 .entry
+al C:c004 .outer
+al C:c00a .inner
+al C:c00e .abort
 vvv

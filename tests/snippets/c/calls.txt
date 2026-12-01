@@ -42,9 +42,11 @@ warning: $00fb: addr pointer: the image doesn't load $00fb-$00fd, printed as vir
 warning: $c003: jsr $2000 (l2000) goes into memory the image doesn't load
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Writing test_out/test.c (0 untranslated)
 Verify test_out/test.asm: 34 bytes emitted, 0 differ, 2 virtual, 1 gap
-gap $c01c-$c01d
+  code 29, text 5, typed data 0, plain bytes 0, auto labels 1
+gap $c01c-$c01d ; decodes to 1 instruction up to rts at $c01c; no references
 ~~~
 // test.c, written by Deflower from test.flo (issue 0158).
 // The instructions are m6502.h's, or plain C where nothing reads the flags
@@ -119,4 +121,12 @@ $c01c-$c01d gap
 $c01d-$c01e code print
 $c01e-$c021 code stop
 $c021-$c023 ascii[2] message
+--- test.vs
+al C:00fb .pointer
+al C:c000 .start
+al C:c01d .print
+al C:c01e .stop
+al C:c021 .message
+al C:e000 .reset
+al C:ffd2 .chrout
 vvv

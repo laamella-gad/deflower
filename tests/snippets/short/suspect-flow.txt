@@ -1,0 +1,67 @@
+>>> Issue 0105: a guessed code line whose jsr goes into graphics. A brk, or a
+second illegal opcode, within 8 instructions of a jsr, jmp, rta or code line
+says the flow went into data: the warning is at the jsr. One illegal opcode
+alone, like the lax at the routine, is no sign. <<<
+*=$c000
+		jsr $c013
+		jsr routine
+		rts
+routine	lax #$00
+		sta $0400, x
+		dex
+		bne routine + 2
+		rts
+		.byte	0, 0
+*=$c013
+		.byte	$f0, $c0, $1c, $ff, $00, $03, $00, $00, $00
+===
+deflower test.prg
+$c000 code leftover
+^^^
+warning: $c000: jsr $c013 (lC013) reaches a second illegal opcode, slo, at $c018 after 2 instructions: data?
+warning: $c013: beq $bfd5 (lBFD5) goes into memory the image doesn't load
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 24 bytes emitted, 0 differ, 0 virtual, 2 gaps
+  code 24, text 0, typed data 0, plain bytes 0, auto labels 4
+gap $c010-$c013 ; after rts at $c00f; 3 zeroes; no references
+gap $c01b-$c01c ; after brk at $c01a; no references
+~~~
+; jumped to by: lC013
+lBFD5 = $bfd5
+*=$c000
+
+leftover:
+		jsr lC013
+		jsr lC007
+		rts 
+
+; called by: leftover
+lC007:
+		lax #$00
+; jumped to by: lC007
+lC009:
+		sta $0400, x
+		dex 
+		bne lC009
+		rts 
+*=$c013
+
+; called by: leftover
+lC013:
+		beq lBFD5
+		nop @w $00ff, x
+		slo ($00, x)
+		brk 
+~~~
+--- test.map
+$0000-$0002 pointer
+$c000-$c007 code leftover
+$c007-$c010 code lC007
+$c010-$c013 gap
+$c013-$c01b code lC013
+$c01b-$c01c gap
+--- test.vs
+al C:c000 .leftover
+vvv

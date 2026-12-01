@@ -1,0 +1,46 @@
+>>> Issue 0136: a jam warning names the code line its flow started
+from, so a wrong code line among many is easy to find. A jam right
+at a code line needs no name. <<<
+*=$c000
+		lda #$01
+		jsr sub
+		rts
+sub:
+		ldx #$00
+		.byte $02
+		.byte $12
+===
+deflower test.prg
+$c000 code start
+$c009 code at_jam
+^^^
+warning: $c008: jam ($02), not decoded, in the flow from the code line at $c000
+warning: $c009: jam ($12), not decoded
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 8 bytes emitted, 0 differ, 0 virtual, 1 gap
+  code 8, text 0, typed data 0, plain bytes 0, auto labels 1
+gap $c008-$c00a ; no references
+~~~
+
+*=$c000
+
+start:
+		lda #$01
+		jsr lC006
+		rts 
+
+; called by: start
+lC006:
+		ldx #$00
+at_jam = $c009
+~~~
+--- test.map
+$c000-$c006 code start
+$c006-$c008 code lC006
+$c008-$c00a gap
+--- test.vs
+al C:c000 .start
+al C:c009 .at_jam
+vvv

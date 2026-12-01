@@ -22,7 +22,9 @@ $c003 code unused_slot
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 12 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 11, text 0, typed data 1, plain bytes 0, auto labels 2
 ~~~
 
 *=$c000
@@ -55,4 +57,9 @@ $c003-$c006 code unused_slot
 $c006-$c009 code own_slot
 $c009-$c00a byte filler
 $c00a-$c00c code lC00A
+--- test.vs
+al C:c000 .start
+al C:c003 .unused_slot
+al C:c006 .own_slot
+al C:c009 .filler
 vvv

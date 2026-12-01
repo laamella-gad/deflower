@@ -18,7 +18,9 @@ $c007 byte data
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 8 bytes emitted, 0 differ, 22528 virtual, 0 gaps
+  code 7, text 0, typed data 1, plain bytes 0, auto labels 0
 ~~~
 ; called by: entry
 chrout = $ffd2
@@ -37,4 +39,8 @@ data:
 --- test.map
 $c000-$c007 code entry
 $c007-$c008 byte data
+--- test.vs
+al C:c000 .entry
+al C:c007 .data
+al C:ffd2 .chrout
 vvv

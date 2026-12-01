@@ -22,7 +22,9 @@ warning: $0400: byte screen: the image doesn't load $0400-$0430, printed as virt
 warning: $c007: word table: the image doesn't load $c009-$c00d, printed as virtual
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 9 bytes emitted, 0 differ, 52 virtual, 0 gaps
+  code 7, text 0, typed data 2, plain bytes 0, auto labels 0
 ~~~
 
 .virtual $0400
@@ -51,4 +53,8 @@ $0400-$0430 virtual byte[48] screen
 $c000-$c007 code entry
 $c007-$c009 word table
 $c009-$c00d virtual word[2] table + $2
+--- test.vs
+al C:0400 .screen
+al C:c000 .entry
+al C:c007 .table
 vvv

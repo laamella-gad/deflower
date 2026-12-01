@@ -19,6 +19,7 @@ suite "verifier":
     check not verify(subject, dir / "test.asm")
     check printed == @[
       "Verify test.asm: 4 bytes emitted, 2 differ, 0 virtual, 1 gap",
+      "  code 0, text 0, typed data 0, plain bytes 0, auto labels 0",
       "differ $c001 expected $01 got $02",
       "differ $c004 expected nothing got $00",
-      "gap $c000-$c004"]
+      "gap $c000-$c004 ; decodes to 2 instructions up to rts at $c002; no references"]

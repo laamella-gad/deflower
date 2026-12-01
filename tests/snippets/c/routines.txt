@@ -68,8 +68,10 @@ $00f0 virtual byte counter
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Writing test_out/test.c (0 untranslated)
 Verify test_out/test.asm: 63 bytes emitted, 0 differ, 1 virtual, 0 gaps
+  code 58, text 0, typed data 5, plain bytes 0, auto labels 0
 ~~~
 // test.c, written by Deflower from test.flo (issue 0158).
 // The instructions are m6502.h's, or plain C where nothing reads the flags
@@ -178,6 +180,7 @@ const unsigned test_segment_count = 1;
 ~~~
 --- test.map
 $00f0-$00f1 virtual byte counter
+$00fb-$00fd pointer
 $c000-$c01d code entry
 $c01d-$c027 code clear
 $c027-$c030 code other
@@ -186,4 +189,14 @@ $c036-$c038 code next
 $c038-$c03a code after
 $c03a-$c03e byte[4] table
 $c03e-$c03f byte int
+--- test.vs
+al C:00f0 .counter
+al C:c000 .entry
+al C:c01d .clear
+al C:c027 .other
+al C:c030 .irq
+al C:c036 .next
+al C:c038 .after
+al C:c03a .table
+al C:c03e .int
 vvv

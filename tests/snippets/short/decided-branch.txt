@@ -52,9 +52,11 @@ $c004-$c007 byte unused
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 40 bytes emitted, 0 differ, 0 virtual, 2 gaps
-gap $c00f-$c012
-gap $c018-$c01a
+  code 37, text 0, typed data 0, plain bytes 3, auto labels 7
+gap $c00f-$c012 ; after bmi $c012 at $c00d; 3 times $02; jumped to by $c009 (beq $c010)
+gap $c018-$c01a ; after beq $c01f at $c016; no references
 ~~~
 
 *=$c000
@@ -123,4 +125,10 @@ $c01a-$c020 code lC01A
 $c020-$c023 code other
 $c023-$c029 code modified
 $c029-$c02d code patch
+--- test.vs
+al C:c000 .start
+al C:c004 .unused
+al C:c020 .other
+al C:c023 .modified
+al C:c029 .patch
 vvv

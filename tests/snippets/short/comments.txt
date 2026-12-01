@@ -24,7 +24,9 @@ $c001 code entry_point
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 4 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 3, text 0, typed data 1, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -42,4 +44,7 @@ entry_point:
 --- test.map
 $c000-$c001 byte val
 $c001-$c004 code entry_point
+--- test.vs
+al C:c000 .val
+al C:c001 .entry_point
 vvv

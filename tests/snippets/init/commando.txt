@@ -5,8 +5,10 @@ commando/commando.vsf
 ; $01 = $36: BASIC out, KERNAL in, I/O in
 ; CPU: PC $400f A $ed X $de Y $00 SP $ec P $23
 ; stack $01ed-$0200: bb 0f 98 08 95 47 14 01 67 03 46 e1 e9 a7 a7 79 ...
-; top of stack as a jsr return address: $0fbc
-; top of stack as an interrupt's return address: $980f
+; $01ed: return address $0fbc, after the jsr $400c at $0fb9 (a guess)
+; $01ef: return address $0899, after the jsr $0f48 at $0896 (a guess)
+; $01f1: return address $4796, after the jsr $4fd0 at $4793 (a guess)
+; $01f3: return address $0115, after the jsr $00fd at $0112 (a guess)
 ; IRQ $0314 -> $4116 (RAM)
 ; BRK $0316 -> $fe66 (ROM)
 ; NMI $0318 -> $0a4d (RAM)
@@ -16,6 +18,10 @@ commando/commando.vsf
 ; BASIC program $0817-$7e81
 deflower commando.vsf
 $400f code snapshot_pc
+$0fbc code return_0fbc
+$0899 code return_0899
+$4796 code return_4796
+$0115 code return_0115
 $4116 code irq
 $0a4d code nmi
 $7fb0-$8000 virtual byte unused_7fb0

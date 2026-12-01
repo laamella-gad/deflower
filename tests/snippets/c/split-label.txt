@@ -26,8 +26,10 @@ $c004 new_game
 warning: $c00b: the C starts a routine here, routine_c00b; name it with a label
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Writing test_out/test.c (0 untranslated)
 Verify test_out/test.asm: 13 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 13, text 0, typed data 0, plain bytes 0, auto labels 1
 ~~~
 // test.c, written by Deflower from test.flo (issue 0158).
 // The instructions are m6502.h's, or plain C where nothing reads the flags
@@ -91,4 +93,7 @@ const unsigned test_segment_count = 1;
 $c000-$c004 code entry
 $c004-$c00c code new_game
 $c00c-$c00d code lC00C
+--- test.vs
+al C:c000 .entry
+al C:c004 .new_game
 vvv

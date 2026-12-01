@@ -20,7 +20,9 @@ include c64_zeropage.flo
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 7 bytes emitted, 0 differ, 255 virtual, 0 gaps
+  code 7, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 
 .virtual $00d0
@@ -39,4 +41,7 @@ start:
 --- test.map
 $00d0-$00d2 virtual word pointer
 $c000-$c007 code start
+--- test.vs
+al C:00d0 .pointer
+al C:c000 .start
 vvv

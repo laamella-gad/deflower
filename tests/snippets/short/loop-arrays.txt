@@ -1,0 +1,81 @@
+>>> Issue 0113: the map suggests the arrays the loops index: x counted up
+from a constant to a cpx constant, y counted down to 0 with bne (1 and
+up) and x with bpl (0 and up). A range a .flo array already covers is
+left out. <<<
+*=$c000
+		ldx #0
+		txa
+up:
+		sta $c100, x
+		inx
+		cpx #$28
+		bne up
+		ldy #4
+down:
+		lda $c1fb, y
+		sta $0400, y
+		dey
+		bne down
+		ldx #7
+plus:
+		lda $c200, x
+		sta $c300, x
+		dex
+		bpl plus
+		rts
+===
+deflower test.prg
+$c000 code start
+$c300 virtual byte[8] colours
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 34 bytes emitted, 0 differ, 8 virtual, 0 gaps
+  code 34, text 0, typed data 0, plain bytes 0, auto labels 3
+~~~
+
+*=$c000
+
+start:
+		ldx #$00
+		txa 
+; jumped to by: start
+lC003:
+		sta $c100, x
+		inx 
+		cpx #$28
+		bne lC003
+		ldy #$04
+; jumped to by: start
+lC00D:
+		lda $c1fb, y
+		sta $0400, y
+		dey 
+		bne lC00D
+		ldx #$07
+; jumped to by: start
+lC018:
+		lda $c200, x
+		sta colours, x
+		dex 
+		bpl lC018
+		rts 
+
+.virtual $c300
+; written by: start
+colours:
+		.fill	8
+.endv
+~~~
+--- test.map
+$0401-$0405 indexed by $c010 with y $01-$04, 4 bytes
+$c000-$c022 code start
+$c100-$c128 indexed by $c003 with x $00-$27, 40 bytes
+$c1fc-$c200 indexed by $c00d with y $01-$04, 4 bytes
+$c200-$c208 indexed by $c018 with x $00-$07, 8 bytes
+$c300-$c308 virtual byte[8] colours
+--- test.vs
+al C:c000 .start
+al C:c300 .colours
+vvv

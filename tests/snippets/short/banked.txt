@@ -43,9 +43,11 @@ $c00e banked kernal_routine
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 61 bytes emitted, 0 differ, 2 virtual, 2 gaps
-gap $c01d-$e000
-gap $e010-$ea30
+  code 23, text 0, typed data 6, plain bytes 32, auto labels 0
+gap $c01d-$e000 ; after addr vectors; 8163 zeroes; no references
+gap $e010-$ea30 ; after byte music; 2592 zeroes; no references
 ~~~
 ; the KERNAL's clear screen, not this RAM
 ; called by: start
@@ -84,12 +86,13 @@ vectors:
 
 ; read by: start
 music:
-		.byte	$42, $42, $42, $42, $42, $42, $42, $42, $42, $42, $42, $42, $42, $42, $42, $42
+		.fill	16, $42
+
 *=$ea30
 
 ; written by: start
 patterns:
-		.byte	$55, $55, $55, $55, $55, $55, $55, $55, $55, $55, $55, $55, $55, $55, $55, $55
+		.fill	16, $55
 ~~~
 --- test.map
 $0314-$0316 virtual addr irq_vector
@@ -101,4 +104,14 @@ $c01d-$e000 gap
 $e000-$e010 byte[16] music
 $e010-$ea30 gap
 $ea30-$ea40 byte[16] patterns
+--- test.vs
+al C:0314 .irq_vector
+al C:c000 .start
+al C:c00c .handlers
+al C:c00e .own_routine
+al C:c019 .vectors
+al C:e000 .clear_screen
+al C:e000 .music
+al C:ea30 .patterns
+al C:ea31 .kernal_irq
 vvv

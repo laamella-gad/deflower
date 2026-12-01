@@ -32,7 +32,9 @@ $c017 ascii[until $00] long_nulled
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 64 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 4, text 60, typed data 0, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -61,4 +63,11 @@ $c009-$c00d ascii[4] nulled
 $c00d-$c011 ascii[4] counted
 $c011-$c017 ascii[6] mixed
 $c017-$c040 ascii[41] long_nulled
+--- test.vs
+al C:c000 .entry
+al C:c004 .plain
+al C:c009 .nulled
+al C:c00d .counted
+al C:c011 .mixed
+al C:c017 .long_nulled
 vvv

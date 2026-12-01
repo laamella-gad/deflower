@@ -26,7 +26,9 @@ $c100 flash
 ^^^
 Writing test_out/game.asm
 Writing test_out/game.map
+Writing test_out/game.vs
 Verify test_out/game.asm: 8 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 8, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -44,4 +46,7 @@ flash:
 --- game.map
 $c000-$c004 code start
 $c100-$c104 code flash
+--- game.vs
+al C:c000 .start
+al C:c100 .flash
 vvv

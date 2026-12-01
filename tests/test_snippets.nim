@@ -99,7 +99,7 @@ proc runDeflower(flowerFile: string, c = false): seq[string] =
   var binaries = ""
   for file in outFiles(output, [".asm", ".c", "m6502.h"], false):
     binaries.add "--- " & extractFilename(file) & "\n"
-    binaries.add(if file.endsWith(".map") or file.endsWith(".h"): readFile(file) else: hexDump(readBytes(file)))
+    binaries.add(if file.endsWith(".map") or file.endsWith(".vs") or file.endsWith(".h"): readFile(file) else: hexDump(readBytes(file)))
   @[endLine(printed), endLine(asmText), binaries]
 
 proc loadedMemory(dir: string, lines: seq[string]): seq[int] =
@@ -115,9 +115,15 @@ proc loadedMemory(dir: string, lines: seq[string]): seq[int] =
     # The file name may be quoted, with spaces in it (issue 0127).
     var words = line.splitWhitespace
     let rest = line.strip[words[0].len .. ^1].strip
+    # A comment can end the line (issue 0128).
+    proc uncommented(text: string): seq[string] =
+      let comment = text.find({';', '#'})
+      (if comment == -1: text else: text[0 ..< comment]).splitWhitespace
     if rest.startsWith('"'):
       let close = rest.find('"', 1)
-      words = @[words[0], rest[1 ..< close]] & rest[close + 1 .. ^1].splitWhitespace
+      words = @[words[0], rest[1 ..< close]] & uncommented(rest[close + 1 .. ^1])
+    else:
+      words = uncommented(line)
     let bytes = readBytes(if words[1].isAbsolute: words[1] else: dir / words[1])
     var options: seq[(string, int)]
     for i in countup(2, words.len - 2, 2):
@@ -287,6 +293,9 @@ suite "init snippets":
 
 suite "dump snippets":
   runSnippetTests(format, fromPath(snippets / "dump"), filesWithExtension("txt"), runLook("--dump"))
+
+suite "info snippets":
+  runSnippetTests(format, fromPath(snippets / "info"), filesWithExtension("txt"), runLook("--info"))
 
 suite "find snippets":
   runSnippetTests(format, fromPath(snippets / "find"), filesWithExtension("txt"), runLook("--find"))

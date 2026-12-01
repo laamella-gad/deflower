@@ -23,7 +23,9 @@ table:
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 14 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 12, text 0, typed data 2, plain bytes 0, auto labels 1
 ~~~
 
 *=$8000
@@ -44,4 +46,7 @@ table:
 --- test.map
 $8000-$800c code start
 $800c-$800e byte[2] table
+--- test.vs
+al C:8000 .start
+al C:800c .table
 vvv

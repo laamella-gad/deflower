@@ -34,7 +34,8 @@ suite "paths":
     check deflower(dir / "work" / "game.flo", true)
     let output = readFile(dir / "work" / "game_out" / "game.asm")
     check "\t\tjmp done" in output
-    check printed[^1] == "Verify game_out/game.asm: 4 bytes emitted, 0 differ, 0 virtual, 0 gaps"
+    check printed[^2] == "Verify game_out/game.asm: 4 bytes emitted, 0 differ, 0 virtual, 0 gaps"
+    check printed[^1] == "  code 4, text 0, typed data 0, plain bytes 0, auto labels 0"
 
   test "an include cycle is caught however the lines name the file":
     createDir(dir / "sub")

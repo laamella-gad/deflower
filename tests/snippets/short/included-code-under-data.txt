@@ -22,7 +22,9 @@ warning: $c004: code entry is data
 warning: $c006: code entry is data
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 7 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 1, text 0, typed data 4, plain bytes 2, auto labels 0
 ~~~
 
 *=$c000
@@ -42,4 +44,10 @@ $c000-$c001 code start
 $c001-$c004 byte[3] table
 $c004-$c005 byte more
 $c005-$c007 byte[2] included_bytes
+--- test.vs
+al C:c000 .start
+al C:c001 .table
+al C:c004 .more
+al C:c005 .included_bytes
+al C:c006 .other_entry
 vvv

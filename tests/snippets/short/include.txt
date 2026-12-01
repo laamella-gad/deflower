@@ -82,7 +82,9 @@ $c100 virtual byte mine
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 36 bytes emitted, 0 differ, 22529 virtual, 0 gaps
+  code 32, text 0, typed data 4, plain bytes 0, auto labels 0
 ~~~
 ; the KERNAL interrupt handler: cursor, jiffy clock, keyboard
 kernal_irq = $ea31
@@ -169,4 +171,18 @@ $c100-$c101 virtual byte mine
 $d020-$d021 virtual byte border_color
 $d021-$d022 virtual byte screen_color
 $dc01-$dc02 virtual byte cia1_port_b
+--- test.vs
+al C:00c5 .last_key
+al C:00fb .pointer
+al C:0314 .irq_vector
+al C:033c .my_buffer
+al C:0400 .screen_ram
+al C:c000 .start
+al C:c020 .vectors
+al C:c100 .mine
+al C:d020 .border_color
+al C:d021 .screen_color
+al C:dc01 .cia1_port_b
+al C:ea31 .kernal_irq
+al C:ffd2 .chrout
 vvv

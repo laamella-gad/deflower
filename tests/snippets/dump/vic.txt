@@ -1,8 +1,53 @@
->>> The VIC registers of a snapshot (issue 0129). <<<
+>>> The VIC registers of a snapshot (issues 0129, 0130): one a line with its
+name and what it says, up to $d02e. Text mode, sprites on, the charset in
+bank 0. <<<
 1nvader_snap/1nvader_snap.vsf vic
 ^^^
-d000: 46 3a 94 fa 1b ea 00 00 00 00 00 00 00 00 00 00
-d010: 05 9b 37 00 00 07 08 00 18 00 00 00 00 00 00 00
-d020: 00 00 01 02 03 04 00 02 0d 0e 00 00 00 00 00 00
-d030: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+$d000 $46 sprite 0 x
+$d001 $3a sprite 0 y
+$d002 $94 sprite 1 x
+$d003 $fa sprite 1 y
+$d004 $1b sprite 2 x
+$d005 $ea sprite 2 y
+$d006 $00 sprite 3 x
+$d007 $00 sprite 3 y
+$d008 $00 sprite 4 x
+$d009 $00 sprite 4 y
+$d00a $00 sprite 5 x
+$d00b $00 sprite 5 y
+$d00c $00 sprite 6 x
+$d00d $00 sprite 6 y
+$d00e $00 sprite 7 x
+$d00f $00 sprite 7 y
+$d010 $05 sprite x bit 8: 0, 2
+$d011 $9b control 1: text, display on, 25 rows, y scroll 3
+$d012 $37 raster: line $137
+$d013 $00 light pen x
+$d014 $00 light pen y
+$d015 $07 sprites on: 0, 1, 2
+$d016 $08 control 2: 40 columns, x scroll 0
+$d017 $00 sprites expanded y: none
+$d018 $18 memory: screen $0400, charset $2000
+$d019 $00 interrupt flags: none
+$d01a $00 interrupt enable: none
+$d01b $00 sprites behind the background: none
+$d01c $00 sprites multicolor: none
+$d01d $00 sprites expanded x: none
+$d01e $00 sprite-sprite collisions: none
+$d01f $00 sprite-background collisions: none
+$d020 $00 border colour: black
+$d021 $00 background colour 0: black
+$d022 $01 background colour 1: white
+$d023 $02 background colour 2: red
+$d024 $03 background colour 3: cyan
+$d025 $04 sprite multicolor 0: purple
+$d026 $00 sprite multicolor 1: black
+$d027 $02 sprite 0 colour: red
+$d028 $0d sprite 1 colour: light green
+$d029 $0e sprite 2 colour: light blue
+$d02a $00 sprite 3 colour: black
+$d02b $00 sprite 4 colour: black
+$d02c $00 sprite 5 colour: black
+$d02d $00 sprite 6 colour: black
+$d02e $00 sprite 7 colour: black
 vvv

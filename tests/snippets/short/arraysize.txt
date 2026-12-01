@@ -25,7 +25,9 @@ $c011 word[1+1] sum
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 21 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 0, text 0, typed data 21, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -48,4 +50,10 @@ $c004-$c008 byte[4] hex
 $c008-$c00c byte[4] product
 $c00c-$c011 byte[5] precedence
 $c011-$c015 word[2] sum
+--- test.vs
+al C:c000 .plain
+al C:c004 .hex
+al C:c008 .product
+al C:c00c .precedence
+al C:c011 .sum
 vvv

@@ -1,7 +1,6 @@
 ---
 title: Name the code line when its flow runs into a jam
-status: open
-priority: low
+status: done
 labels: enhancement, diagnostics
 ---
 
@@ -28,3 +27,11 @@ The `--find-code` scanner from the first version of this issue is now 0138.
 Done when:
 - A jam warning names the `code` line (or the entry) its flow started from.
 - A short snippet shows it.
+
+## Closing note
+
+`flow_analyser` records for each decoded instruction the code line its flow started from (`Subject.flowRoots`,
+passed on through jumps, calls and fall-throughs). The jam warning and the two "the instruction runs ..."
+warnings end in `, in the flow from the code line at $xxxx`, except when the code line is the spot itself. Snippet
+`short/jam-names-code-line.txt`; `branchwrap` and `unloaded` gained the suffix.
+

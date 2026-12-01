@@ -33,9 +33,11 @@ $c100 code jt_dead
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 23 bytes emitted, 0 differ, 2 virtual, 2 gaps
-gap $c012-$c100
-gap $c101-$c110
+  code 19, text 0, typed data 4, plain bytes 0, auto labels 0
+gap $c012-$c100 ; after rts at $c011; 238 zeroes; no references
+gap $c101-$c110 ; after rts at $c100; 15 zeroes; no references
 ~~~
 copy_start = $c100
 buffer_end = $c180
@@ -77,4 +79,10 @@ $c100-$c101 code jt_dead
 $c101-$c110 gap
 $c110-$c112 byte[2] table
 $c112-$c114 byte[2] second
+--- test.vs
+al C:0030 .pointer
+al C:c000 .start
+al C:c100 .jt_dead
+al C:c110 .table
+al C:c112 .second
 vvv

@@ -18,7 +18,9 @@ $c000 code entry
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 4 bytes emitted, 0 differ, 48 virtual, 0 gaps
+  code 4, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 
 .virtual $0400
@@ -36,4 +38,7 @@ entry:
 --- test.map
 $0400-$0430 virtual byte[48] screen
 $c000-$c004 code entry
+--- test.vs
+al C:0400 .screen
+al C:c000 .entry
 vvv

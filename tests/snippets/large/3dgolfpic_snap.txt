@@ -4,7 +4,9 @@
 warning: $fce2: untouched_fce2 is used by $7f86
 Writing 3dgolfpic_snap_out/3dgolfpic_snap.asm
 Writing 3dgolfpic_snap_out/3dgolfpic_snap.map
+Writing 3dgolfpic_snap_out/3dgolfpic_snap.vs
 Verify 3dgolfpic_snap_out/3dgolfpic_snap.asm: 15072 bytes emitted, 0 differ, 50464 virtual, 0 gaps
+  code 351, text 0, typed data 10003, plain bytes 4718, auto labels 22
 ~~~
 
 .virtual $0000
@@ -676,8 +678,7 @@ picture_colors:
 		.byte	$e7, $e7, $e7, $e7, $e7, $e7, $e7, $e7, $e7, $e7, $ea, $eb, $e0, $e3, $ec, $ec
 		.byte	$e7, $e7, $e7, $e7, $e7, $e7, $ec, $eb
 unused_5be8:
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00
+		.fill	24, $00
 picture_screen:
 		.byte	$e8, $e8, $e8, $7c, $e7, $e7, $e7, $e7, $c5, $7c, $e7, $e7, $e7, $c7, $e8, $e8
 		.byte	$e8, $e7, $ec, $e7, $7c, $9c, $e8, $e8, $e8, $e8, $e8, $e8, $e8, $e8, $e8, $e3
@@ -743,8 +744,7 @@ picture_screen:
 		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $e7, $e8, $e8, $cb, $eb, $eb
 		.byte	$cb, $eb, $eb, $eb, $eb, $cb, $eb, $e8
 unused_5fe8:
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00
+		.fill	24, $00
 picture_bitmap:
 		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
 		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $ff, $ef, $fb, $fd, $fd, $fd
@@ -1416,6 +1416,7 @@ $002d-$002f virtual word decrunch_pointer
 $002f-$00c5 virtual byte[150] basic_kernal_zero_page
 $00c5-$00c6 virtual byte kernal_lstx
 $00c6-$00f7 virtual byte[49] kernal_zero_page
+$00f7-$01c6 indexed by $0825 with x $01-$cf, 207 bytes
 $00f7-$00f8 byte bit_buffer
 $00f8-$00f9 byte escape_code
 $00f9-$0104 code store_byte
@@ -1426,6 +1427,7 @@ $0193-$01a6 code decrunch_done
 $01a6-$01c6 byte[32] decrunch_table
 $01c6-$01f7 byte[49] unused_stack
 $01f7-$0200 byte[9] stack
+$0200-$0234 indexed by $081a with x $01-$34, 52 bytes
 $0200-$0211 code decrunch_get_byte
 $0211-$0223 code get_gamma
 $0223-$0225 code get_8_bits
@@ -1443,10 +1445,12 @@ $0800-$0801 byte basic_start
 $0801-$080d byte[12] basic_stub
 $080d-$0843 code decrunch
 $0843-$0877 byte[52] get_byte_source
+$0876-$0945 indexed by $0822 with x $01-$cf, 207 bytes
 $0877-$0944 byte[205] decruncher_source
 $0944-$1a12 byte[4302] packed_data
 $1a12-$5800 virtual byte[15854] untouched_1a12
 $5800-$5be8 byte[1000] picture_colors
+$5b00-$5c00 indexed by $7f77 with x $00-$ff, 256 bytes
 $5be8-$5c00 byte[24] unused_5be8
 $5c00-$5fe8 byte[1000] picture_screen
 $5fe8-$6000 byte[24] unused_5fe8
@@ -1538,4 +1542,138 @@ $dd03-$de00 virtual byte[253] cia2_rest
 $de00-$e000 virtual byte[512] io_expansion
 $e000-$fce2 virtual byte[7394] untouched_e000
 $fce2-$10000 virtual byte[798] kernal_reset
+--- 3dgolfpic_snap.vs
+al C:0000 .cpu_port_direction
+al C:0001 .cpu_port
+al C:0002 .basic_zero_page
+al C:002d .decrunch_pointer
+al C:002f .basic_kernal_zero_page
+al C:00c5 .kernal_lstx
+al C:00c6 .kernal_zero_page
+al C:00f7 .bit_buffer
+al C:00f8 .escape_code
+al C:00f9 .store_byte
+al C:00fa .output_pointer
+al C:0104 .new_escape_code
+al C:010e .store_literal
+al C:0116 .decrunch_loop
+al C:0193 .decrunch_done
+al C:01a5 .decrunch_table_base
+al C:01a6 .decrunch_table
+al C:01c6 .unused_stack
+al C:01f7 .stack
+al C:0200 .decrunch_get_byte
+al C:0202 .input_pointer
+al C:0211 .get_gamma
+al C:0223 .get_8_bits
+al C:0226 .get_bits
+al C:0233 .kernal_workspace
+al C:0314 .irq_vector
+al C:0316 .brk_vector
+al C:0318 .nmi_vector
+al C:031a .kernal_vectors
+al C:033c .tape_buffer
+al C:0400 .text_screen
+al C:0800 .basic_start
+al C:0801 .basic_stub
+al C:080d .decrunch
+al C:0843 .get_byte_source
+al C:0877 .decruncher_source
+al C:0944 .packed_data
+al C:1a12 .untouched_1a12
+al C:5800 .picture_colors
+al C:5be8 .unused_5be8
+al C:5c00 .picture_screen
+al C:5fe8 .unused_5fe8
+al C:6000 .picture_bitmap
+al C:7f40 .show_picture
+al C:7f80 .wait_for_space
+al C:7f84 .snapshot_pc
+al C:7f89 .packed_data_end
+al C:7f92 .untouched_7f92
+al C:d000 .sprite0_x
+al C:d001 .sprite0_y
+al C:d002 .sprite1_x
+al C:d003 .sprite1_y
+al C:d004 .sprite2_x
+al C:d005 .sprite2_y
+al C:d006 .sprite3_x
+al C:d007 .sprite3_y
+al C:d008 .sprite4_x
+al C:d009 .sprite4_y
+al C:d00a .sprite5_x
+al C:d00b .sprite5_y
+al C:d00c .sprite6_x
+al C:d00d .sprite6_y
+al C:d00e .sprite7_x
+al C:d00f .sprite7_y
+al C:d010 .sprites_x_msb
+al C:d011 .vic_control1
+al C:d012 .raster
+al C:d013 .light_pen_x
+al C:d014 .light_pen_y
+al C:d015 .sprite_enable
+al C:d016 .vic_control2
+al C:d017 .sprite_expand_y
+al C:d018 .vic_memory
+al C:d019 .vic_irq_status
+al C:d01a .vic_irq_enable
+al C:d01b .sprite_priority
+al C:d01c .sprite_multicolor
+al C:d01d .sprite_expand_x
+al C:d01e .sprite_sprite_collision
+al C:d01f .sprite_background_collision
+al C:d020 .border_color
+al C:d021 .background_color
+al C:d022 .background_color1
+al C:d023 .background_color2
+al C:d024 .background_color3
+al C:d025 .sprite_multicolor0
+al C:d026 .sprite_multicolor1
+al C:d027 .sprite0_color
+al C:d028 .sprite1_color
+al C:d029 .sprite2_color
+al C:d02a .sprite3_color
+al C:d02b .sprite4_color
+al C:d02c .sprite5_color
+al C:d02d .sprite6_color
+al C:d02e .sprite7_color
+al C:d02f .vic_unused_2f
+al C:d030 .c128_clock
+al C:d031 .vic_mirrors
+al C:d400 .voice1_frequency
+al C:d402 .voice1_pulse_width
+al C:d404 .voice1_control
+al C:d405 .voice1_attack_decay
+al C:d406 .voice1_sustain_release
+al C:d407 .voice2_frequency
+al C:d409 .voice2_pulse_width
+al C:d40b .voice2_control
+al C:d40c .voice2_attack_decay
+al C:d40d .voice2_sustain_release
+al C:d40e .voice3_frequency
+al C:d410 .voice3_pulse_width
+al C:d412 .voice3_control
+al C:d413 .voice3_attack_decay
+al C:d414 .voice3_sustain_release
+al C:d415 .filter_cutoff
+al C:d417 .filter_control
+al C:d418 .volume_filter_mode
+al C:d419 .sid_mirrors
+al C:d800 .color_ram
+al C:dc00 .cia1_port_a
+al C:dc01 .cia1_port_b
+al C:dc02 .cia1_unused
+al C:dc0d .cia1_interrupt_control
+al C:dc0e .cia1_rest
+al C:dd00 .cia2_port_a
+al C:dd01 .cia2_port_b
+al C:dd02 .cia2_direction_a
+al C:dd03 .cia2_rest
+al C:de00 .io_expansion
+al C:e000 .untouched_e000
+al C:ea31 .kernal_irq
+al C:fce2 .kernal_reset
+al C:fe47 .kernal_nmi
+al C:fe66 .kernal_brk
 vvv

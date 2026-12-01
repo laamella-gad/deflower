@@ -19,7 +19,9 @@ $c004 byte[2] after
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 0, text 0, typed data 6, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -34,4 +36,8 @@ after:
 $c000-$c003 byte[3] before
 $c003-$c004 byte middle
 $c004-$c006 byte[2] after
+--- test.vs
+al C:c000 .before
+al C:c003 .middle
+al C:c004 .after
 vvv

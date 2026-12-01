@@ -35,12 +35,15 @@ $c00f code second
 $c015 code third
 $c017 byte stop
 ^^^
+warning: $c00f: code entry reaches brk at $c013 after 3 instructions: data?
 warning: $c015: falls through into data at $c017 (stop)
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Writing test_out/test.c (4 untranslated)
 Verify test_out/test.asm: 23 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $c014-$c015
+  code 22, text 0, typed data 1, plain bytes 0, auto labels 0
+gap $c014-$c015 ; after brk at $c013; no references
 ~~~
 // test.c, written by Deflower from test.flo (issue 0158).
 // The instructions are m6502.h's, or plain C where nothing reads the flags
@@ -113,4 +116,10 @@ $c00f-$c014 code second
 $c014-$c015 gap
 $c015-$c017 code third
 $c017-$c018 byte stop
+--- test.vs
+al C:c000 .entry
+al C:c007 .modify
+al C:c00f .second
+al C:c015 .third
+al C:c017 .stop
 vvv

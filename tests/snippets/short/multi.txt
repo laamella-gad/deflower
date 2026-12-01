@@ -366,15 +366,19 @@ lC40E:
 ^^^
 Writing test_out/a.asm
 Writing test_out/a.map
+Writing test_out/a.vs
 Verify test_out/a.asm: 125 bytes emitted, 0 differ, 0 virtual, 2 gaps
-gap $c074-$c40e
-gap $c417-$c7c0
+  code 125, text 0, typed data 0, plain bytes 0, auto labels 6
+gap $c074-$c40e ; after rts at $c073; read by $c033 (lda $c076, y), read by $c041 (lda $c080, y)
+gap $c417-$c7c0 ; after rts at $c416; decodes to 4 instructions up to rts at $c41e; no references
 warning: $c00e: falls through into data at $c010 (marker_b)
 Writing test_out/b.asm
 Writing test_out/b.map
+Writing test_out/b.vs
 Verify test_out/b.asm: 29 bytes emitted, 0 differ, 0 virtual, 2 gaps
-gap $c014-$c40e
-gap $c417-$c7c0
+  code 25, text 0, typed data 4, plain bytes 0, auto labels 1
+gap $c014-$c40e ; after byte marker_b; no references
+gap $c417-$c7c0 ; after rts at $c416; decodes to 4 instructions up to rts at $c41e; no references
 ~~~
 --- a.asm
 
@@ -489,14 +493,21 @@ lC40E:
 		rts 
 ~~~
 --- a.map
+$00fa-$00fc pointer
+$00fc-$00fe pointer
 $c000-$c074 code entry_a
 $c074-$c40e gap
 $c40e-$c417 code lC40E
 $c417-$c7c0 gap
+--- a.vs
+al C:c000 .entry_a
 --- b.map
 $c000-$c010 code entry_b
 $c010-$c014 byte[4] marker_b
 $c014-$c40e gap
 $c40e-$c417 code lC40E
 $c417-$c7c0 gap
+--- b.vs
+al C:c000 .entry_b
+al C:c010 .marker_b
 vvv

@@ -1,7 +1,6 @@
 ---
 title: C output: a tail jmp to a lower address gets a loop hook with thousands of cycles
-status: open
-priority: high
+status: done
 labels: bug
 ---
 
@@ -39,3 +38,12 @@ log (fired line vs compare line) and frame dumps. The port now treats any hook o
 
 - 0161: the loop hook.
 - 0166: calls into other binaries.
+
+## Closing note
+
+`c_writer.loopHook`: a jump or branch back to another routine keeps its `M6502_LOOP`, so a loop across routines
+(0162) still has a place for the port to run events, but counts only the jump's own cycles (3 for a `jmp`).
+Jumps inside the routine count their loop body as before. The `computed` and `hooks` C snippets show it
+(`M6502_LOOP(0xc014, 3); entry(); return;`). raidbb's largest hook is now 176 cycles, a real loop; the port's
+`TAIL_JMP_HOOK_CYCLES` workaround can go.
+

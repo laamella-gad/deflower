@@ -5,7 +5,8 @@
 ## includes that match the banking.
 
 import std/[algorithm, bitops, options, os, strutils]
-import printing, loaders, subject, vicevcf
+import mpu6502
+import printing, loaders, snapshot_info, subject, vic, vicevcf
 
 const
   vectorNames = ["irq", "brk", "nmi", "open", "close", "chkin", "chkout", "clrchn",
@@ -18,8 +19,6 @@ const
     ## text pointer.
   chrgetDefault = [0xe6, 0x7a, 0xd0, 0x02, 0xe6, 0x7b, 0xad, -1, -1, 0xc9, 0x3a, 0xb0,
       0x0a, 0xc9, 0x20, 0xf0, 0xef, 0x38, 0xe9, 0x30, 0x38, 0xe9, 0xd0, 0x60]
-  vicModes = ["text", "multicolor text", "bitmap", "multicolor bitmap",
-      "extended color text", "invalid", "invalid", "invalid"]
   minPowerOnRun = 64
     ## The power-on pattern is only recognised in runs at least this long.
   minZeroRun = 256
@@ -215,7 +214,44 @@ proc readCartridgeImage(s: var Initializer, file: string, image: ImageFile) =
       s.cartridgeEntry(target, labels[i])
     s.lines.add "; hardware vectors at $fffa: " & vectors.join(", ")
 
-proc stack(s: var Initializer, sp: int) =
+proc pushedBefore(s: Initializer, handler, pc: int): int =
+  ## The bytes an interrupt handler pushed from its entry up to `pc`, by a
+  ## straight decode of its first instructions (branches not taken, a jsr
+  ## returned), or -1 when that doesn't reach `pc` (issue 0104).
+  var address = handler
+  var pushed = 0
+  for _ in 0 ..< 64:
+    if address == pc:
+      return pushed
+    if address >= 0x10000 or s.memory[address] < 0 or not s.isRam(address):
+      return -1
+    let instruction = instructionByNr[s.memory[address]]
+    if instruction.isNone:
+      return -1
+    case instruction.get.opcode
+    of Opcode.PHA, Opcode.PHP: inc pushed
+    of Opcode.PLA, Opcode.PLP: dec pushed
+    of Opcode.JMP, Opcode.RTS, Opcode.RTI, Opcode.BRK: return -1
+    else: discard
+    address += instruction.get.addressingMode.totalBytes
+  -1
+
+proc returnFrames(s: var Initializer, start: int) =
+  ## The jsr return addresses from `start` on: each word whose value plus one
+  ## follows a jsr in RAM, up to the first that doesn't (issue 0104).
+  var address = start
+  while address + 1 < 0x200:
+    let value = s.word(address)
+    let back = value + 1 - 3
+    if value < 0 or back < 0x100 or not s.isRam(value + 1) or not s.isRam(back) or s.memory[back] != 0x20:
+      break
+    let target = s.word(back + 1)
+    s.lines.add "; $" & h(address, 4) & ": return address $" & h(value + 1, 4) & ", after the jsr $" & h(target, 4) &
+        " at $" & h(back, 4) & " (a guess)"
+    s.codeEntry(value + 1, "return_" & h(value + 1, 4))
+    address += 2
+
+proc stack(s: var Initializer, pc, sp: int) =
   if sp == 0xff:
     s.lines.add "; the stack is empty"
     return
@@ -223,6 +259,34 @@ proc stack(s: var Initializer, sp: int) =
   for address in 0x100 + sp + 1 ..< min(0x200, 0x100 + sp + 17):
     bytes.add h(s.memory[address], 2)
   s.lines.add "; stack $" & h(0x100 + sp + 1, 4) & "-$0200: " & bytes.join(" ") & (if sp < 0xef: " ..." else: "")
+  # Inside an interrupt handler: the bytes it pushed, those of the KERNAL's
+  # entry, then the CPU's P and PC. A handler may have banked the KERNAL out
+  # after the KERNAL's entry ran.
+  var handlers = @[(s.word(0x314), 3, "IRQ"), (s.word(0x318), 3, "NMI")]
+  if not s.kernal:
+    handlers.add @[(s.word(0xfffe), 0, "IRQ"), (s.word(0xfffa), 0, "NMI")]
+  for (handler, kernalBytes, name) in handlers:
+    if handler < 0 or not s.isRam(pc):
+      continue
+    let pushed = s.pushedBefore(handler, pc)
+    if pushed < 0:
+      continue
+    let frame = 0x100 + sp + 1 + pushed + kernalBytes
+    let interrupted = s.word(frame + 1)
+    if frame + 2 >= 0x200 or interrupted < 0:
+      continue
+    var line = "; in the " & name & " handler at $" & h(handler, 4) & ": " & $pushed & " byte(s) it pushed, "
+    if kernalBytes > 0:
+      line.add "Y, X and A pushed by the KERNAL, "
+    line.add "P $" & h(s.memory[frame], 2) & " and the interrupted PC $" & h(interrupted, 4)
+    s.lines.add line
+    s.codeEntry(interrupted, "interrupted")
+    s.returnFrames(frame + 3)
+    return
+  let before = s.lines.len
+  s.returnFrames(0x100 + sp + 1)
+  if s.lines.len > before:
+    return
   if sp <= 0xfd:
     s.lines.add "; top of stack as a jsr return address: $" & h((s.word(0x100 + sp + 1) + 1) and 0xffff, 4)
   if sp <= 0xfc:
@@ -268,19 +332,16 @@ proc video(s: var Initializer, file: ViceVcfFile) =
     s.lines.add "; video unknown: " & unread(file, "VIC-II", "CIA2") & " isn't read"
     return
   let r = vic.get.registers
-  let bankNumber = 3 - ((cia2.get.portA or not cia2.get.directionA) and 3)
+  let bankNumber = vicBank(cia2.get.portA, cia2.get.directionA)
   let bank = bankNumber * 0x4000
-  let mode = (r[0x11] shr 4 and 2) or (r[0x16] shr 4 and 1) or (r[0x11] shr 4 and 4)
-  let screen = bank + (r[0x18] shr 4) * 0x400
+  let screen = screenAddress(r, bankNumber)
   var line = "; VIC bank " & $bankNumber & " ($" & h(bank, 4) & "-$" & h(bank + 0x3fff, 4) & "), " &
-      vicModes[mode] & ", screen $" & h(screen, 4)
-  if (r[0x11] and 0x20) != 0:
-    line.add ", bitmap $" & h(bank + (r[0x18] and 8) * 0x400, 4)
+      modeNames[mode(r)] & ", screen $" & h(screen, 4)
+  if bitmap(r):
+    line.add ", bitmap $" & h(bitmapAddress(r, bankNumber), 4)
   else:
-    let charset = (r[0x18] and 0xe) * 0x400
-    let rom = (bankNumber and 1) == 0 and (charset == 0x1000 or charset == 0x1800)
-    line.add ", charset $" & h(bank + charset, 4) & (if rom: " (ROM)" else: "")
-  if (r[0x11] and 0x10) == 0:
+    line.add ", charset $" & h(charsetAddress(r, bankNumber), 4) & (if charsetInRom(r, bankNumber): " (ROM)" else: "")
+  if not displayOn(r):
     line.add ", display off"
   s.lines.add line
   if r[0x15] != 0:
@@ -295,11 +356,8 @@ proc interrupts(s: var Initializer, file: ViceVcfFile, cpu: Option[Module]) =
   let vic = file.module("VIC-II", mkVicII)
   if vic.isSome:
     let r = vic.get.registers
-    let vicSources = ["raster at line $" & h(r[0x12] or (r[0x11] and 0x80) shl 1, 3),
-        "sprite-background collision", "sprite-sprite collision", "light pen"]
-    for i in 0 ..< vicSources.len:
-      if (r[0x1a] and 1 shl i) != 0:
-        sources.add "VIC " & vicSources[i]
+    for source in interruptSources(r[0x1a]):
+      sources.add "VIC " & (if source == "raster": "raster at line $" & h(rasterLine(r), 3) else: source)
   const ciaSources = ["timer A", "timer B", "TOD alarm", "serial port", "FLAG line"]
   for ciaName in ["CIA1", "CIA2"]:
     let cia = file.module(ciaName, mkCia)
@@ -460,17 +518,12 @@ proc readSnapshot(s: var Initializer, file, name: string) =
   s.lines.add "; " & name & ": VICE snapshot of a " & vcfFile.header.machineName
 
   let cpu = vcfFile.module("MAINCPU", mkMainCpu)
-  let port = (c64Memory.cpuData or not c64Memory.cpuDir) and 7
-  let loram = (port and 1) != 0
-  let hiram = (port and 2) != 0
-  let charen = (port and 4) != 0
-  s.basic = loram and hiram
-  s.kernal = hiram
-  s.io = (loram or hiram) and charen
-  s.characterRom = (loram or hiram) and not charen
-  s.lines.add "; $01 = $" & h(c64Memory.cpuData, 2) & ": BASIC " & (if s.basic: "in" else: "out") &
-      ", KERNAL " & (if s.kernal: "in" else: "out") & ", " &
-      (if s.io: "I/O in" elif s.characterRom: "character ROM in" else: "I/O out")
+  let banking = banking(c64Memory.cpuData, c64Memory.cpuDir)
+  s.basic = banking.basic
+  s.kernal = banking.kernal
+  s.io = banking.io
+  s.characterRom = banking.characterRom
+  s.lines.add "; $01 = $" & h(c64Memory.cpuData, 2) & ": " & $banking
   s.powerOnPattern()
 
   if cpu.isSome:
@@ -481,7 +534,7 @@ proc readSnapshot(s: var Initializer, file, name: string) =
       s.codeEntry(c.pc, "snapshot_pc")
     else:
       s.lines.add "; the PC is in ROM"
-    s.stack(c.sp)
+    s.stack(c.pc, c.sp)
   else:
     s.lines.add "; CPU state unknown: " & unread(vcfFile, "MAINCPU") & " isn't read"
 

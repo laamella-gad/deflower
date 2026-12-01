@@ -132,6 +132,8 @@ type
     amount*: int
       ## The number of elements: an array size like "byte[8]" or
       ## "byte[40*21]". Ignored when addressEnd is given.
+    sized*: bool
+      ## True when the line gives a size: a number, `until` or `lengthbyte`.
     name*: string
       ## Empty when the line has no label.
     comment*: seq[string]
@@ -213,6 +215,9 @@ type
         ## The value an [until n] size ended the array at (issue 0068), or -1.
       lengthByte*: bool
         ## True for an array sized by [lengthbyte] (issue 0094).
+      plain*: bool
+        ## True for an element of an untyped range or of a `byte` range
+        ## without a size: memory only covered, not understood (issue 0114).
     of akInstruction:
       instruction*: Instruction
       alwaysTaken*: bool
@@ -245,6 +250,20 @@ type
     basePath*: string
     potentialCodeLocations*: seq[CodeEntry]
       ## A stack: the last one is traced first.
+    zeroPagePointers*: seq[int]
+      ## The zero-page pairs used through `(zp), y` or `(zp, x)` that no
+      ## .flo line of the file's own declares (issue 0107): addresses for
+      ## the address setups, listed in the map.
+    flowRoots*: Table[int, int]
+      ## The code line each decoded instruction's flow started from (issue
+      ## 0136), for the warnings.
+    flowSteps*: Table[int, (CodeEntry, int, int)]
+      ## For each decoded instruction, the jsr, jmp, rta or code line its
+      ## flow last started from, the instructions since and the illegal
+      ## opcodes among them (issue 0105).
+    suspectFlows*: HashSet[(int, int)]
+      ## The flow starts (source, address) already warned about as reaching
+      ## a brk or an illegal opcode soon.
     outputFileName*: string
     errors*: seq[string]
     warnings*: seq[Warning]
@@ -741,7 +760,12 @@ proc annotate*(subject: Subject, annotation: Annotation) =
     location.label = newLabel(annotation.name, annotation.name.startsWith('_'), annotation.included)
   if annotation.comment.len > 0 and not weakLosesLabel and not nameless and
       (not annotation.included or location.comment.len == 0 or location.commentIncluded):
-    location.comment = annotation.comment
+    # Two own lines on one address, like a block's '{' and its first line,
+    # keep both comments.
+    if not annotation.included and location.comment.len > 0 and not location.commentIncluded:
+      location.comment.add annotation.comment
+    else:
+      location.comment = annotation.comment
     location.commentIncluded = annotation.included
   let lineType = annotation.lineType
   if lineType == ltUnknown and annotation.addressEnd == -1:
@@ -815,6 +839,7 @@ proc annotate*(subject: Subject, annotation: Annotation) =
     let area = newDataArea(elementAddress, dataType, annotation.virtual or not loaded,
         (if nameless: "" else: annotation.name), (if nameless: runIndex else: i), annotation.included, region,
         annotation.terminator, annotation.lengthByte)
+    area.plain = annotation.addressEnd != -1 and not annotation.sized and lineType in {ltUnknown, ltByte}
     inc runIndex
     subject.registerArea(area)
     subject.addReturnAddress(area)
@@ -1047,7 +1072,7 @@ proc dropUnusedIncludes*(subject: Subject) =
         not area.isVirtual and subject.bankedValueName(subject.wordAt(area.address)).len > 0:
       subject.usedBanked.incl subject.wordAt(area.address)
 
-proc isSkeletonRange(area: Area): bool =
+proc isSkeletonRange*(area: Area): bool =
   area.isVirtual and not area.included and area.arrayLabel.len > 0 and
       (area.arrayLabel.startsWith("untouched_") or area.arrayLabel.startsWith("unused_"))
 

@@ -44,8 +44,10 @@ $c028 code plain
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Writing test_out/test.c (0 untranslated)
 Verify test_out/test.asm: 49 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 49, text 0, typed data 0, plain bytes 0, auto labels 1
 ~~~
 // test.c, written by Deflower from test.flo (issue 0158).
 // The instructions are m6502.h's, or plain C where nothing reads the flags
@@ -124,4 +126,8 @@ const unsigned test_segment_count = 1;
 $c000-$c020 code entry
 $c020-$c028 code check
 $c028-$c031 code plain
+--- test.vs
+al C:c000 .entry
+al C:c020 .check
+al C:c028 .plain
 vvv

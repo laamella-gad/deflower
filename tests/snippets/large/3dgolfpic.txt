@@ -4,8 +4,10 @@
 warning: $0840: jmp $0116 (l0116) goes into memory the image doesn't load
 Writing 3dgolfpic_out/3dgolfpic.asm
 Writing 3dgolfpic_out/3dgolfpic.map
+Writing 3dgolfpic_out/3dgolfpic.vs
 Verify 3dgolfpic_out/3dgolfpic.asm: 66 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $0843-$1a12
+  code 54, text 0, typed data 0, plain bytes 12, auto labels 6
+gap $0843-$1a12 ; after jmp $0116 at $0840; decodes to 9 instructions up to rts at $0853; read by $0817 (lda $0842, x), read by $0822 (lda $0875, x), read by $082e (lda $1912, x)
 ~~~
 ; jumped to by: start
 l0116 = $0116
@@ -53,7 +55,14 @@ d0833 = * + 2
 		jmp l0116
 ~~~
 --- 3dgolfpic.map
+$00f7-$01c6 indexed by $0825 with x $01-$cf, 207 bytes
+$0200-$0234 indexed by $081a with x $01-$34, 52 bytes
 $0801-$080d byte[12] basic_stub
 $080d-$0843 code start
+$0843-$0877 indexed by $0817 with x $01-$34, 52 bytes
 $0843-$1a12 gap
+$0876-$0945 indexed by $0822 with x $01-$cf, 207 bytes
+--- 3dgolfpic.vs
+al C:0801 .basic_stub
+al C:080d .start
 vvv

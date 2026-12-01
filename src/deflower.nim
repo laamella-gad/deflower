@@ -10,6 +10,7 @@ proc printUsage() =
   printErr("       deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]")
   printErr("       deflower --dump <file> [<options>] <start>-<end> ..")
   printErr("       deflower --find <file> [<options>] <address or bytes> [in <start>-<end> ..]")
+  printErr("       deflower --info <file.vsf>")
   printErr("       deflower --strings <file> [<options>] [<start>-<end> ..] [min <n>]")
   printErr("       deflower --help")
 
@@ -30,7 +31,7 @@ proc command*(args: seq[string]): int =
     except ArgumentError as e:
       printErr(e.msg)
       return 2
-  if args.len >= 2 and args[0] in ["--dump", "--find", "--strings"]:
+  if args.len >= 2 and args[0] in ["--dump", "--find", "--info", "--strings"]:
     try:
       for line in look(args[0], args[1], args[2 .. ^1]):
         printOut(line)

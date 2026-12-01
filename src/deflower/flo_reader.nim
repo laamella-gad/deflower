@@ -48,6 +48,8 @@ type
     noReturn: bool
     exportFile: string
     openBlock: bool
+    trailing: string
+      ## The comment after the line's last part (issue 0128), or "".
 
   AnnotationCollector = ref object
     ## Turns the statements into annotations, one line at a time.
@@ -168,12 +170,9 @@ proc buildLine(n: Node): Statement =
         if parameter.kind == nkParameter:
           result.parameters.add readParameter(parameter)
 
-proc build(n: Node): Statement =
-  ## The statement of a statement node.
+proc buildStatement(n: Node): Statement =
+  ## The statement of a statement node other than a blank line.
   case n.kind
-  of nkBlank:
-    let text = n[0].text[1 .. ^1]
-    Statement(kind: skComment, text: if text.startsWith(" "): text[1 .. ^1] else: text)
   of nkDeflower:
     Statement(kind: skDeflower, image: readImage(n[1]))
   of nkLoad:
@@ -185,11 +184,26 @@ proc build(n: Node): Statement =
   else:
     buildLine(n[0])
 
+proc commentText(n: Node): string =
+  ## A comment token's text without the ';' or '#' and one space after it.
+  result = n.text[1 .. ^1]
+  if result.startsWith(" "):
+    result = result[1 .. ^1]
+
+proc build(n: Node): Statement =
+  ## The statement of a statement node.
+  if n.kind == nkBlank:
+    return Statement(kind: skComment, text: commentText(n[0]))
+  result = buildStatement(n)
+  let comment = n.token(tkCOMMENT)
+  if comment != nil:
+    result.trailing = commentText(comment)
+
 # Error messages.
 
 const partOrder = ["an address", "deflower", "load", "include", "'}'", "at", "from", "size", "'-'", "virtual", "banked", "refers", "a type",
     "a size", "a label", "parameters", "noreturn", "export", "a file name", "'{'", "a number", "until",
-    "lengthbyte", "'*'", "'+'", "']'", "','", "')'", "a comment", "the end of the line"]
+    "lengthbyte", "'*'", "'+'", "']'", "','", "')'", "the end of the line"]
   ## The parts an error message can expect, in the order of a line.
 
 proc partName(kind: TokenKind, e: SyntaxErrorInfo, codeLine: bool): string =
@@ -205,8 +219,8 @@ proc partName(kind: TokenKind, e: SyntaxErrorInfo, codeLine: bool): string =
   of tkHEX, tkINT: (if tkDeflower in expected: "an address" else: "a number")
   of tkID: (if tkFILE in expected: "a file name" else: "a label")
   of tkFILE, tkPATH, tkSTRING: "a file name"
-  # A blank or comment line is no fix for a line that starts wrong.
-  of tkCOMMENT: (if tkDeflower in expected: "" else: "a comment")
+  # A comment can end any line, so it is no fix for one (issue 0128).
+  of tkCOMMENT: ""
   of tkNL: (if tkDeflower in expected: "" else: "the end of the line")
   # The words of the load line can be labels too.
   of tkLoad, tkBank, tkAt, tkFrom, tkSize: (if tkID in expected: "a label" else: ($kind)[1 .. ^2])
@@ -459,8 +473,11 @@ proc openBlock(collector: AnnotationCollector, statement: Statement, address, li
 proc annotationLine(collector: AnnotationCollector, statement: Statement, line: int) =
   ## Turns an annotation line into an Annotation.
   assertState(collector.run != nil, "Start the file with a 'deflower <file>' line.")
-  let comment = collector.pendingComments
+  # A comment above the line, then the one after it (issue 0128).
+  var comment = collector.pendingComments
   collector.pendingComments = @[]
+  if statement.trailing.len > 0:
+    comment.add statement.trailing
   var address = statement.address
   var addressEnd = statement.addressEnd
   var isVirtual = statement.virtual
@@ -501,6 +518,7 @@ proc annotationLine(collector: AnnotationCollector, statement: Statement, line: 
     return
   collector.run.annotations.add Annotation(address: address, addressEnd: addressEnd, lineType: statement.lineType,
       virtual: isVirtual, amount: evaluate(statement.size), name: statement.name, comment: comment,
+      sized: statement.size.len > 0 or statement.terminator != -1 or statement.lengthByte,
       included: collector.included, exportFile: statement.exportFile, terminator: statement.terminator,
       lengthByte: statement.lengthByte, hasParameters: statement.hasParameters, parameters: parameters,
       noReturn: statement.noReturn, banked: statement.banked, refers: statement.refers)

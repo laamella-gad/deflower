@@ -37,7 +37,9 @@ warning: $c007: jmp $c011 (table) goes into data
 warning: $c00c: jsr $1000 (l1000) goes into memory the image doesn't load
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 19 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 16, text 0, typed data 3, plain bytes 0, auto labels 3
 ~~~
 ; called by: load
 l1000 = $1000
@@ -73,4 +75,9 @@ $c007-$c00a code
 $c00a-$c010 code load
 $c010-$c011 code lC010
 $c011-$c013 byte[2] table
+--- test.vs
+al C:c000 .entry
+al C:c006 .message
+al C:c00a .load
+al C:c011 .table
 vvv

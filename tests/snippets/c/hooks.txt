@@ -30,8 +30,10 @@ $c00f code later
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Writing test_out/test.c (0 untranslated)
 Verify test_out/test.asm: 23 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 23, text 0, typed data 0, plain bytes 0, auto labels 1
 ~~~
 // test.c, written by Deflower from test.flo (issue 0158).
 // The instructions are m6502.h's, or plain C where nothing reads the flags
@@ -65,7 +67,7 @@ void later(void) {
 m6502_start:
     lda_mem(0xd012);                                // lda $d012
     if (!n) { M6502_LOOP(0xc012, 7); goto m6502_start; } // bpl later
-    M6502_LOOP(0xc014, 30); entry(); return;        // jmp entry
+    M6502_LOOP(0xc014, 3); entry(); return;         // jmp entry
 }
 
 // A jmp or rts to a computed address: the routine there.
@@ -95,4 +97,8 @@ const unsigned test_segment_count = 1;
 $c000-$c004 code entry
 $c004-$c00f code main
 $c00f-$c017 code later
+--- test.vs
+al C:c000 .entry
+al C:c004 .main
+al C:c00f .later
 vvv

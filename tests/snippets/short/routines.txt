@@ -41,8 +41,10 @@ $c025 byte value
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 37 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $c00e-$c00f
+  code 36, text 0, typed data 1, plain bytes 0, auto labels 6
+gap $c00e-$c00f ; after beq $c00f at $c00c; no references
 ~~~
 
 *=$c000
@@ -96,4 +98,7 @@ $c00f-$c016 code lC00F
 $c016-$c021 code lC016
 $c021-$c025 code lC021
 $c025-$c026 byte value
+--- test.vs
+al C:c000 .entry
+al C:c025 .value
 vvv

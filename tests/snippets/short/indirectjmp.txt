@@ -28,9 +28,11 @@ $c000 code entry
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 8 bytes emitted, 0 differ, 0 virtual, 2 gaps
-gap $c003-$c010
-gap $c012-$c020
+  code 6, text 0, typed data 2, plain bytes 0, auto labels 2
+gap $c003-$c010 ; after jmp ($c010) at $c000; 13 times $ea; no references
+gap $c012-$c020 ; after addr aC010; 14 times $ea; no references
 ~~~
 
 *=$c000
@@ -54,4 +56,6 @@ $c003-$c010 gap
 $c010-$c012 addr aC010
 $c012-$c020 gap
 $c020-$c023 code lC020
+--- test.vs
+al C:c000 .entry
 vvv

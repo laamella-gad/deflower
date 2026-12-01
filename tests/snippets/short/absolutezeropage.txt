@@ -31,7 +31,9 @@ $c000 code entry
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 29 bytes emitted, 0 differ, 3 virtual, 0 gaps
+  code 29, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 
 .virtual $0010
@@ -61,5 +63,11 @@ entry:
 --- test.map
 $0010-$0011 virtual byte counter
 $0011-$0013 virtual byte[2] pair
+$0030-$0032 pointer
+$0040-$0042 pointer
 $c000-$c01d code entry
+--- test.vs
+al C:0010 .counter
+al C:0011 .pair
+al C:c000 .entry
 vvv

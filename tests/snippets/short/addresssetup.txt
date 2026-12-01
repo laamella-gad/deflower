@@ -65,7 +65,9 @@ $033f virtual addr pointer3
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 88 bytes emitted, 0 differ, 6 virtual, 0 gaps
+  code 76, text 0, typed data 0, plain bytes 12, auto labels 3
 ~~~
 
 .virtual $00fb
@@ -142,4 +144,10 @@ $c000-$c004 byte[4] dC000
 $c004-$c008 byte[4] dC004
 $c008-$c00c byte[4] table
 $c00c-$c058 code entry
+--- test.vs
+al C:00fb .pointer
+al C:00fd .number
+al C:033f .pointer3
+al C:c008 .table
+al C:c00c .entry
 vvv

@@ -5,9 +5,11 @@ warning: $247e: jsr $0100 (l0100) goes into memory the image doesn't load
 warning: $248b: jmp $0147 (l0147) goes into memory the image doesn't load
 Writing 1nvader_out/1nvader.asm
 Writing 1nvader_out/1nvader.map
+Writing 1nvader_out/1nvader.vs
 Verify 1nvader_out/1nvader.asm: 87 bytes emitted, 0 differ, 0 virtual, 2 gaps
-gap $081c-$2452
-gap $248e-$257c
+  code 75, text 0, typed data 0, plain bytes 12, auto labels 7
+gap $081c-$2452 ; after jmp $2452 at $0819; no references
+gap $248e-$257c ; after jmp $0147 at $248b; read by $0810 (lda $248d, x), read by $2452 (lda $255d, y)
 ~~~
 ; called by: $247e
 l0100 = $0100
@@ -76,4 +78,7 @@ $080d-$081c code start
 $081c-$2452 gap
 $2452-$248e code l2452
 $248e-$257c gap
+--- 1nvader.vs
+al C:0801 .basic_stub
+al C:080d .start
 vvv

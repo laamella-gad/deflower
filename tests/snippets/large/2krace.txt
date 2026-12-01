@@ -5,9 +5,11 @@ warning: $1163: jsr $0100 (l0100) goes into memory the image doesn't load
 warning: $1173: jmp $013a (l013A) goes into memory the image doesn't load
 Writing 2krace_out/2krace.asm
 Writing 2krace_out/2krace.map
+Writing 2krace_out/2krace.vs
 Verify 2krace_out/2krace.asm: 81 bytes emitted, 0 differ, 0 virtual, 2 gaps
-gap $081c-$1140
-gap $1176-$1239
+  code 69, text 0, typed data 0, plain bytes 12, auto labels 6
+gap $081c-$1140 ; after jmp $1140 at $0819; no references
+gap $1176-$1239 ; after jmp $013a at $1173; read by $0810 (lda $1175, x)
 ~~~
 ; called by: $1163
 l0100 = $0100
@@ -71,4 +73,7 @@ $080d-$081c code start
 $081c-$1140 gap
 $1140-$1176 code l1140
 $1176-$1239 gap
+--- 2krace.vs
+al C:0801 .basic_stub
+al C:080d .start
 vvv

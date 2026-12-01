@@ -3,7 +3,9 @@ tcmine/tcmine.flo
 ^^^
 Writing tcmine_out/tcmine.asm
 Writing tcmine_out/tcmine.map
+Writing tcmine_out/tcmine.vs
 Verify tcmine_out/tcmine.asm: 1984 bytes emitted, 0 differ, 22651 virtual, 0 gaps
+  code 1922, text 20, typed data 42, plain bytes 0, auto labels 87
 ~~~
 ; the KERNAL interrupt handler: cursor, jiffy clock, keyboard
 ; jumped to by: animate_enemies
@@ -1680,4 +1682,129 @@ $d418-$d419 virtual byte sid_vol_filter
 $dc00-$dc01 virtual byte cia1_port_a
 $dc01-$dc02 virtual byte cia1_port_b
 $dc0e-$dc0f virtual byte cia1_timer_a_control
+--- tcmine.vs
+al C:008e .stray_8e
+al C:00da .voice1_music
+al C:00dc .voice2_duration
+al C:00dd .voice1_duration
+al C:00de .voice2_music
+al C:00e4 .air_pointer
+al C:00fa .level_pointer
+al C:00fc .screen_pointer
+al C:00fe .draw_column
+al C:00ff .draw_row
+al C:0314 .irq_vector
+al C:033f .level
+al C:0341 .enemies
+al C:034b .unused_034b
+al C:034c .enemy_steps
+al C:0400 .screen_ram
+al C:07f8 .sprite_pointers
+al C:3238 .animated_chars
+al C:3248 .conveyor_char_1
+al C:3250 .conveyor_char_2
+al C:8407 .jump_table
+al C:c000 .draw_level
+al C:c074 .unused_c074
+al C:c076 .tile_chars_left
+al C:c080 .tile_chars_right
+al C:c08a .unused_c08a
+al C:c0b0 .unused_c0b0
+al C:c0c5 .install_irq
+al C:c0e7 .irq
+al C:c152 .char_animation_bits
+al C:c156 .unused_c156
+al C:c15c .init_player
+al C:c174 .controls
+al C:c175 .read_controls
+al C:c1ce .unused_c1ce
+al C:c1cf .find_player_cell
+al C:c201 .is_wall
+al C:c20f .unused_c20f
+al C:c210 .walk
+al C:c233 .check_walls
+al C:c24b .continue_walk
+al C:c24e .check_floor
+al C:c25e .unused_c25e
+al C:c276 .animate_player
+al C:c2c8 .jump_direction
+al C:c2c9 .jump_step
+al C:c2ca .start_jump
+al C:c2dd .jump
+al C:c2ed .next_jump_step
+al C:c30d .jump_sideways
+al C:c322 .check_landing
+al C:c349 .unused_c349
+al C:c350 .main_loop
+al C:c385 .fall
+al C:c38e .falling
+al C:c38f .not_falling
+al C:c397 .check_jump
+al C:c3a0 .jump_sideways_checked
+al C:c3c1 .jump_direction_controls
+al C:c3ce .jump_height
+al C:c40e .init_draw_pointers
+al C:c417 .unused_c417
+al C:c418 .conveyor
+al C:c41f .check_conveyor
+al C:c43b .check_slope
+al C:c451 .unused_c451
+al C:c459 .unused_c459
+al C:c45b .music_divider
+al C:c45c .tick_music
+al C:c471 .play_music
+al C:c4f4 .init_music
+al C:c51d .items_collected
+al C:c51e .check_pickups
+al C:c535 .check_pickup
+al C:c548 .collect_item
+al C:c550 .die
+al C:c553 .play_level
+al C:c586 .air_divider
+al C:c587 .drain_air
+al C:c591 .drain_air_step
+al C:c5c2 .animate_portal
+al C:c5da .sprite_collisions
+al C:c5db .add_score
+al C:c5fd .check_collisions
+al C:c614 .level_done
+al C:c61a .move_enemies
+al C:c666 .init_enemies
+al C:c6d1 .animation_divider
+al C:c6d2 .animate_enemies
+al C:c707 .check_enemy_collision
+al C:c719 .air_empty
+al C:c71a .drain_air_once
+al C:c750 .count_air_bonus
+al C:c794 .bonus_sound_frequency
+al C:c795 .remove_irq
+al C:c7b1 .add_to_level_pointer
+al C:c7b9 .unused_c7b9
+al C:cffe .sprite4_coords_base
+al C:cfff .frame_counter
+al C:d000 .vic_sprite_coords
+al C:d011 .vic_control_1
+al C:d012 .vic_raster
+al C:d015 .vic_sprite_enable
+al C:d019 .vic_irq_status
+al C:d01a .vic_irq_enable
+al C:d01c .vic_sprite_multicolor
+al C:d01e .vic_sprite_collision
+al C:d400 .voice1_frequency
+al C:d402 .voice1_pulse_width
+al C:d404 .voice1_control
+al C:d405 .voice1_attack_decay
+al C:d407 .voice2_frequency
+al C:d409 .voice2_pulse_width
+al C:d40b .voice2_control
+al C:d40c .voice2_attack_decay
+al C:d40e .voice3_frequency
+al C:d410 .voice3_pulse_width
+al C:d412 .voice3_control
+al C:d413 .voice3_attack_decay
+al C:d418 .sid_vol_filter
+al C:dc00 .cia1_port_a
+al C:dc01 .cia1_port_b
+al C:dc0e .cia1_timer_a_control
+al C:ea31 .kernal_irq
 vvv

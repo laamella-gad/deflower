@@ -594,6 +594,41 @@ proc printData(f: var AssemblyFileFormat, area: Area, address: int, subject: Sub
     f.tabularPrint(".dint", $subject.dwordAt(address))
   f.lastArea = area
 
+const fillRun = 16
+  ## The shortest run of one byte value printed as `.fill` (issue 0176).
+
+proc isFillable(area: Area): bool =
+  area.isData and area.plain and area.dataType in {dtByte, dtUnknown} and not area.isVirtual and
+      area.exported == nil
+
+proc fillLength(address: int, subject: Subject): int =
+  ## The length of the run of one byte value that starts at `address` in
+  ## plain bytes (issue 0176), up to a label, a comment or the array's end,
+  ## or 0 when it is shorter than `fillRun`.
+  let area = subject.peek(address)
+  if not area.isFillable:
+    return 0
+  let value = subject.byteAt(address)
+  var finish = address + 1
+  while finish < memorySize:
+    let next = subject.peek(finish)
+    if not next.isFillable or not subject.continuesArray(subject.peek(finish - 1), finish) or
+        subject.isAnnotated(finish) or subject.byteAt(finish) != value:
+      break
+    inc finish
+  if finish - address >= fillRun: finish - address else: 0
+
+proc printFill(f: var AssemblyFileFormat, address, length: int, subject: Subject) =
+  f.considerReOrg(address)
+  if not f.lastArea.isData or f.lastArea.dataType != subject.peek(address).dataType:
+    f.output.newLine()
+  elif f.output.column != 0:
+    f.output.finishLine()
+  f.output.indent()
+  f.output.print(".fill\t" & $length & ", " & asHexByte(subject.byteAt(address)))
+  f.output.finishLine()
+  f.lastArea = subject.peek(address + length - 1)
+
 # ResultWriter.
 
 proc continuesPrevious(area: Area, address: int, subject: Subject): bool =
@@ -649,6 +684,11 @@ proc write(subject: Subject): AssemblyFileFormat =
     if currentArea == nil:
       result.needsToReOrg = true
     elif currentArea.isData:
+      let length = fillLength(address, subject)
+      if length > 0:
+        result.printFill(address, length, subject)
+        address += length
+        continue
       result.printData(currentArea, address, subject)
     else:
       result.printInstruction(currentArea, subject)

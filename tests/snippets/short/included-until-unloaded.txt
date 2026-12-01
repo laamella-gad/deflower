@@ -19,7 +19,9 @@ $e200 ascii[lengthbyte] title
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 10 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 10, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 ; read by: start
 none_text = $0ace
@@ -37,4 +39,9 @@ title = $e200
 ~~~
 --- test.map
 $c000-$c00a code start
+--- test.vs
+al C:0ace .none_text
+al C:c000 .start
+al C:e14e .direction_commands
+al C:e200 .title
 vvv

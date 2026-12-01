@@ -66,10 +66,10 @@ const atnStates: seq[AtnStateData] = @[
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 6, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 10, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 14, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 18, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 16, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 22, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 25, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 28, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 33, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
   ]),
@@ -96,130 +96,135 @@ const atnStates: seq[AtnStateData] = @[
     AtnEdgeData(kind: atCall, target: 13, rule: 2, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 15, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 14, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atTokens, target: 11, rule: -1, tokens: @[45], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 16, rule: -1, tokens: @[2], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 14, rule: -1, tokens: @[44], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 18, rule: -1, tokens: @[2], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 5, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 17, rule: 2, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atCall, target: 19, rule: 2, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 15, rule: -1, tokens: @[45], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 21, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 20, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 20, rule: -1, tokens: @[3], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 17, rule: -1, tokens: @[45], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 5, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 20, rule: -1, tokens: @[44], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 21, rule: 3, tokens: @[], minimumPrecedence: 0),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 19, rule: -1, tokens: @[45], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 24, rule: -1, tokens: @[4], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 24, rule: -1, tokens: @[3], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 5, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 25, rule: 3, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 27, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 26, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atTokens, target: 23, rule: -1, tokens: @[45], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 27, rule: 5, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atTokens, target: 26, rule: -1, tokens: @[44], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 30, rule: -1, tokens: @[4], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 5, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 26, rule: -1, tokens: @[45], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 30, rule: 3, tokens: @[], minimumPrecedence: 0),
-  ]),
-  AtnStateData(edges: @[
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 32, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 31, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 35, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 34, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 29, rule: -1, tokens: @[45], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 33, rule: -1, tokens: @[5], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 31, rule: -1, tokens: @[44], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 31, rule: 8, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atCall, target: 35, rule: 5, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 38, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 5, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 37, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 36, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 36, rule: -1, tokens: @[6], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 34, rule: -1, tokens: @[45], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 34, rule: 8, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atTokens, target: 36, rule: -1, tokens: @[44], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 40, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 29, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atCall, target: 40, rule: 3, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 39, rule: -1, tokens: @[7], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 37, rule: 8, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atEpsilon, target: 42, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 41, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 41, rule: -1, tokens: @[8], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 29, rule: 8, tokens: @[], minimumPrecedence: 0),
-  ]),
-  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 45, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 44, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 46, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 43, rule: -1, tokens: @[5], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 41, rule: 8, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 48, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 47, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 46, rule: -1, tokens: @[6], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 44, rule: 8, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 50, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 39, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 49, rule: -1, tokens: @[7], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 45, rule: -1, tokens: @[40], minimumPrecedence: -1),
+    AtnEdgeData(kind: atCall, target: 47, rule: 8, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 43, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 51, rule: -1, tokens: @[8], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 47, rule: -1, tokens: @[41], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 43, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 49, rule: -1, tokens: @[42], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 43, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 51, rule: -1, tokens: @[43], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 43, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atCall, target: 39, rule: 8, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 54, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 56, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 58, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 60, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
   ]),
@@ -236,183 +241,208 @@ const atnStates: seq[AtnStateData] = @[
     AtnEdgeData(kind: atEpsilon, target: 53, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 60, rule: 7, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atTokens, target: 59, rule: -1, tokens: @[42], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 53, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 62, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 61, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 61, rule: -1, tokens: @[43], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 53, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 64, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 66, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 65, rule: -1, tokens: @[40], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 63, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 61, rule: -1, tokens: @[9], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 67, rule: -1, tokens: @[41], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 66, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 65, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 63, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 63, rule: -1, tokens: @[10], minimumPrecedence: -1),
+    AtnEdgeData(kind: atCall, target: 70, rule: 7, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 68, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 67, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 65, rule: -1, tokens: @[11], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 70, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 69, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 67, rule: 9, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 72, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 71, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 69, rule: 6, tokens: @[], minimumPrecedence: 0),
-  ]),
-  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 74, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 73, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 71, rule: 12, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atTokens, target: 71, rule: -1, tokens: @[9], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 76, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 75, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 73, rule: -1, tokens: @[12], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 73, rule: -1, tokens: @[10], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 78, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 59, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 77, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 77, rule: -1, tokens: @[13], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 75, rule: -1, tokens: @[11], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 75, rule: 4, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atEpsilon, target: 80, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 79, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 59, rule: -1, tokens: @[14], minimumPrecedence: -1),
+    AtnEdgeData(kind: atCall, target: 77, rule: 9, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 82, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 81, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 79, rule: 6, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 84, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 83, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 81, rule: 12, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 86, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 85, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 87, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 89, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 83, rule: -1, tokens: @[12], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 88, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 69, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 87, rule: -1, tokens: @[13], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 85, rule: 4, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 69, rule: -1, tokens: @[14], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 91, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 82, rule: -1, tokens: @[40], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 80, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 84, rule: -1, tokens: @[2], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 80, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 86, rule: -1, tokens: @[5], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 80, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 88, rule: -1, tokens: @[6], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 80, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 90, rule: -1, tokens: @[7], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 80, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 92, rule: -1, tokens: @[8], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 80, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 95, rule: 8, tokens: @[], minimumPrecedence: 0),
-  ]),
-  AtnStateData(edges: @[
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 96, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 94, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 97, rule: -1, tokens: @[15], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 94, rule: 8, tokens: @[], minimumPrecedence: 0),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 100, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 102, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 101, rule: -1, tokens: @[39], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 93, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 95, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 97, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 99, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 103, rule: -1, tokens: @[38], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 99, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 106, rule: 10, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atEpsilon, target: 101, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 107, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 105, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 92, rule: -1, tokens: @[40], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 108, rule: -1, tokens: @[16], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 90, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 94, rule: -1, tokens: @[2], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 90, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 96, rule: -1, tokens: @[5], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 90, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 98, rule: -1, tokens: @[6], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 90, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 100, rule: -1, tokens: @[7], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 90, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 102, rule: -1, tokens: @[8], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 90, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 105, rule: 8, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 106, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 104, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 107, rule: -1, tokens: @[15], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 104, rule: 8, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 110, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 111, rule: -1, tokens: @[39], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 109, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 105, rule: -1, tokens: @[17], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 113, rule: -1, tokens: @[38], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 109, rule: 11, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atEpsilon, target: 109, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 113, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 115, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atCall, target: 116, rule: 10, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 117, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 115, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 118, rule: -1, tokens: @[16], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 120, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 119, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 121, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 115, rule: -1, tokens: @[17], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 119, rule: 11, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 123, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 125, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 127, rule: -1, tokens: @[], minimumPrecedence: -1),
@@ -421,220 +451,230 @@ const atnStates: seq[AtnStateData] = @[
     AtnEdgeData(kind: atEpsilon, target: 133, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 135, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 137, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 114, rule: -1, tokens: @[18], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 116, rule: -1, tokens: @[19], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 118, rule: -1, tokens: @[20], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 120, rule: -1, tokens: @[21], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 122, rule: -1, tokens: @[22], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 124, rule: -1, tokens: @[23], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 126, rule: -1, tokens: @[24], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 128, rule: -1, tokens: @[25], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 130, rule: -1, tokens: @[26], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 132, rule: -1, tokens: @[27], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 134, rule: -1, tokens: @[28], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 136, rule: -1, tokens: @[29], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 138, rule: -1, tokens: @[30], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 112, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 139, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 141, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 144, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 146, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 143, rule: -1, tokens: @[31], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 140, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 142, rule: 8, tokens: @[], minimumPrecedence: 0),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 145, rule: -1, tokens: @[32], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 140, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 148, rule: 8, tokens: @[], minimumPrecedence: 0),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 140, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 149, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 143, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 145, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 147, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 124, rule: -1, tokens: @[18], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 126, rule: -1, tokens: @[19], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 128, rule: -1, tokens: @[20], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 130, rule: -1, tokens: @[21], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 132, rule: -1, tokens: @[22], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 134, rule: -1, tokens: @[23], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 136, rule: -1, tokens: @[24], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 138, rule: -1, tokens: @[25], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 140, rule: -1, tokens: @[26], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 142, rule: -1, tokens: @[27], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 144, rule: -1, tokens: @[28], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 146, rule: -1, tokens: @[29], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 148, rule: -1, tokens: @[30], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 122, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 151, rule: -1, tokens: @[], minimumPrecedence: -1),
-    AtnEdgeData(kind: atEpsilon, target: 153, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 154, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 156, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 148, rule: 8, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 152, rule: -1, tokens: @[33], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 150, rule: -1, tokens: @[], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 154, rule: -1, tokens: @[34], minimumPrecedence: -1),
+    AtnEdgeData(kind: atTokens, target: 153, rule: -1, tokens: @[31], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 150, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 157, rule: -1, tokens: @[35], minimumPrecedence: -1),
+    AtnEdgeData(kind: atCall, target: 152, rule: 8, tokens: @[], minimumPrecedence: 0),
   ]),
   AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 155, rule: -1, tokens: @[32], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 158, rule: 13, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atEpsilon, target: 150, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 160, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atCall, target: 158, rule: 8, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 150, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
     AtnEdgeData(kind: atEpsilon, target: 159, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 157, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 156, rule: -1, tokens: @[37], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atTokens, target: 161, rule: -1, tokens: @[36], minimumPrecedence: -1),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 158, rule: 13, tokens: @[], minimumPrecedence: 0),
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 164, rule: 9, tokens: @[], minimumPrecedence: 0),
-  ]),
-  AtnStateData(edges: @[
-  ]),
-  AtnStateData(edges: @[
-    AtnEdgeData(kind: atEpsilon, target: 165, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 161, rule: -1, tokens: @[], minimumPrecedence: -1),
     AtnEdgeData(kind: atEpsilon, target: 163, rule: -1, tokens: @[], minimumPrecedence: -1),
   ]),
   AtnStateData(edges: @[
-    AtnEdgeData(kind: atCall, target: 163, rule: 6, tokens: @[], minimumPrecedence: 0),
+    AtnEdgeData(kind: atCall, target: 158, rule: 8, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 162, rule: -1, tokens: @[33], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 160, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 164, rule: -1, tokens: @[34], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 160, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 167, rule: -1, tokens: @[35], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 168, rule: 13, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 170, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 169, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 166, rule: -1, tokens: @[37], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atTokens, target: 171, rule: -1, tokens: @[36], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 168, rule: 13, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 174, rule: 9, tokens: @[], minimumPrecedence: 0),
+  ]),
+  AtnStateData(edges: @[
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atEpsilon, target: 175, rule: -1, tokens: @[], minimumPrecedence: -1),
+    AtnEdgeData(kind: atEpsilon, target: 173, rule: -1, tokens: @[], minimumPrecedence: -1),
+  ]),
+  AtnStateData(edges: @[
+    AtnEdgeData(kind: atCall, target: 173, rule: 6, tokens: @[], minimumPrecedence: 0),
   ]),
 ]
 
 const atnDecisions: seq[AtnDecisionData] = @[
   AtnDecisionData(state: 0, rule: 0, alternatives: @[3, 2], alternativeIds: @[], minimums: @[]),
   AtnDecisionData(state: 6, rule: 1, alternatives: @[9, 8], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 4, rule: 1, alternatives: @[6, 10, 14, 18, 22, 25], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 30, rule: 2, alternatives: @[32, 31], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 31, rule: 2, alternatives: @[35, 34], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 34, rule: 2, alternatives: @[38, 37], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 37, rule: 2, alternatives: @[40, 29], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 42, rule: 3, alternatives: @[44, 46, 48, 50], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 52, rule: 4, alternatives: @[54, 56], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 60, rule: 5, alternatives: @[62, 61], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 61, rule: 5, alternatives: @[64, 63], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 63, rule: 5, alternatives: @[66, 65], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 65, rule: 5, alternatives: @[68, 67], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 67, rule: 5, alternatives: @[70, 69], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 69, rule: 5, alternatives: @[72, 71], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 13, rule: 1, alternatives: @[15, 14], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 19, rule: 1, alternatives: @[21, 20], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 25, rule: 1, alternatives: @[27, 26], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 30, rule: 1, alternatives: @[32, 31], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 35, rule: 1, alternatives: @[37, 36], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 4, rule: 1, alternatives: @[6, 10, 16, 22, 28, 33], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 40, rule: 2, alternatives: @[42, 41], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 41, rule: 2, alternatives: @[45, 44], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 44, rule: 2, alternatives: @[48, 47], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 47, rule: 2, alternatives: @[50, 39], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 52, rule: 3, alternatives: @[54, 56, 58, 60], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 62, rule: 4, alternatives: @[64, 66], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 70, rule: 5, alternatives: @[72, 71], alternativeIds: @[], minimums: @[]),
   AtnDecisionData(state: 71, rule: 5, alternatives: @[74, 73], alternativeIds: @[], minimums: @[]),
   AtnDecisionData(state: 73, rule: 5, alternatives: @[76, 75], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 75, rule: 5, alternatives: @[78, 59], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 79, rule: 6, alternatives: @[81, 83, 85, 87, 89, 91], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 95, rule: 7, alternatives: @[96, 94], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 98, rule: 8, alternatives: @[100, 102], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 108, rule: 9, alternatives: @[110, 109], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 106, rule: 9, alternatives: @[107, 105], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 111, rule: 10, alternatives: @[113, 115, 117, 119, 121, 123, 125, 127, 129, 131, 133, 135, 137], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 149, rule: 11, alternatives: @[151, 153], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 148, rule: 11, alternatives: @[149, 147], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 139, rule: 11, alternatives: @[141, 144, 146], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 158, rule: 12, alternatives: @[160, 159], alternativeIds: @[], minimums: @[]),
-  AtnDecisionData(state: 164, rule: 13, alternatives: @[165, 163], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 75, rule: 5, alternatives: @[78, 77], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 77, rule: 5, alternatives: @[80, 79], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 79, rule: 5, alternatives: @[82, 81], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 81, rule: 5, alternatives: @[84, 83], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 83, rule: 5, alternatives: @[86, 85], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 85, rule: 5, alternatives: @[88, 69], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 89, rule: 6, alternatives: @[91, 93, 95, 97, 99, 101], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 105, rule: 7, alternatives: @[106, 104], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 108, rule: 8, alternatives: @[110, 112], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 118, rule: 9, alternatives: @[120, 119], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 116, rule: 9, alternatives: @[117, 115], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 121, rule: 10, alternatives: @[123, 125, 127, 129, 131, 133, 135, 137, 139, 141, 143, 145, 147], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 159, rule: 11, alternatives: @[161, 163], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 158, rule: 11, alternatives: @[159, 157], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 149, rule: 11, alternatives: @[151, 154, 156], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 168, rule: 12, alternatives: @[170, 169], alternativeIds: @[], minimums: @[]),
+  AtnDecisionData(state: 174, rule: 13, alternatives: @[175, 173], alternativeIds: @[], minimums: @[]),
 ]
 
 const atnRules: seq[AtnRuleData] = @[
   AtnRuleData(start: 0, stop: 1),
   AtnRuleData(start: 4, stop: 5),
-  AtnRuleData(start: 28, stop: 29),
-  AtnRuleData(start: 42, stop: 43),
+  AtnRuleData(start: 38, stop: 39),
   AtnRuleData(start: 52, stop: 53),
-  AtnRuleData(start: 58, stop: 59),
-  AtnRuleData(start: 79, stop: 80),
-  AtnRuleData(start: 93, stop: 94),
-  AtnRuleData(start: 98, stop: 99),
-  AtnRuleData(start: 104, stop: 105),
-  AtnRuleData(start: 111, stop: 112),
-  AtnRuleData(start: 139, stop: 140),
-  AtnRuleData(start: 155, stop: 156),
-  AtnRuleData(start: 162, stop: 163),
+  AtnRuleData(start: 62, stop: 63),
+  AtnRuleData(start: 68, stop: 69),
+  AtnRuleData(start: 89, stop: 90),
+  AtnRuleData(start: 103, stop: 104),
+  AtnRuleData(start: 108, stop: 109),
+  AtnRuleData(start: 114, stop: 115),
+  AtnRuleData(start: 121, stop: 122),
+  AtnRuleData(start: 149, stop: 150),
+  AtnRuleData(start: 165, stop: 166),
+  AtnRuleData(start: 172, stop: 173),
   AtnRuleData(start: 0, stop: 0),
   AtnRuleData(start: 0, stop: 0),
   AtnRuleData(start: 0, stop: 0),
@@ -691,7 +731,7 @@ proc ruleFile(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleStatement(p: var Parser, returnState: int): Node =
-  ## `statement`, line 9
+  ## `statement`, line 10
   p.enter(1, returnState, 0)
   try:
     case p.peek
@@ -706,24 +746,44 @@ proc ruleStatement(p: var Parser, returnState: int): Node =
       result = p.newNode(nkDeflower)
       p.match(result, tkDeflower)
       result.add(ruleImage(p, 13))
+      if p.peek in {tkCOMMENT}:
+        p.match(result, tkCOMMENT)
+      else:
+        p.expect({tkCOMMENT})
       p.match(result, tkNL)
     of tkLoad:
       result = p.newNode(nkLoad)
       p.match(result, tkLoad)
-      result.add(ruleImage(p, 17))
+      result.add(ruleImage(p, 19))
+      if p.peek in {tkCOMMENT}:
+        p.match(result, tkCOMMENT)
+      else:
+        p.expect({tkCOMMENT})
       p.match(result, tkNL)
     of tkInclude:
       result = p.newNode(nkInclude)
       p.match(result, tkInclude)
-      result.add(ruleFileName(p, 21), lbFile)
+      result.add(ruleFileName(p, 25), lbFile)
+      if p.peek in {tkCOMMENT}:
+        p.match(result, tkCOMMENT)
+      else:
+        p.expect({tkCOMMENT})
       p.match(result, tkNL)
     of tkRBrace:
       result = p.newNode(nkEndBlock)
       p.match(result, tkRBrace)
+      if p.peek in {tkCOMMENT}:
+        p.match(result, tkCOMMENT)
+      else:
+        p.expect({tkCOMMENT})
       p.match(result, tkNL)
     of tkHEX, tkINT:
       result = p.newNode(nkLine)
-      result.add(ruleAnnotation(p, 27))
+      result.add(ruleAnnotation(p, 35))
+      if p.peek in {tkCOMMENT}:
+        p.match(result, tkCOMMENT)
+      else:
+        p.expect({tkCOMMENT})
       p.match(result, tkNL)
     else:
       p.fail({tkDeflower, tkLoad, tkInclude, tkRBrace, tkHEX, tkINT, tkCOMMENT,
@@ -733,29 +793,29 @@ proc ruleStatement(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleImage(p: var Parser, returnState: int): Node =
-  ## `image`, line 20
+  ## `image`, line 21
   result = p.newNode(nkImage)
   p.enter(2, returnState, 0)
   try:
-    result.add(ruleFileName(p, 30), lbFile)
+    result.add(ruleFileName(p, 40), lbFile)
     if p.peek in {tkBank}:
       p.match(result, tkBank)
-      result.add(ruleNumber(p, 31), lbBank)
+      result.add(ruleNumber(p, 41), lbBank)
     else:
       p.expect({tkBank})
     if p.peek in {tkAt}:
       p.match(result, tkAt)
-      result.add(ruleNumber(p, 34), lbAddress)
+      result.add(ruleNumber(p, 44), lbAddress)
     else:
       p.expect({tkAt})
     if p.peek in {tkFrom}:
       p.match(result, tkFrom)
-      result.add(ruleNumber(p, 37), lbOffset)
+      result.add(ruleNumber(p, 47), lbOffset)
     else:
       p.expect({tkFrom})
     if p.peek in {tkSize}:
       p.match(result, tkSize)
-      result.add(ruleNumber(p, 29), lbLength)
+      result.add(ruleNumber(p, 39), lbLength)
     else:
       p.expect({tkSize})
   except SyntaxError:
@@ -763,7 +823,7 @@ proc ruleImage(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleFileName(p: var Parser, returnState: int): Node =
-  ## `fileName`, line 25
+  ## `fileName`, line 26
   result = p.newNode(nkFileName)
   p.enter(3, returnState, 0)
   try:
@@ -783,7 +843,7 @@ proc ruleFileName(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleExportName(p: var Parser, returnState: int): Node =
-  ## `exportName`, line 27
+  ## `exportName`, line 28
   result = p.newNode(nkExportName)
   p.enter(4, returnState, 0)
   try:
@@ -799,11 +859,11 @@ proc ruleExportName(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleAnnotation(p: var Parser, returnState: int): Node =
-  ## `annotation`, line 29
+  ## `annotation`, line 30
   result = p.newNode(nkAnnotation)
   p.enter(5, returnState, 0)
   try:
-    result.add(rulePlace(p, 60), lbAt)
+    result.add(rulePlace(p, 70), lbAt)
     if p.peek in {tkVirtual}:
       p.match(result, tkVirtual)
     else:
@@ -818,16 +878,16 @@ proc ruleAnnotation(p: var Parser, returnState: int): Node =
       p.expect({tkRefers})
     if p.peek in {tkScreencode, tkAscii, tkByte, tkWord, tkLong, tkDword,
         tkAddr, tkRta, tkSbyte, tkSword, tkSlong, tkSdword, tkCode}:
-      result.add(ruleDataType(p, 67), lbType)
+      result.add(ruleDataType(p, 77), lbType)
     else:
       p.expect({tkScreencode, tkAscii, tkByte, tkWord, tkLong, tkDword, tkAddr,
           tkRta, tkSbyte, tkSword, tkSlong, tkSdword, tkCode})
     if p.peek in {tkLoad, tkBank, tkAt, tkFrom, tkSize, tkID}:
-      result.add(ruleName(p, 69), lbLabel)
+      result.add(ruleName(p, 79), lbLabel)
     else:
       p.expect({tkLoad, tkBank, tkAt, tkFrom, tkSize, tkID})
     if p.peek in {tkLParen}:
-      result.add(ruleParameters(p, 71))
+      result.add(ruleParameters(p, 81))
     else:
       p.expect({tkLParen})
     if p.peek in {tkNoreturn}:
@@ -836,7 +896,7 @@ proc ruleAnnotation(p: var Parser, returnState: int): Node =
       p.expect({tkNoreturn})
     if p.peek in {tkExport}:
       p.match(result, tkExport)
-      result.add(ruleExportName(p, 75), lbExportFile)
+      result.add(ruleExportName(p, 85), lbExportFile)
     else:
       p.expect({tkExport})
     if p.peek in {tkLBrace}:
@@ -848,7 +908,7 @@ proc ruleAnnotation(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleName(p: var Parser, returnState: int): Node =
-  ## `name`, line 33
+  ## `name`, line 34
   result = p.newNode(nkName)
   p.enter(6, returnState, 0)
   try:
@@ -872,14 +932,14 @@ proc ruleName(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc rulePlace(p: var Parser, returnState: int): Node =
-  ## `place`, line 36
+  ## `place`, line 37
   result = p.newNode(nkPlace)
   p.enter(7, returnState, 0)
   try:
-    result.add(ruleNumber(p, 95), lbStart)
+    result.add(ruleNumber(p, 105), lbStart)
     if p.peek in {tkMinus}:
       p.match(result, tkMinus)
-      result.add(ruleNumber(p, 94), lbEnd)
+      result.add(ruleNumber(p, 104), lbEnd)
     else:
       p.expect({tkMinus})
   except SyntaxError:
@@ -887,7 +947,7 @@ proc rulePlace(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleNumber(p: var Parser, returnState: int): Node =
-  ## `number`, line 37
+  ## `number`, line 38
   result = p.newNode(nkNumber)
   p.enter(8, returnState, 0)
   try:
@@ -903,15 +963,15 @@ proc ruleNumber(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleDataType(p: var Parser, returnState: int): Node =
-  ## `dataType`, line 39
+  ## `dataType`, line 40
   result = p.newNode(nkDataType)
   p.enter(9, returnState, 0)
   try:
-    result.add(ruleTypeName(p, 106))
+    result.add(ruleTypeName(p, 116))
     if p.peek in {tkLBracket}:
       p.match(result, tkLBracket)
       if p.peek in {tkUntil, tkLengthbyte, tkHEX, tkINT}:
-        result.add(ruleSize(p, 109))
+        result.add(ruleSize(p, 119))
       else:
         p.expect({tkUntil, tkLengthbyte, tkHEX, tkINT})
       p.match(result, tkRBracket)
@@ -922,7 +982,7 @@ proc ruleDataType(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleTypeName(p: var Parser, returnState: int): Node =
-  ## `typeName`, line 40
+  ## `typeName`, line 41
   result = p.newNode(nkTypeName)
   p.enter(10, returnState, 0)
   try:
@@ -961,23 +1021,23 @@ proc ruleTypeName(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleSize(p: var Parser, returnState: int): Node =
-  ## `size`, line 43
+  ## `size`, line 44
   p.enter(11, returnState, 0)
   try:
     case p.peek
     of tkUntil:
       result = p.newNode(nkUntil)
       p.match(result, tkUntil)
-      result.add(ruleNumber(p, 142), lbTerminator)
+      result.add(ruleNumber(p, 152), lbTerminator)
     of tkLengthbyte:
       result = p.newNode(nkLengthByte)
       p.match(result, tkLengthbyte)
     of tkHEX, tkINT:
       result = p.newNode(nkCount)
-      result.add(ruleNumber(p, 148))
+      result.add(ruleNumber(p, 158))
       while p.more(result, {tkStar, tkPlus}, {tkRBracket}):
         p.matchSet(result, {tkStar, tkPlus}, lbOp)
-        result.add(ruleNumber(p, 148))
+        result.add(ruleNumber(p, 158))
     else:
       p.fail({tkUntil, tkLengthbyte, tkHEX, tkINT})
   except SyntaxError:
@@ -985,28 +1045,28 @@ proc ruleSize(p: var Parser, returnState: int): Node =
   p.leave()
 
 proc ruleParameters(p: var Parser, returnState: int): Node =
-  ## `parameters`, line 49
+  ## `parameters`, line 50
   result = p.newNode(nkParameters)
   p.enter(12, returnState, 0)
   try:
     p.match(result, tkLParen)
-    result.add(ruleParameter(p, 158))
+    result.add(ruleParameter(p, 168))
     while p.more(result, {tkComma}, {tkRParen}):
       p.match(result, tkComma)
-      result.add(ruleParameter(p, 158))
+      result.add(ruleParameter(p, 168))
     p.match(result, tkRParen)
   except SyntaxError:
     p.recover(result)
   p.leave()
 
 proc ruleParameter(p: var Parser, returnState: int): Node =
-  ## `parameter`, line 50
+  ## `parameter`, line 51
   result = p.newNode(nkParameter)
   p.enter(13, returnState, 0)
   try:
-    result.add(ruleDataType(p, 164))
+    result.add(ruleDataType(p, 174))
     if p.peek in {tkLoad, tkBank, tkAt, tkFrom, tkSize, tkID}:
-      result.add(ruleName(p, 163), lbLabel)
+      result.add(ruleName(p, 173), lbLabel)
     else:
       p.expect({tkLoad, tkBank, tkAt, tkFrom, tkSize, tkID})
   except SyntaxError:
@@ -1017,26 +1077,28 @@ const followSets: array[14, set[TokenKind]] = [
   {tkEOF}, # file
   {tkEOF, tkDeflower, tkLoad, tkInclude, tkRBrace, tkHEX, tkINT, tkCOMMENT,
       tkNL}, # statement
-  {tkEOF, tkNL}, # image
-  {tkEOF, tkBank, tkAt, tkFrom, tkSize, tkNL}, # fileName
-  {tkEOF, tkLBrace, tkNL}, # exportName
-  {tkEOF, tkNL}, # annotation
+  {tkEOF, tkCOMMENT, tkNL}, # image
+  {tkEOF, tkBank, tkAt, tkFrom, tkSize, tkCOMMENT, tkNL}, # fileName
+  {tkEOF, tkLBrace, tkCOMMENT, tkNL}, # exportName
+  {tkEOF, tkCOMMENT, tkNL}, # annotation
   {tkEOF, tkNoreturn, tkExport, tkLBrace, tkLParen, tkComma, tkRParen,
-      tkNL}, # name
+      tkCOMMENT, tkNL}, # name
   {tkEOF, tkLoad, tkBank, tkAt, tkFrom, tkSize, tkVirtual, tkBanked, tkRefers,
       tkNoreturn, tkExport, tkLBrace, tkScreencode, tkAscii, tkByte, tkWord,
       tkLong, tkDword, tkAddr, tkRta, tkSbyte, tkSword, tkSlong, tkSdword,
-      tkCode, tkLParen, tkID, tkNL}, # place
+      tkCode, tkLParen, tkID, tkCOMMENT, tkNL}, # place
   {tkEOF, tkLoad, tkBank, tkAt, tkFrom, tkSize, tkVirtual, tkBanked, tkRefers,
       tkNoreturn, tkExport, tkLBrace, tkMinus, tkRBracket, tkScreencode,
       tkAscii, tkByte, tkWord, tkLong, tkDword, tkAddr, tkRta, tkSbyte, tkSword,
-      tkSlong, tkSdword, tkCode, tkStar, tkPlus, tkLParen, tkID, tkNL}, # number
+      tkSlong, tkSdword, tkCode, tkStar, tkPlus, tkLParen, tkID, tkCOMMENT,
+      tkNL}, # number
   {tkEOF, tkLoad, tkBank, tkAt, tkFrom, tkSize, tkNoreturn, tkExport, tkLBrace,
-      tkLParen, tkComma, tkRParen, tkID, tkNL}, # dataType
+      tkLParen, tkComma, tkRParen, tkID, tkCOMMENT, tkNL}, # dataType
   {tkEOF, tkLoad, tkBank, tkAt, tkFrom, tkSize, tkNoreturn, tkExport, tkLBrace,
-      tkLBracket, tkLParen, tkComma, tkRParen, tkID, tkNL}, # typeName
+      tkLBracket, tkLParen, tkComma, tkRParen, tkID, tkCOMMENT,
+      tkNL}, # typeName
   {tkEOF, tkRBracket}, # size
-  {tkEOF, tkNoreturn, tkExport, tkLBrace, tkNL}, # parameters
+  {tkEOF, tkNoreturn, tkExport, tkLBrace, tkCOMMENT, tkNL}, # parameters
   {tkEOF, tkComma, tkRParen}] # parameter
 
 const ruleNames = ["file", "statement", "image", "fileName", "exportName",

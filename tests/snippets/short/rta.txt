@@ -30,7 +30,9 @@ $c019-$c01d byte
 warning: $c00f: rta $c019 (lC019) goes into data
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 29 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 19, text 0, typed data 6, plain bytes 4, auto labels 3
 ~~~
 
 *=$c000
@@ -64,4 +66,7 @@ $c00b-$c011 rta[3] handlers
 $c011-$c015 code lC011
 $c015-$c019 code lC015
 $c019-$c01d byte[4] lC019
+--- test.vs
+al C:c000 .entry
+al C:c00b .handlers
 vvv

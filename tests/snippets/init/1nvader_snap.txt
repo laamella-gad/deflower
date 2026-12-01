@@ -5,8 +5,7 @@
 ; $01 = $37: BASIC in, KERNAL in, I/O in
 ; CPU: PC $4395 A $60 X $01 Y $27 SP $f2 P $24
 ; stack $01f3-$0200: 81 43 68 20 46 e1 e9 a7 a7 79 a6 9c e3
-; top of stack as a jsr return address: $4382
-; top of stack as an interrupt's return address: $6843
+; $01f3: return address $4382, after the jsr $4395 at $437f (a guess)
 ; IRQ $0314 -> $ea7e (ROM)
 ; BRK $0316 -> $fe66 (ROM)
 ; NMI $0318 -> $fec1 (ROM)
@@ -17,6 +16,7 @@
 ; BASIC program $0801-$257c, SYS 2061 ($080d)
 deflower 1nvader_snap.vsf
 $4395 code snapshot_pc
+$4382 code return_4382
 $1699-$2000 virtual byte untouched_1699
 $2800-$3205 virtual byte untouched_2800
 $32d4-$4000 virtual byte untouched_32d4

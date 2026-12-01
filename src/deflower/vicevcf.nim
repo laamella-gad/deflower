@@ -12,6 +12,10 @@ type
   Header* = object
     machineName*: string
     version*: Version
+      ## The snapshot format's version.
+    viceVersion*: string
+      ## The VICE that wrote it, like "3.9.0", with its revision; empty for
+      ## a format 1.x snapshot, which doesn't say.
 
   ModuleKind* = enum
     mkUnhandled, mkC64Mem, mkMainCpu, mkVicII, mkCia
@@ -147,8 +151,10 @@ proc readHeader(reader: var Reader): Header =
   # has to be put back.
   const expectedViceVersion = "VICE Version\x1a"
   if paddedString(reader.getBytes(expectedViceVersion.len), -1) == expectedViceVersion:
-    discard reader.readDword()
-    discard reader.readDword()
+    let numbers = reader.getBytes(4)
+    let revision = reader.readDword()
+    result.viceVersion = $numbers[0] & "." & $numbers[1] & "." & $numbers[2] &
+        (if numbers[3] != 0: "." & $numbers[3] else: "") & (if revision != 0: " r" & $revision else: "")
   else:
     reader.position -= expectedViceVersion.len
 

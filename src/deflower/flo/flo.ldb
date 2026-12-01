@@ -5,13 +5,14 @@ grammar Flo;
 
 file        : statement* EOF ;
 
-// One statement per line. A comment attaches to the next annotation line.
+// One statement per line. A comment on a line of its own attaches to the
+// next annotation line, one after an annotation to that line.
 statement   : COMMENT? NL                                    # blank
-            | 'deflower' image NL                            # deflower
-            | 'load' image NL                                # load
-            | 'include' file=fileName NL                     # include
-            | '}' NL                                         # endBlock
-            | annotation NL                                  # line
+            | 'deflower' image COMMENT? NL                   # deflower
+            | 'load' image COMMENT? NL                       # load
+            | 'include' file=fileName COMMENT? NL            # include
+            | '}' COMMENT? NL                                # endBlock
+            | annotation COMMENT? NL                         # line
             ;
 
 // A file to load into memory: a .prg at its own address unless 'at' says

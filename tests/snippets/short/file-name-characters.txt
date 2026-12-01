@@ -29,7 +29,9 @@ $c100 flash
 Writing test_out/vice-snapshot-20261105081036.asm
 Writing test_out/table-1.bin
 Writing test_out/vice-snapshot-20261105081036.map
+Writing test_out/vice-snapshot-20261105081036.vs
 Verify test_out/vice-snapshot-20261105081036.asm: 12 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 8, text 0, typed data 0, plain bytes 4, auto labels 0
 ~~~
 
 *=$c000
@@ -53,4 +55,8 @@ flash:
 $c000-$c004 code start
 $c004-$c008 byte[4] export table-1.bin table
 $c100-$c104 code flash
+--- vice-snapshot-20261105081036.vs
+al C:c000 .start
+al C:c004 .table
+al C:c100 .flash
 vvv

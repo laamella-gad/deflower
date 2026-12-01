@@ -19,7 +19,9 @@ start:
 ^^^
 Writing test_out/main.asm
 Writing test_out/main.map
+Writing test_out/main.vs
 Verify test_out/main.asm: 7 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 4, text 0, typed data 3, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -36,4 +38,7 @@ table:
 --- main.map
 $c000-$c004 code start
 $c010-$c013 byte[3] table
+--- main.vs
+al C:c000 .start
+al C:c010 .table
 vvv

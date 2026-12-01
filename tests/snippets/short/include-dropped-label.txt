@@ -37,7 +37,9 @@ $c100 new_name
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 25 bytes emitted, 0 differ, 42 virtual, 0 gaps
+  code 25, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 
 .virtual $4110
@@ -84,4 +86,11 @@ $c000-$c019 code start
 $ca20-$ca24 virtual byte[4] name_buffer
 $ca28-$ca30 virtual byte[8] neighbour_y
 $ca30-$ca40 virtual byte[16] scratch
+--- test.vs
+al C:4110 .walkable_tiles
+al C:c000 .start
+al C:c100 .new_name
+al C:ca20 .name_buffer
+al C:ca28 .neighbour_y
+al C:ca30 .scratch
 vvv

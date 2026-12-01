@@ -1,0 +1,71 @@
+>>> Issue 0108: each verify gap line says what is known about it: dead code
+after a jmp, a table read through an indexed operand just below it, and
+padding. <<<
+*=$c000
+		ldx #4
+loop:
+		lda table - 1, x
+		sta $0400, x
+		dex
+		bne loop
+		jmp done
+		lda #1
+		sta $d020
+		rts
+done:
+		rts
+table:
+		.byte 1, 2, 3, 4
+limit:
+		.word $1234
+		.byte 0, 0, 0, 0, 0, 0
+===
+deflower test.prg
+$c000 code start
+$c019 word limit
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 17 bytes emitted, 0 differ, 0 virtual, 3 gaps
+  code 15, text 0, typed data 2, plain bytes 0, auto labels 2
+gap $c00e-$c014 ; after jmp $c014 at $c00b; decodes to 3 instructions up to rts at $c013; no references
+gap $c015-$c019 ; after rts at $c014; read by $c002 (lda $c014, x)
+gap $c01b-$c021 ; after word limit; 6 zeroes; no references
+~~~
+
+*=$c000
+
+start:
+		ldx #$04
+; jumped to by: start
+lC002:
+		lda lC014, x
+		sta $0400, x
+		dex 
+		bne lC002
+		jmp lC014
+*=$c014
+
+; jumped to by: start
+; read by: start
+lC014:
+		rts 
+*=$c019
+
+limit:
+		.word	$1234
+~~~
+--- test.map
+$0401-$0405 indexed by $c005 with x $01-$04, 4 bytes
+$c000-$c00e code start
+$c00e-$c014 gap
+$c014-$c015 code lC014
+$c015-$c019 indexed by $c002 with x $01-$04, 4 bytes
+$c015-$c019 gap
+$c019-$c01b word limit
+$c01b-$c021 gap
+--- test.vs
+al C:c000 .start
+al C:c019 .limit
+vvv

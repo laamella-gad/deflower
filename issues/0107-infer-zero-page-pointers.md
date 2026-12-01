@@ -1,7 +1,6 @@
 ---
 title: Find address setups into zero-page pointers that aren't declared as addr
-status: open
-priority: medium
+status: done
 labels: enhancement
 ---
 
@@ -23,3 +22,15 @@ The code tells which zero-page pairs are pointers: an instruction with `(zp), y`
 - `--verify` or the map lists the pointers found, so they can be named in the `.flo` file.
 
 Done when: `bigmac` from a fresh skeleton labels `$4e1f` from the setup at `$2465`, with `#<`/`#>` on the immediates, without a `.flo` line for `$fd`.
+
+## Closing note
+
+`finders.findZeroPagePointers` collects the zero-page pairs used through `(zp), y` or `(zp, x)` (not `$ff`, whose
+pair wraps) that no data line of the file's own types (an included line, like `c64_zeropage.flo`'s virtual bytes,
+doesn't count). `findAddressSetups` takes them as `addr`s; the finder already allowed both orders. A built address
+in a gap now gets a `d` label too, printed as a define. The map lists the pointers (`$00fd-$00ff pointer`).
+
+`bigmac` from a fresh skeleton doesn't trace `$2465` (that needs the stack entries of 0104); with `$6768`, `$4aaf`
+and `$4b0f` code lines added it prints `lda #>d4E1F` / `lda #<d4E1F` and verifies. Snippet
+`short/zeropage-pointer-setup.txt`.
+

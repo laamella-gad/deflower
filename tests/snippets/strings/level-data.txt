@@ -1,0 +1,13 @@
+>>> Small numbers read as screen codes are letters, but not words: bigmac's level data gives no candidates, its screen texts do (issue 0112). <<<
+bigmac/bigmac.vsf $4d85-$66a0 $0ebb-$0f00 $6800-$68a6
+^^^
+$0ebb-$0ecc screencode  "$ [$ closedplayer"
+$0ecf-$0ee9 screencode  "game over  players  1 or 2"
+$0eec-$0f00 screencode  "joystick or keyboard"
+
+$6814-$6833 screencode  "press fire or space to continue"
+$6860-$686d ascii  "s:highscorebm"
+$6876-$687c screencode  "player"
+$687f-$688e screencode  "input your name"
+$6892-$68a2 screencode  "the top 5 heroes"
+vvv

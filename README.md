@@ -29,6 +29,7 @@ deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]
 deflower --dump <file> [<options>] <start>-<end> ..
 deflower --dump <file.vsf> vic|colour
 deflower --find <file> [<options>] <address or bytes> [in <start>-<end> ..]
+deflower --info <file.vsf>
 deflower --strings <file> [<options>] [<start>-<end> ..] [min <n>]
 deflower --help
 ```
@@ -43,7 +44,8 @@ The exit code is 0 on success, 1 when a run has errors or doesn't verify (or `--
 
 Runs the `.flo` file: every `deflower` line in it is a run that loads a binary (and the files of its `load` lines), applies the annotations and traces the code. Each run writes into the `.flo` file's own output directory next to it, named after it: `game.flo` writes into `game_out/`. The directory is cleared first, so files of a renamed binary or a removed `export` don't stay behind; the output of other `.flo` files in the same directory is left alone, each in its own `<name>_out/`. An `out/` directory older versions wrote is left alone; delete it by hand. Inside it:
 - `<binary>.asm`, the disassembly (see [The output](#the-output));
-- `<binary>.map`, the memory map: one line per code run (split at routine labels, not at local `_` ones), per array and per gap, e.g. `$c007-$c009 word table`;
+- `<binary>.map`, the memory map: one line per code run (split at routine labels, not at local `_` ones), per array and per gap, e.g. `$c007-$c009 word table`, per zero-page pointer no line declares (`$00fb-$00fd pointer`), and per array a loop indexes, as a suggestion (`$097e-$09f6 indexed by $3c60 with x $00-$77, 120 bytes`: x counted up from a constant to a `cpx` constant, or down to 0 with `bne` or `bpl`, and an indexed access inside; left out when one array other than a skeleton's `untouched_`/`unused_` range covers it already);
+- `<binary>.vs`, a VICE monitor label file: one `al C:c000 .start` line per label of the `.flo` files the output prints and per banked name it uses (not the auto labels or the `_` locals, which repeat); load it with `ll "game_out/game.vs"` in the monitor, or `x64sc -moncommands game_out/game.vs`;
 - the exported binaries (`export` on a data line).
 
 A run with errors (an area conflict, say) writes no `.asm`. Besides those, a run prints only warnings, errors, and the files it writes.
@@ -54,11 +56,12 @@ After writing each `.asm`, reassembles it with Deflower's built-in assembler and
 
 ```
 Verify game_out/game.asm: 13 bytes emitted, 1 differ, 48 virtual, 1 gap
+  code 9, text 0, typed data 4, plain bytes 0, auto labels 2
 differ $c001 expected $07 got $08
-gap $c00d-$c010
+gap $c00d-$c010 ; after rts at $c00c; 3 zeroes; no references
 ```
 
-The first 10 differences are listed. A gap is loaded memory that no area covers; the `gap` lines can be pasted into the `.flo` file. An included virtual area left out as unused still counts as covered. The exit code is 1 when anything differs or there is a gap.
+The second line breaks the loaded bytes that aren't virtual down into code, text (`screencode`, `ascii`), typed data and plain bytes (untyped ranges and `byte` ranges without a size, which only cover memory: the ones to look at next), and counts the auto labels (`lXXXX`, `dXXXX`, `aXXXX`). The first 10 differences are listed. A gap is loaded memory that no area covers; its range can be pasted into the `.flo` file. After the `;` comes what is known about it: the flow end or data right before it, a label on it, a fill of one value (`3 zeroes`, `13 times $ea`), what its bytes decode to as legal instructions from its start (up to a `jmp`, `rts` or `rti` in it, or filling it), and the instructions, `addr`/`rta` values and address setups that refer into it, an indexed operand just below it counting (`read by $c5ef (lda $c5fb, x)`), or `no references`. An included virtual area left out as unused still counts as covered. The exit code is 1 when anything differs or there is a gap.
 
 ### Watching: `--watch`
 
@@ -84,16 +87,16 @@ Also writes each run as C, for porting the program: `<binary>.c` next to its `.a
 - The other labels are `#define`s of their addresses, renamed where they clash with C or its library (`int_`, `abort_`).
 - The loaded memory that isn't virtual follows as arrays, with `<binary>_segments`; `m6502_load(<binary>_segments, <binary>_segment_count)` copies them into memory. A region the `.flo` file exports is an array of its own, read from its file: with oscar64's `#embed`, else from `<file>.h`, its bytes as C, which the run writes next to it (`charset.bin` gives `charset.h`).
 - What the C can't express is `UNTRANSLATED(address, "<instruction>")`, which calls the port's `m6502_untranslated`: an instruction whose opcode the code writes, an unstable illegal opcode, `brk`, a `jsr` or jump into loaded memory that isn't code, and a fall into memory that isn't code. `<binary>_goto` calls it for an address without a routine.
-- Hooks: a branch or `jmp` back, a tail call to a routine before it too, first runs `M6502_LOOP(address, cycles)`, with the cycles of the instructions from the target up to the jump, once each: a port can wait for a frame there, or count. A `txs` after `ldx #imm` (with only instructions that leave `x` alone in between, like `sei`) runs `M6502_RESET_STACK(address)` with the instruction after it, where a port can unwind the C stack (with `longjmp`) and call `<binary>_goto(address)`. Both are nothing unless the port defines them before including `m6502.h`.
+- Hooks: a branch or `jmp` back, a tail call to a routine before it too, first runs `M6502_LOOP(address, cycles)`, with the cycles of the instructions from the target up to the jump, once each (for a tail call only the jump's own): a port can wait for a frame there, or count. A `txs` after `ldx #imm` (with only instructions that leave `x` alone in between, like `sei`) runs `M6502_RESET_STACK(address)` with the instruction after it, where a port can unwind the C stack (with `longjmp`) and call `<binary>_goto(address)`. Both are nothing unless the port defines them before including `m6502.h`.
 
 Decimal mode is the NMOS 6502's; cycles aren't counted otherwise. Tail calls (a jump to another routine) only keep the C stack flat when the compiler makes them jumps, as oscar64 and gcc `-O2` do. Under oscar64, `MEM` is the C64's own memory, so the program's zero page and the compiler's share it, and a whole snapshot doesn't fit next to the compiled code: the port moves what it needs. Elsewhere `MEM` is a 64K array; define `MEM` before including `m6502.h` to hook I/O.
 
 ### Starting: `--init`
 
 Takes a `.vsf` VICE snapshot, a `.prg`, a `.bin` or a `.crt` and writes a `.flo` skeleton next to it, `<file without extension>.flo`. It won't overwrite an existing `.flo` file. The skeleton holds:
-- the facts, as `;` comments. For a snapshot: the banking, the CPU registers, the stack, the IRQ/BRK/NMI vectors (and the hardware vectors while the KERNAL is banked out), each marked ROM, RAM or untouched RAM, changed KERNAL vectors, the video setup (VIC bank, mode, screen, character set or bitmap, sprites), the interrupt sources, the BASIC program and its `SYS`, and a patched CHRGET. For a `.prg` or `.bin`: the load range and the `SYS` of a BASIC stub. For a `.crt`: the hardware type and name, the banking its EXROM and GAME lines start with, the banks, the chips of the bank loaded and its load range, the cold and warm start of a `CBM80` header at `$8000`, and the hardware vectors when it loads `$fffa-$ffff`. The video and VIC interrupts are only read from x64sc snapshots of VICE 3.x;
+- the facts, as `;` comments. For a snapshot: the banking, the CPU registers, the stack and the frames read from it (in an IRQ or NMI handler, the bytes it pushed so far, the KERNAL's and the interrupted PC; then each return address that follows a `jsr` in RAM, a guess), the IRQ/BRK/NMI vectors (and the hardware vectors while the KERNAL is banked out), each marked ROM, RAM or untouched RAM, changed KERNAL vectors, the video setup (VIC bank, mode, screen, character set or bitmap, sprites), the interrupt sources, the BASIC program and its `SYS`, and a patched CHRGET. For a `.prg` or `.bin`: the load range and the `SYS` of a BASIC stub. For a `.crt`: the hardware type and name, the banking its EXROM and GAME lines start with, the banks, the chips of the bank loaded and its load range, the cold and warm start of a `CBM80` header at `$8000`, and the hardware vectors when it loads `$fffa-$ffff`. The video and VIC interrupts are only read from x64sc snapshots of VICE 3.x;
 - the `deflower` line, with the options given;
-- `code` lines for the entry points found (`snapshot_pc`, `irq`, `nmi`, `cold_start`, `reset`, ...), except those in ROM, the zero page, untouched memory or, for a `.crt`, memory it doesn't load;
+- `code` lines for the entry points found (`snapshot_pc`, `interrupted`, `return_xxxx`, `irq`, `nmi`, `cold_start`, `reset`, ...), except those in ROM, the zero page, untouched memory or, for a `.crt`, memory it doesn't load;
 - `untouched_xxxx` ranges from `$0400` up that still hold VICE's power-on pattern, and `unused_xxxx` ranges that hold only zeroes. Deflower warns when an instruction refers into one of them, as that range is in use after all;
 - the includes that match the banking.
 
@@ -101,9 +104,18 @@ Takes a `.vsf` VICE snapshot, a `.prg`, a `.bin` or a `.crt` and writes a `.flo`
 
 Prints the range as hex, 16 bytes a line from its start, then as PETSCII and as screen codes. Both text columns read the bytes with the lower/upper case character set and show every character that has a printable counterpart (letters, digits, punctuation, `£↑←`, reversed or not), graphics and control codes as `.`. Memory the file doesn't load shows as `..`.
 
-For a snapshot, `--dump <file.vsf> vic` prints the 64 VIC registers (`$d000-$d03f`, as last written), 16 a line, and `--dump <file.vsf> colour` the colour RAM (`$d800-$dbe7`): a line of 40 hex digits, the colour of each character, for each of the 25 screen rows. Both read the snapshot's `VIC-II` module (x64sc, VICE 3.x, version 1.3) and fail for any other.
+For a snapshot, `--dump <file.vsf> vic` prints the VIC registers `$d000-$d02e` as last written (the rest are unused), one a line with its name and what it says: the mode, the sprites a bit register holds, the interrupt sources, the colour names, and the screen and charset or bitmap addresses `$d018` selects, absolute in the VIC bank CIA2 selects (`bank + $xxxx` without a `CIA2` module), as `--init` gives them:
 
-`--dump`, `--find` and `--strings` take any number of ranges, a blank line between the lines of two ranges. An argument may hold several, and a `gap` word in front of a range is skipped, so the `gap` lines of a verify report paste as they are, in quotes for the shell: `deflower --dump game.prg 'gap $5023-$5126 gap $5b2f-$5b38'`.
+```
+$d011 $3b control 1: multicolor bitmap, display on, 25 rows, y scroll 3
+$d012 $5f raster: line $05f
+$d018 $1d memory: screen $4400, bitmap $6000
+$d020 $00 border colour: black
+```
+
+`--dump <file.vsf> colour` prints the colour RAM (`$d800-$dbe7`): a line of 40 hex digits, the colour of each character, for each of the 25 screen rows. Both read the snapshot's `VIC-II` module (x64sc, VICE 3.x, version 1.3) and fail for any other.
+
+`--dump`, `--find` and `--strings` take any number of ranges, a blank line between the lines of two ranges. An argument may hold several, and a `gap` word in front of a range is skipped, as is a `;` and what follows it, so the `gap` lines of a verify report paste as they are, in quotes for the shell: `deflower --dump game.prg 'gap $5023-$5126 gap $5b2f-$5b38'`.
 
 ### Searching: `--find`
 
@@ -111,9 +123,24 @@ Searches the file's memory, or the ranges after `in`, and prints each hit's addr
 - One number above 255, or one hex number of 3 or 4 digits, is an address. It is found as a word (`addr`), as the address minus one (`rta`, an `rts` dispatch table), and as a low and a high byte at the same index in two tables 2 to 256 bytes apart (`lo/hi`).
 - Anything else is a byte sequence, in one argument or several: `--find game.prg '$a9 $00 $8d'` or `--find game.prg '$a9' '$00' '$8d'`.
 
+### A snapshot's state: `--info`
+
+Sums up a VICE snapshot without writing a `.flo` file: the machine, the snapshot format and the VICE that wrote it (unknown for a format 1.x one), the CPU registers with the flags (`NV-BDIZC`, a set one in capitals), the processor port and what it banks in, the cartridge lines, the VIC (bank, mode, screen and charset or bitmap, colours, sprites, interrupts; the registers one by one are `--dump <file.vsf> vic`), the CIA ports and interrupt sources, and the modules read and not read, with their versions:
+
+```
+3dgolf_snap.vsf: VICE snapshot of a C64SC, format 2.0, VICE 3.9.0 r45460
+CPU: PC $2ef7 A $37 X $ff Y $00 SP $f8 P $20 nv-bdizc
+memory: $00 = $2f, $01 = $06: BASIC out, KERNAL in, I/O in; EXROM 0, GAME 0
+VIC: bank 1 ($4000-$7fff), multicolor bitmap, screen $4400, bitmap $6000, display on, border light grey, background white, sprites on: 0, 1, 2, 3, 4, 5, 6, 7, interrupts: raster at line $05f
+CIA1: port A $7f (direction $ff), port B $00 (direction $00), IRQ sources: timer A
+CIA2: port A $96 (direction $3f), port B $00 (direction $00), NMI sources: none
+read: MAINCPU 1.4, C64MEM 0.1, CIA1 2.5, CIA2 2.5, VIC-II 1.3
+not read: C64CART 0.1, SID 1.5, ...
+```
+
 ### Finding text: `--strings`
 
-Lists the stretches that read as PETSCII (`ascii`) or screen codes (`screencode`): at least 6 characters besides spaces (or `min <n>`), at least half of them letters and half of them different, the letters in one case apart from a capital starting a word. Each prints as a line to paste into the `.flo` file, then the text:
+Lists the stretches that read as PETSCII (`ascii`) or screen codes (`screencode`): at least 6 characters besides spaces (or `min <n>`), at least half of them letters and half of them different (or 10 different), the letters in one case apart from a capital starting a word, and letters that read like words: enough vowels, a vowel in each word but a short abbreviation, no punctuation inside a word but `'-.,/:`, no four vowels or unlikely consonants in a row, no `q` without a `u`, and no short run of letters repeated, which tables of small numbers (screen codes `$01`-`$1a` are letters) break. Three spaces end a text, so a padded screen line gives its texts one by one. Each prints as a line to paste into the `.flo` file, then the text:
 - `$c100 ascii[until $00]` when it ends in `$00` or `$ff`;
 - `$c100 ascii[lengthbyte]` when its length comes before it;
 - `$c100-$c10c ascii` otherwise.
@@ -236,7 +263,7 @@ Putting `code` lines in a file other `.flo` files include is bad design. A `code
 
 ### `; text` or `# text`
 
-A comment, on a line of its own (not after an annotation). It is printed above the next annotation line's address in the output; consecutive comment lines stay together.
+A comment, on a line of its own or after the last part of any line. On a line of its own it is printed above the next annotation line's address in the output; consecutive comment lines stay together. After an annotation line it belongs to that line, printed after the comment lines above it: `$c000 code start ; entry point`. After a `{` line it goes onto the base address, as one above it does; two lines on one address keep both their comments. After a `deflower`, `load`, `include` or `}` line it is only a note in the `.flo` file.
 
 ### Annotation lines
 
@@ -252,7 +279,7 @@ The parts come in exactly this order, each at most once:
 - **type**:
   - `screencode` or `ascii`: text. It prints as `.text`: `screencode` in Commodore screen codes (64tass's `"screen"` encoding), `ascii` in Commodore ASCII (64tass's `"none"`); as `.null` when sized by `[until $00]` and as `.ptext`, on one line, when sized by `[lengthbyte]`.
   - `byte`, `word`, `long` (24 bits), `dword`.
-  - `addr`: a 16-bit address, printed as `.addr` with the label of the address it holds. Code that stores both halves of a constant address into an `addr` (four instructions in a row: an immediate load and a store per half) labels that address and prints the loads as `#<label` and `#>label`.
+  - `addr`: a 16-bit address, printed as `.addr` with the label of the address it holds. Code that stores both halves of a constant address into an `addr` (four instructions in a row: an immediate load and a store per half) labels that address, even in a gap, and prints the loads as `#<label` and `#>label`. A zero-page pair that code uses through `(zp), y` or `(zp, x)` counts as an `addr` without a line, unless a line of the file's own types either byte otherwise; the map lists these pointers.
   - `rta`: a 16-bit address minus one, as an `rts` dispatch table holds it: printed as `.rta` with the label of the address plus one, which is traced as code.
   - `sbyte`, `sword`, `slong`, `sdword`: signed numbers, printed as `.char`, `.sint`, `.lint` and `.dint`, e.g. `.char -3`.
   - `code`: an entry point to trace from; any `[size]` is ignored.
@@ -324,13 +351,14 @@ grammar Flo;
 
 file        : statement* EOF ;
 
-// One statement per line. A comment attaches to the next annotation line.
+// One statement per line. A comment on a line of its own attaches to the
+// next annotation line, one after an annotation to that line.
 statement   : COMMENT? NL                                    # blank
-            | 'deflower' image NL                            # deflower
-            | 'load' image NL                                # load
-            | 'include' file=fileName NL                     # include
-            | '}' NL                                         # endBlock
-            | annotation NL                                  # line
+            | 'deflower' image COMMENT? NL                   # deflower
+            | 'load' image COMMENT? NL                       # load
+            | 'include' file=fileName COMMENT? NL            # include
+            | '}' COMMENT? NL                                # endBlock
+            | annotation COMMENT? NL                         # line
             ;
 
 // A file to load into memory: a .prg at its own address unless 'at' says
@@ -385,7 +413,7 @@ WS      : [ \t]+ -> skip ;
 
 `<name>_out/<binary>.asm` is 64tass source, all lowercase except labels and comments:
 - code, with operands printed as labels where there is one (`label + $offset` inside an array). Targets without a `.flo` label get an automatic one: `lXXXX` for code, `dXXXX` for data, `aXXXX` for other addresses;
-- the data, as `.byte`, `.word`, `.long`, `.dword`, `.addr`, `.rta`, `.char`, `.sint`, `.lint`, `.dint`, `.text`, `.null`, `.ptext` and `.binary`, and the placeholders and loaded memory nobody claimed as `.byte`;
+- the data, as `.byte`, `.word`, `.long`, `.dword`, `.addr`, `.rta`, `.char`, `.sint`, `.lint`, `.dint`, `.text`, `.null`, `.ptext` and `.binary`, and the placeholders and loaded memory nobody claimed as `.byte`, a run of 16 or more equal bytes there as `.fill 61, $ff` (up to a label or the range's end);
 - `.virtual` blocks for the virtual areas;
 - `*=` at every jump in the addresses;
 - labels on memory that isn't loaded or inside an array as `label = $addr` defines, and labels on an instruction's operand bytes as `label = * + 1` above the instruction;
@@ -400,4 +428,4 @@ A branch the instruction right before it decides is traced one way only: after `
 
 A flow into the operand bytes of a `bit` that decode to an instruction ending where the `bit` ends, a BIT skip's hidden entry (`lda #$02` / `.byte $2c` / `lda #$03`), keeps both, whichever is traced first: the outer instruction prints, `bit $03a9`, the hidden one only as its label, `two = * + 1` above it, and the tracing carries on from both.
 
-The warnings point at suspect spots without stopping the output, as `warning: $addr: text`: a flow into data, into the middle of an instruction or into memory the binary doesn't load, a `jsr` that returns into data, an instruction that runs into another area or past the end of the binary, a jam, a `jmp ($xxff)`, which reads its high byte from `$xx00` as the 6502 does (both pointer bytes become `.byte`s where the binary loads them, the high one with a comment naming the pointer), a data line on memory the binary doesn't load, a code line inside an included virtual area, an operand that refers into an `untouched_` or `unused_` range of the skeleton, and with `--c` a routine the C starts where there's no label.
+The warnings point at suspect spots without stopping the output, as `warning: $addr: text`: a flow into data, into the middle of an instruction or into memory the binary doesn't load, a `jsr` that returns into data, an instruction that runs into another area or past the end of the binary, a jam (these three name the code line their flow started from, to find a wrong one), a `jsr`, `jmp`, `rta` or code line whose flow reaches a `brk`, or a second illegal opcode, within 8 instructions, as a guessed entry into graphics does (`warning: $c7fb: jsr $3013 (l3013) reaches a second illegal opcode, slo, at $3018 after 2 instructions: data?`; one illegal opcode alone is no sign), a `jmp ($xxff)`, which reads its high byte from `$xx00` as the 6502 does (both pointer bytes become `.byte`s where the binary loads them, the high one with a comment naming the pointer), a data line on memory the binary doesn't load, a code line inside an included virtual area, an operand that refers into an `untouched_` or `unused_` range of the skeleton, and with `--c` a routine the C starts where there's no label.

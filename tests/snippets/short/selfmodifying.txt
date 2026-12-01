@@ -27,8 +27,10 @@ $c104 table_end
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 27 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $c017-$c100
+  code 23, text 0, typed data 0, plain bytes 4, auto labels 1
+gap $c017-$c100 ; after rts at $c016; 233 zeroes; no references
 ~~~
 
 *=$c000
@@ -60,4 +62,8 @@ table_end = $c104
 $c000-$c017 code start
 $c017-$c100 gap
 $c100-$c104 byte[4] table
+--- test.vs
+al C:c000 .start
+al C:c100 .table
+al C:c104 .table_end
 vvv

@@ -5,8 +5,8 @@ squirm/squirm.vsf
 ; $01 = $07: BASIC in, KERNAL in, I/O in
 ; CPU: PC $3122 A $fb X $00 Y $00 SP $f2 P $e1
 ; stack $01f3-$0200: 88 32 19 3b 46 e1 e9 a7 a7 79 a6 9c e3
-; top of stack as a jsr return address: $3289
-; top of stack as an interrupt's return address: $1932
+; $01f3: return address $3289, after the jsr $30de at $3286 (a guess)
+; $01f5: return address $3b1a, after the jsr $3266 at $3b17 (a guess)
 ; IRQ $0314 -> $3cb3 (RAM)
 ; BRK $0316 -> $fe66 (ROM)
 ; NMI $0318 -> $fe47 (ROM)
@@ -15,6 +15,8 @@ squirm/squirm.vsf
 ; BASIC program $0801-$3f49, SYS 15133 ($3b1d)
 deflower squirm.vsf
 $3122 code snapshot_pc
+$3289 code return_3289
+$3b1a code return_3b1a
 $3cb3 code irq
 $2595-$25fe virtual byte unused_2595
 $26de-$2724 virtual byte unused_26de

@@ -1,9 +1,9 @@
 ## The tools that look at an input file without a .flo file: `--dump`
 ## (Dumper), `--find` (Finder) and `--strings` (TextFinder).
 
-import std/[algorithm, os, sets, strutils, unicode]
+import std/[algorithm, os, sequtils, sets, strutils, unicode]
 import std/options
-import printing, loaders, subject, vicevcf
+import printing, loaders, snapshot_info, subject, vic, vicevcf
 
 # Dumper: hex-dumps a memory range of a loadable file (issue 0097): 16
 # bytes a line, from the start of the range, then the bytes as PETSCII and
@@ -75,9 +75,10 @@ proc range*(text: string): (int, int) =
 proc ranges*(arguments: openArray[string]): seq[(int, int)] =
   ## The ranges of `--dump`, `--find` and `--strings` (issue 0153), in any
   ## number of arguments, each of them one or more ranges. A `gap` word in
-  ## front of one is skipped, so verify's gap lines paste as they are.
+  ## front of one is skipped, and a `;` and what follows it, so verify's
+  ## gap lines paste as they are.
   for argument in arguments:
-    for text in strutils.splitWhitespace(argument):
+    for text in strutils.splitWhitespace(argument.split(';')[0]):
       if text != "gap":
         result.add range(text)
 
@@ -150,13 +151,15 @@ proc vicModule(file: string): Module =
   module.get
 
 proc dumpRegisters*(file: string): seq[string] =
-  ## The 64 VIC registers of a snapshot, 16 a line.
-  let vic = vicModule(file)
-  for line in 0 ..< 4:
-    var text = asHexWord(0xd000 + line * 16)[1 .. ^1] & ":"
-    for i in 0 ..< 16:
-      text.add " " & hexDigits(vic.registers[line * 16 + i], 2)
-    result.add text
+  ## The VIC registers of a snapshot, one a line with its name and what it
+  ## says (issue 0130); $d018's addresses in the bank when CIA2 isn't read.
+  let snapshot = readSnapshot(file)
+  let module = snapshot.module("VIC-II", mkVicII)
+  if module.isNone:
+    raise newException(ArgumentError, file & " has no VIC-II module, or one of another version than 1.3")
+  let cia2 = snapshot.module("CIA2", mkCia)
+  let bank = if cia2.isSome: vicBank(cia2.get.portA, cia2.get.directionA) else: 0
+  registerLines(module.get.registers, bank, cia2.isSome)
 
 proc dumpColourRam*(file: string): seq[string] =
   ## The colour RAM of a snapshot: a line of 40 digits (the low nibbles) for
@@ -317,6 +320,90 @@ proc oneCase(text: seq[Rune]): bool =
       inc upper
   lower == 0 or upper == 0
 
+const
+  vowels = "aeiouy"
+  enoughDifferent = 10
+    ## A stretch with this many different characters has enough, however
+    ## long it is.
+
+proc likeWords(text: seq[Rune]): bool =
+  ## Whether the letters read like words (issue 0112): a fifth of them
+  ## vowels, a vowel in every word of four letters or more and in those of
+  ## two or three unless a word has five (an abbreviation: "cbm 64
+  ## assembler"), no word
+  ## starting with a doubled consonant, no punctuation
+  ## inside a word but `'-.,/:`, no four vowels in a row, no four consonants
+  ## but around an s, n or t or with an h ("strengths", "kunst",
+  ## "highscore"), a `q` before a `u`, a
+  ## `j` before a vowel (or after a consonant and an `i`, as in Dutch), and
+  ## no short run of
+  ## letters repeated right after itself. Small numbers read as screen
+  ## codes break these ("davdav", "da£bia", "eebqjj", "aotfdf").
+  var letters = 0
+  var vowelCount = 0
+  var wordLength = 0
+  var wordVowels = 0
+  var shortWithoutVowel = 0
+  var long = 0
+  for i in 0 .. text.len:
+    let character = if i < text.len: text[i] else: Rune(ord(' '))
+    if character.isAlpha:
+      inc letters
+      inc wordLength
+      if character.toLower.int < 128 and char(character.toLower.int) in vowels:
+        inc vowelCount
+        inc wordVowels
+    else:
+      if wordLength >= 4 and wordVowels == 0:
+        return false
+      if wordLength >= 2 and wordVowels == 0:
+        inc shortWithoutVowel
+      if wordLength >= 5:
+        inc long
+      wordLength = 0
+      wordVowels = 0
+  if vowelCount * 5 < letters or shortWithoutVowel > 0 and long == 0:
+    return false
+  for i in 1 ..< text.len - 1:
+    if text[i - 1].isAlpha and text[i + 1].isAlpha and not text[i].isAlpha and not text[i].isWhiteSpace and
+        text[i] notin [Rune(ord('\'')), Rune(ord('-')), Rune(ord('.')), Rune(ord(',')), Rune(ord('/')), Rune(ord(':'))]:
+      return false
+  let lower = text.mapIt(it.toLower)
+  proc isVowel(i: int): bool =
+    lower[i].int < 128 and char(lower[i].int) in vowels
+  proc letterAt(i: int, letter: char): bool =
+    i >= 0 and i < lower.len and lower[i] == Rune(ord(letter))
+  var vowelRun = 0
+  var consonantRun = 0
+  for i in 0 ..< lower.len:
+    if not lower[i].isAlpha:
+      vowelRun = 0
+      consonantRun = 0
+      continue
+    if isVowel(i):
+      inc vowelRun
+      consonantRun = 0
+    else:
+      inc consonantRun
+      vowelRun = 0
+    if vowelRun >= 4 or consonantRun >= 4 and lower[i].int < 128 and lower[i - 3].int < 128 and
+        not (letterAt(i - 3, 's') or letterAt(i - 3, 'n') or letterAt(i, 's') or letterAt(i, 't') or
+        (i - 3 .. i).anyIt(letterAt(it, 'h'))):
+      return false
+    if letterAt(i, 'q') and not letterAt(i + 1, 'u'):
+      return false
+    let dutch = letterAt(i - 1, 'i') and i >= 2 and lower[i - 2].isAlpha and not isVowel(i - 2)
+    if letterAt(i, 'j') and not dutch and i + 1 < lower.len and lower[i + 1].isAlpha and not isVowel(i + 1):
+      return false
+    if consonantRun == 2 and (i < 2 or not lower[i - 2].isAlpha) and lower[i] == lower[i - 1]:
+      return false
+  for unit in 3 .. 5:
+    for i in 0 .. lower.len - 2 * unit:
+      let part = lower[i ..< i + unit]
+      if part.allIt(it.isAlpha) and part == lower[i + unit ..< i + 2 * unit]:
+        return false
+  true
+
 proc text(memory: seq[int], first, last: int, bounds: (int, int), minimum: int, kind: string,
     decode: Decoder): string =
   ## The line for the stretch, or "" when it isn't text.
@@ -341,7 +428,8 @@ proc text(memory: seq[int], first, last: int, bounds: (int, int), minimum: int, 
       different.incl character
     if character.isAlpha:
       inc letters
-  if characters < minimum or letters * 2 < characters or different.len * 2 < characters or not oneCase(text):
+  if characters < minimum or letters * 2 < characters or different.len * 2 < min(characters, 2 * enoughDifferent) or
+      not oneCase(text) or not likeWords(text):
     return ""
   let quoted = "\"" & $text & "\""
   if not trimmedEnd and finish < bounds[1] and (memory[finish] == 0x00 or memory[finish] == 0xff):
@@ -358,9 +446,21 @@ proc findText(memory: seq[int], bounds: (int, int), minimum: int, kind: string, 
     while finish < bounds[1] and character(memory, finish, decode) != noCharacter:
       inc finish
     if finish > at:
-      let line = text(memory, at, finish, bounds, minimum, kind, decode)
-      if line.len > 0:
-        lines.add line
+      # Three spaces in a row end a text: a screen line padded with spaces
+      # holds separate texts, and the bytes before the padding may not be
+      # text at all.
+      var piece = at
+      var spaces = 0
+      for address in at .. finish:
+        if address < finish and character(memory, address, decode) == Rune(ord(' ')):
+          inc spaces
+          continue
+        if address == finish or spaces >= 3:
+          let line = text(memory, piece, address, bounds, minimum, kind, decode)
+          if line.len > 0:
+            lines.add line
+          piece = address
+        spaces = 0
       at = finish
     else:
       inc at
@@ -416,7 +516,7 @@ proc minimumLength(text: string): int =
 
 proc look*(flag, file: string, arguments: seq[string]): seq[string] =
   ## Runs a tool that looks at an input file without a .flo file: `--dump`,
-  ## `--find` or `--strings`, with the arguments after the file. Bad
+  ## `--find`, `--info` or `--strings`, with the arguments after the file. Bad
   ## arguments raise an ArgumentError.
   var rest = arguments
   let image = takeImage(file, rest)
@@ -429,6 +529,14 @@ proc look*(flag, file: string, arguments: seq[string]): seq[string] =
     let ranges = ranges(rest)
     if ranges.len > 0:
       return dump(file, image, ranges)
+  of "--info":
+    if arguments.len == 0:
+      if not image.name.isSnapshot:
+        raise newException(ArgumentError, "--info takes a .vsf snapshot: " & extractFilename(file))
+      try:
+        return info(file)
+      except StateError, VcfError:
+        raise newException(ArgumentError, getCurrentExceptionMsg())
   of "--find":
     let inAt = rest.find("in")
     let pattern = if inAt < 0: rest else: rest[0 ..< inAt]

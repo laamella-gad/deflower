@@ -12,7 +12,9 @@ $c007 word[until $ffff] numbers
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 11 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 0, text 7, typed data 4, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -29,4 +31,8 @@ numbers:
 $c000-$c004 ascii[4] bye
 $c004-$c007 ascii[3] go
 $c007-$c00b word[2] numbers
+--- test.vs
+al C:c000 .bye
+al C:c004 .go
+al C:c007 .numbers
 vvv

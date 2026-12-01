@@ -17,11 +17,13 @@ $0000 code start
 		bne $0000
 		.byte $ad
 ^^^
-warning: $ffff: the instruction runs past the image, not decoded
+warning: $ffff: the instruction runs past the image, not decoded, in the flow from the code line at $0000
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $ffff-$10000
+  code 6, text 0, typed data 0, plain bytes 0, auto labels 1
+gap $ffff-$10000 ; no references
 ~~~
 
 *=$0000
@@ -41,4 +43,6 @@ lFFFC:
 $0000-$0003 code start
 $fffc-$ffff code lFFFC
 $ffff-$10000 gap
+--- test.vs
+al C:0000 .start
 vvv

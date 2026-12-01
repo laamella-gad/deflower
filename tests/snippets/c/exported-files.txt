@@ -25,9 +25,11 @@ Writing test_out/test.asm
 Writing test_out/colours.bin
 Writing test_out/font.prg
 Writing test_out/test.map
+Writing test_out/test.vs
 Writing test_out/test.c (0 untranslated)
 Verify test_out/test.asm: 34 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $c022-$c023
+  code 13, text 0, typed data 0, plain bytes 21, auto labels 0
+gap $c022-$c023 ; after byte font; no references
 ~~~
 // test.c, written by Deflower from test.flo (issue 0158).
 // The instructions are m6502.h's, or plain C where nothing reads the flags
@@ -107,4 +109,8 @@ $c000-$c00d code start
 $c00d-$c011 byte[4] export colours.bin colours
 $c011-$c022 byte[17] export font.prg font
 $c022-$c023 gap
+--- test.vs
+al C:c000 .start
+al C:c00d .colours
+al C:c011 .font
 vvv

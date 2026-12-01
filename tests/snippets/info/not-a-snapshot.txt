@@ -1,0 +1,5 @@
+>>> --info only takes a snapshot. <<<
+1nvader/1nvader.prg
+^^^
+--info takes a .vsf snapshot: 1nvader.prg
+vvv

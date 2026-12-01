@@ -3,10 +3,11 @@ in a .flo file, which also holds your labels, comments and data types.
 
 Usage:
   deflower [--verify] [--watch] [--c] <file.flo>
-      Disassemble. Writes <binary>.asm and <binary>.map into <flo name>_out/
-      next to the .flo file (game.flo: game_out/). --verify reassembles each
-      .asm and reports the bytes that differ and the gaps (memory nothing
-      covers). --watch runs again on every change, until Ctrl-C. --c also
+      Disassemble. Writes <binary>.asm, <binary>.map and <binary>.vs (VICE
+      monitor labels) into <flo name>_out/ next to the .flo file (game.flo:
+      game_out/). --verify reassembles each .asm and reports the bytes that
+      differ and the gaps (memory nothing covers), with what is known about
+      each. --watch runs again on every change, until Ctrl-C. --c also
       writes <binary>.c and m6502.h: the code as C, one call per instruction.
   deflower --init <file> [bank <n>] [at <address>] [from <offset>] [size <n>]
       Write a .flo skeleton next to the file: what it knows, entry points,
@@ -14,9 +15,11 @@ Usage:
   deflower --dump <file> [<options>] <start>-<end> ..
       Hex dump, with PETSCII and screen codes.
   deflower --dump <file.vsf> vic|colour
-      The VIC registers or the colour RAM of a snapshot.
+      The VIC registers, named and decoded, or the colour RAM of a snapshot.
   deflower --find <file> [<options>] <address or bytes> [in <start>-<end> ..]
       Search for an address (as word, rta or lo/hi tables) or a byte sequence.
+  deflower --info <file.vsf>
+      A snapshot's state: VICE version, CPU, banking, VIC, CIAs, modules.
   deflower --strings <file> [<options>] [<start>-<end> ..] [min <n>]
       List text candidates as pastable .flo lines.
   deflower --help
@@ -48,7 +51,8 @@ The .flo file, one statement per line:
                               under it
   <file>                      a path, relative to the .flo file it is in or
                               absolute; "in quotes" it may have spaces
-  ; text   or   # text        comment on the next line's address
+  ; text   or   # text        comment on the next line's address; after
+                              a line, on that line's
   <address or range> [virtual] [<type>[<size>]] [<label>] [(<parameters>)]
       [noreturn] [export <file>.bin|.prg] [{]
   <address> banked <label>    a routine in ROM banked over the RAM

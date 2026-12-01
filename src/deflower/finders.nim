@@ -6,11 +6,30 @@ import mpu6502
 import printing, subject, cross_references
 
 proc isAddressVariable(subject: Subject, address: int): bool =
-  ## True when an addr element starts at `address`: the only memory an
-  ## address setup stores to, since two adjacent bytes, even a word, can
-  ## just as well hold two colors, two characters or a number.
+  ## True when an addr element starts at `address`, or a zero-page pointer
+  ## (issue 0107): the only memory an address setup stores to, since two
+  ## adjacent bytes, even a word, can just as well hold two colors, two
+  ## characters or a number.
   let area = subject.peek(address)
-  area.isData and area.address == address and area.dataType == dtAddr
+  (area.isData and area.address == address and area.dataType == dtAddr) or address in subject.zeroPagePointers
+
+proc findZeroPagePointers(subject: Subject) =
+  ## The zero-page pairs an instruction uses as a pointer, through `(zp),
+  ## y` or `(zp, x)`, unless a .flo line of the file's own declares either
+  ## byte (an addr is one already; a word or a byte says it isn't).
+  var used: array[0x100, bool]
+  for location in subject.memory:
+    let area = location.area
+    if area.isInstruction and area.address == location.address and
+        area.instruction.addressingMode in {AddressingMode.IndY, AddressingMode.IndX}:
+      used[subject.memory[area.address + 1].data] = true
+  for pointer in 0 ..< 0xff:
+    if used[pointer]:
+      let low = subject.memory[pointer].area
+      let high = subject.memory[pointer + 1].area
+      if not (low.isData and not low.isPlaceholder and not low.included) and
+          not (high.isData and not high.isPlaceholder and not high.included):
+        subject.zeroPagePointers.add pointer
 
 proc storedImmediate(subject: Subject, load, store: int): int =
   ## Where the store at `store` puts the value the immediate load at `load`
@@ -41,6 +60,7 @@ proc findAddressSetups*(subject: Subject) =
   ## labelled like a data reference, and the writer prints the immediates
   ## as `#<label` and `#>label` (issue 0034). All matches are found before
   ## any label is added, so a new label doesn't end another match.
+  subject.findZeroPagePointers()
   var address = 0
   while address < memorySize:
     var starts: array[4, int]
@@ -78,7 +98,12 @@ proc findAddressSetups*(subject: Subject) =
       address = next - 1
     inc address
   for low, built in subject.lowByteSetups:
-    subject.labelDataReference(built, low)
+    if subject.peek(built) == nil and subject.memory[built].loaded and subject.memory[built].label == nil:
+      # A built address is a strong sign, so even a gap gets a name
+      # (issue 0107), printed as a define there.
+      subject.ensureLabelled(built, "d", low)
+    else:
+      subject.labelDataReference(built, low)
 
 proc labelsByName(subject: Subject): Table[string, int] =
   ## The address of each .flo label and banked name.

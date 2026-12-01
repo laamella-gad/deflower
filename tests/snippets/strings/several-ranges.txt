@@ -1,7 +1,9 @@
 >>> Several ranges (issue 0153): each listed on its own, a blank line between them. <<<
-1nvader/1nvader.prg $0801-$0850 $0850-$0900
+bigmac/bigmac.vsf $0ec0-$0f00 $1000-$1070
 ^^^
-$0830-$0836 screencode  "-E<zxv"
+$0ec0-$0ecc screencode  "closedplayer"
+$0ecf-$0ee9 screencode  "game over  players  1 or 2"
+$0eec-$0f00 screencode  "joystick or keyboard"
 
-$086c-$0874 screencode  "bhyd1jog"
+$1026-$1060 screencode  "player 1 get readyscore 0000000 men 3  air 2500 bonus 9999"
 vvv

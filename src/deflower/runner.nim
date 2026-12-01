@@ -47,7 +47,7 @@ proc configure*(flowerFile: string): seq[Subject] =
   configure(flowerFile, files)
 
 proc write(subject: Subject): string =
-  ## Writes the .asm, the exported binaries and the .map of the subject, and
+  ## Writes the .asm, the exported binaries, the .map and the .vs of the subject, and
   ## returns the path of the .asm.
   let asmFile = subject.outputPath / subject.outputFileName
   printOut("Writing " & relativePath(asmFile, subject.basePath))
@@ -62,6 +62,12 @@ proc write(subject: Subject): string =
   for line in mapLines(subject):
     map.add line & "\n"
   writeFile(mapFile, map)
+  let labelFile = subject.outputPath / subject.outputFileName.dup(removeSuffix(".asm")) & ".vs"
+  printOut("Writing " & relativePath(labelFile, subject.basePath))
+  var labels = ""
+  for line in viceLabels(subject):
+    labels.add line & "\n"
+  writeFile(labelFile, labels)
   asmFile
 
 proc writeCFiles(subject: Subject, text: string, untranslated: int, headers: seq[(string, string)]) =

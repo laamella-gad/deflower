@@ -38,7 +38,9 @@ $c01e code two
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 34 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 20, text 8, typed data 6, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -92,4 +94,12 @@ $c01e-$c01f code two
 $c01f-$c020 code print
 $c020-$c021 code locate
 $c021-$c022 code dispatch
+--- test.vs
+al C:c000 .entry
+al C:c012 .own_text
+al C:c01d .one
+al C:c01e .two
+al C:c01f .print
+al C:c020 .locate
+al C:c021 .dispatch
 vvv

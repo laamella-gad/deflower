@@ -18,8 +18,10 @@ $a000 code basic_part
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 17 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $a007-$e000
+  code 17, text 0, typed data 0, plain bytes 0, auto labels 1
+gap $a007-$e000 ; after jmp $e000 at $a004; 16377 zeroes; jumped to by $e007 (jmp $a474)
 ~~~
 ; prints READY. and waits for the next command
 ; jumped to by: $e007
@@ -47,4 +49,8 @@ lE000:
 $a000-$a007 code basic_part
 $a007-$e000 gap
 $e000-$e00a code lE000
+--- test.vs
+al C:a000 .basic_part
+al C:a474 .basic_ready
+al C:ffd2 .chrout
 vvv

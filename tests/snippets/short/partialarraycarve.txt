@@ -30,7 +30,9 @@ $c010 code entry
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 26 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 10, text 0, typed data 2, plain bytes 14, auto labels 0
 ~~~
 
 *=$c000
@@ -55,4 +57,8 @@ $c000-$c006 untyped[6] my_array
 $c006-$c008 word mid_ptr
 $c008-$c010 untyped[8] my_array + $8
 $c010-$c01a code entry
+--- test.vs
+al C:c000 .my_array
+al C:c006 .mid_ptr
+al C:c010 .entry
 vvv

@@ -582,13 +582,18 @@ proc gotoName(w: CWriter, address: int): string =
 
 proc loopHook(w: CWriter, area: Area, target: int): string =
   ## The port's hook before a jump back (issue 0161), with the cycles of the
-  ## instructions from the target up to the jump.
+  ## instructions from the target up to the jump. A jump to another routine
+  ## counts only its own cycles: the code in between isn't a loop body
+  ## (issue 0167).
   if target > area.address:
     return ""
   var cycles = 0
-  for address in w.code[w.code.lowerBound(target) .. w.code.lowerBound(area.address)]:
-    if address notin w.hidden:
-      cycles += w.instr(address).instruction.cycles
+  if w.routineOf[target] != w.routineOf[area.address]:
+    cycles = area.instruction.cycles
+  else:
+    for address in w.code[w.code.lowerBound(target) .. w.code.lowerBound(area.address)]:
+      if address notin w.hidden:
+        cycles += w.instr(address).instruction.cycles
   if area.instruction.addressingMode == AddressingMode.Relative:
     inc cycles
   "M6502_LOOP(" & number(area.address, 4) & ", " & $cycles & "); "

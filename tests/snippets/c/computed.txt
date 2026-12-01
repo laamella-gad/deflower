@@ -78,8 +78,10 @@ warning: $c025: jmp $0000 (l0000) goes into memory the image doesn't load
 warning: $c028: jsr $0000 (l0000) goes into memory the image doesn't load
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Writing test_out/test.c (0 untranslated)
 Verify test_out/test.asm: 71 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 67, text 0, typed data 4, plain bytes 0, auto labels 2
 ~~~
 // test.c, written by Deflower from test.flo (issue 0158).
 // The instructions are m6502.h's, or plain C where nothing reads the flags
@@ -153,7 +155,7 @@ void done(void) {
 }
 
 void pushed(void) {
-    M6502_LOOP(0xc03f, 20); other(); return;        // jmp other
+    M6502_LOOP(0xc03f, 3); other(); return;         // jmp other
 }
 
 void target(void) {
@@ -208,4 +210,13 @@ $c03f-$c042 code pushed
 $c042-$c043 code target
 $c043-$c045 addr table
 $c045-$c047 addr vector
+--- test.vs
+al C:c000 .entry
+al C:c032 .handler
+al C:c036 .other
+al C:c03e .done
+al C:c03f .pushed
+al C:c042 .target
+al C:c043 .table
+al C:c045 .vector
 vvv

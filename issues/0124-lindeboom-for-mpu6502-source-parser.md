@@ -1,7 +1,6 @@
 ---
 title: Write the Nim mpu6502's source parser as a lindeboom grammar
-status: open
-priority: low
+status: rejected
 labels: cleanup
 ---
 
@@ -17,3 +16,20 @@ The generated parser and lindeboom's runtime are committed as standalone files, 
 Check first whether it pays off: the parser is line-based and small (about 570 lines), and the messages and the context-dependent rules may need as much code around the grammar as the hand-written version has now. If it doesn't get shorter or clearer, close this as rejected.
 
 Done when `source_parser.nim` is replaced by a lindeboom grammar and its walk, `nimble test` in `mpu6502/` passes unchanged, and the Java and Nim versions still assemble the snippets' sources and outputs to the same segments or messages (the cross-check from 0059 step 1).
+
+## Closing note
+
+Rejected after the check the issue asks for: a grammar wouldn't be shorter or clearer. lindeboom has no semantic
+predicates, no lexer modes and no Unicode letter classes, and skips white space. So the parts of
+`source_parser.nim` that aren't plain syntax would all move into the walk over the tree:
+- a name at the start of a line being a label unless it is a mnemonic, which depends on the leading white space and
+  on the opcode table (the mnemonics as case-insensitive keywords would also take those names away from symbols);
+- `asl a` against an operand named `a`, and `@w` only before white space;
+- Java's letters and digits on Unicode characters;
+- every error message, which quotes the rest of the line from the failing position, mapped back from lindeboom's
+  expected-token sets by a formatter.
+
+The parts the grammar would take over, `skipSpaces`, `identifier`, `number`, `quoted`, `withoutComment` and the
+term/expression structure, are about 150 lines. Against that come the walk, the formatter, a second copy of
+lindeboom's runtime in `mpu6502/`, a generate task and its test.
+

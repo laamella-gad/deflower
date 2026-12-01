@@ -1,7 +1,6 @@
 ---
 title: Suggest array sizes from the loops that index them
-status: open
-priority: low
+status: done
 labels: enhancement
 ---
 
@@ -19,3 +18,16 @@ Want: deflower notices these patterns and offers the result, as a comment above 
 Only as a suggestion, never as an area: a loop can cover several arrays at once, or part of one.
 
 Done when: `bigmac` with no `.flo` lines for the arrays gets a correct size suggestion for `$080c`, `$097e` and `$c5fc`, and a short snippet covers the up and down loops.
+
+## Closing note
+
+In the map, as a suggestion: `memory_map.loopArrays` finds a backward `bne`/`bcc` after `inx`/`iny` and a
+`cpx`/`cpy #n`, or a backward `bne`/`bpl` after `dex`/`dey`, with the register loaded with a constant at most four
+instructions before the loop (nothing else writing it in between). Each absolute or zero-page access indexed with
+that register inside the loop gives `base + first` to `base + last`: `$097e-$09f6 indexed by $3c60 with x $00-$77,
+120 bytes`. A range inside one array already is left out, unless that is a skeleton's `untouched_`/`unused_` range
+(bigmac's `$097e` sat in one). The map rather than a comment: the range often isn't labelled yet.
+
+bigmac's test `.flo` without its lines for `$080c`, `$097e` and `$c5fc` gets `$080c-$0834` (40), `$097e-$09f6` (120)
+and `$c5fc-$c600` (4). Snippet `short/loop-arrays.txt`.
+

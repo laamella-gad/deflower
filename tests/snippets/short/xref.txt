@@ -70,7 +70,9 @@ $ffd2 virtual byte[3] chrout
 ^^^
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 54 bytes emitted, 0 differ, 6 virtual, 0 gaps
+  code 47, text 0, typed data 7, plain bytes 0, auto labels 4
 ~~~
 
 .virtual $0002
@@ -150,4 +152,13 @@ $c02d-$c02e byte value
 $c02e-$c032 byte[4] table
 $c032-$c036 code
 $ffd2-$ffd5 virtual byte[3] chrout
+--- test.vs
+al C:0002 .counter
+al C:00fb .pointer
+al C:c000 .entry
+al C:c025 .sub
+al C:c02d .value
+al C:c02e .table
+al C:d020 .border
+al C:ffd2 .chrout
 vvv

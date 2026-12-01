@@ -28,12 +28,14 @@ warning: $c200: jmp ($c0ff) reads its high byte from $c000, not $c100, as the 65
 warning: $c210: jmp ($ffff) reads its high byte from $ff00, not $0000, as the 6502 does
 Writing test_out/test.asm
 Writing test_out/test.map
+Writing test_out/test.vs
 Verify test_out/test.asm: 11 bytes emitted, 0 differ, 0 virtual, 5 gaps
-gap $c001-$c0ff
-gap $c100-$c200
-gap $c203-$c210
-gap $c213-$c220
-gap $ff01-$ffff
+  code 7, text 0, typed data 4, plain bytes 0, auto labels 6
+gap $c001-$c0ff ; after byte aC000; 254 zeroes; no references
+gap $c100-$c200 ; after byte aC0FF; no references
+gap $c203-$c210 ; after jmp ($c0ff) at $c200; 13 zeroes; no references
+gap $c213-$c220 ; after jmp ($ffff) at $c210; 13 zeroes; no references
+gap $ff01-$ffff ; after byte aFF00; 254 zeroes; no references
 ~~~
 
 *=$c000
@@ -80,4 +82,6 @@ $c220-$c221 code lC220
 $ff00-$ff01 byte aFF00
 $ff01-$ffff gap
 $ffff-$10000 byte aFFFF
+--- test.vs
+al C:c200 .start
 vvv
