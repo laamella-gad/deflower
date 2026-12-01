@@ -63,8 +63,11 @@ lC019:
 --- test.map
 $c000-$c00b code entry
 $c00b-$c011 rta[3] handlers
+$c011 auto lC011
 $c011-$c015 code lC011
+$c015 auto lC015
 $c015-$c019 code lC015
+$c019 auto lC019
 $c019-$c01d byte[4] lC019
 --- test.vs
 al C:c000 .entry

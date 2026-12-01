@@ -69,10 +69,13 @@ table:
 		.byte	$02, $03
 ~~~
 --- test.map
+$1000 auto l1000 (called by: load)
 $c000-$c006 code entry
 $c006-$c007 byte message
 $c007-$c00a code
 $c00a-$c010 code load
+$c00b auto lC00B (called by: entry)
+$c010 auto lC010 (called by: entry)
 $c010-$c011 code lC010
 $c011-$c013 byte[2] table
 --- test.vs

@@ -95,7 +95,9 @@ value:
 $c000-$c00e code entry
 $c00e-$c00f gap
 $c00f-$c016 code lC00F
+$c016 auto lC016 (called by: entry)
 $c016-$c021 code lC016
+$c021 auto lC021 (called by: entry; jumped to by: entry)
 $c021-$c025 code lC021
 $c025-$c026 byte value
 --- test.vs

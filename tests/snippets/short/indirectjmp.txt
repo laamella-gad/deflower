@@ -53,6 +53,7 @@ lC020:
 --- test.map
 $c000-$c003 code entry
 $c003-$c010 gap
+$c010 auto aC010 (read by: entry)
 $c010-$c012 addr aC010
 $c012-$c020 gap
 $c020-$c023 code lC020

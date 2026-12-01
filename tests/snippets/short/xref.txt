@@ -147,6 +147,7 @@ $0002-$0003 virtual byte counter
 $00fb-$00fd virtual word pointer
 $c000-$c025 code entry
 $c025-$c02b code sub
+$c02b auto aC02B (read by: entry)
 $c02b-$c02d addr aC02B
 $c02d-$c02e byte value
 $c02e-$c032 byte[4] table

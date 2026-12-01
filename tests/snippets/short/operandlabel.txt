@@ -44,6 +44,7 @@ count = * + 1
 ~~~
 --- test.map
 $c000-$c010 code entry
+$c003 auto dC003 (modified by: entry)
 --- test.vs
 al C:c000 .entry
 al C:c005 .count

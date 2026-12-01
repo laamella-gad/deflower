@@ -92,6 +92,7 @@ const unsigned test_segment_count = 1;
 --- test.map
 $c000-$c004 code entry
 $c004-$c00c code new_game
+$c00c auto lC00C (called by: new_game)
 $c00c-$c00d code lC00C
 --- test.vs
 al C:c000 .entry

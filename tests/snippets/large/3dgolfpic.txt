@@ -59,6 +59,8 @@ $00f7-$01c6 indexed by $0825 with x $01-$cf, 207 bytes
 $0200-$0234 indexed by $081a with x $01-$34, 52 bytes
 $0801-$080d byte[12] basic_stub
 $080d-$0843 code start
+$0830 auto d0830 (modified by: start)
+$0833 auto d0833 (modified by: start)
 $0843-$0877 indexed by $0817 with x $01-$34, 52 bytes
 $0843-$1a12 gap
 $0876-$0945 indexed by $0822 with x $01-$cf, 207 bytes

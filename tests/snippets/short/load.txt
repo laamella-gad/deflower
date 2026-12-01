@@ -54,6 +54,7 @@ lE000:
 --- test.map
 $c000-$c007 code start
 $c100-$c106 code print
+$e000 auto lE000 (called by: start)
 $e000-$e002 code lE000
 --- test.vs
 al C:c000 .start

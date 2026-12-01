@@ -38,6 +38,7 @@ at_jam = $c009
 ~~~
 --- test.map
 $c000-$c006 code start
+$c006 auto lC006 (called by: start)
 $c006-$c008 code lC006
 $c008-$c00a gap
 --- test.vs

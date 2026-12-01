@@ -498,6 +498,7 @@ $00fa-$00fc pointer
 $00fc-$00fe pointer
 $c000-$c074 code entry_a
 $c074-$c40e gap
+$c40e auto lC40E (called by: entry_a)
 $c40e-$c417 code lC40E
 $c417-$c7c0 gap
 --- a.vs
@@ -506,6 +507,7 @@ al C:c000 .entry_a
 $c000-$c010 code entry_b
 $c010-$c014 byte[4] marker_b
 $c014-$c40e gap
+$c40e auto lC40E (called by: entry_b)
 $c40e-$c417 code lC40E
 $c417-$c7c0 gap
 --- b.vs

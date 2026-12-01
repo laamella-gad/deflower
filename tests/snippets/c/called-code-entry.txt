@@ -101,6 +101,7 @@ const M6502Segment test_segments[] = {
 const unsigned test_segment_count = 1;
 ~~~
 --- test.map
+$00fb auto a00FB (read by: dispatch; written by: start)
 $c000-$c01d code start
 $c01d-$c020 code dispatch
 $c020-$c022 code setc

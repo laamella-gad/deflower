@@ -3,7 +3,7 @@
 
 import std/[algorithm, sets, strutils, tables]
 import mpu6502
-import printing, subject
+import cross_references, printing, subject
 
 proc isGap*(subject: Subject, address: int): bool =
   ## Loaded memory that no area covers. An included virtual area dropped
@@ -97,13 +97,27 @@ proc loopArrays(subject: Subject): seq[(int, string)] =
     result.add (start, range(start, finish) & " indexed by " & by.join(", ") & ", " & $(finish - start) &
         (if finish - start == 1: " byte" else: " bytes"))
 
+proc autoLabels(subject: Subject): seq[(int, string)] =
+  ## The auto labels that start a routine or name data (issue 0090), with
+  ## what refers to them: the spots nobody has named yet. Branch and `jmp`
+  ## targets inside a routine are left out.
+  let references = newCrossReferences(subject)
+  for address in 0 ..< memorySize:
+    let label = subject.memory[address].label
+    if label != nil and label.auto and startsRoutine(label):
+      let referrers = references.linesFor(address)
+      result.add (address, "$" & hexDigits(address, 4) & " auto " & label.name &
+          (if referrers.len > 0: " (" & referrers.join("; ") & ")" else: ""))
+
 proc mapLines*(subject: Subject): seq[string] =
-  ## The lines in address order; a zero-page pointer (issue 0107) and an
-  ## array a loop indexes (issue 0113) before what covers their memory.
+  ## The lines in address order; a zero-page pointer (issue 0107), an
+  ## array a loop indexes (issue 0113) and an auto label (issue 0090)
+  ## before what covers their memory.
   var extra: seq[(int, string)]
   for pointer in subject.facts.zeroPagePointers:
     extra.add (pointer, range(pointer, pointer + 2) & " pointer" & label(subject.memory[pointer].labelName))
   extra.add subject.loopArrays()
+  extra.add subject.autoLabels()
   extra.sort(proc (a, b: (int, string)): int = cmp(a[0], b[0]))
   let memory = subject.memory
   var starts: seq[int]

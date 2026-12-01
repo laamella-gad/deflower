@@ -105,6 +105,7 @@ background_color:		.byte	?
 ~~~
 --- commando.map
 $0400-$07e8 virtual byte[1000] screen_ram
+$0406 auto a0406 (read by: irq; written by: irq)
 $0800-$0a4d gap
 $0a4d-$0a4e code nmi
 $0a4e-$400f gap

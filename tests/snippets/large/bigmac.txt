@@ -9227,7 +9227,9 @@ $38ab-$38fb code player_screen_address
 $38fb-$394c code read_controls
 $394c-$395d code restore_position
 $395d-$398c code move_player
+$398c auto l398C (called by: conveyor_push; jumped to by: move_player)
 $398c-$39e3 code l398C
+$39e3 auto l39E3 (called by: conveyor_push; jumped to by: l398C)
 $39e3-$3a79 code l39E3
 $3a79-$3a8a code jump
 $3a8a-$3b10 code start_jump
@@ -9255,6 +9257,7 @@ $42f1-$434e code setup_level
 $434e-$4373 code update_player_sprite
 $4373-$43a3 code update_player
 $43a3-$43a5 code deadly_check
+$43a5 auto d43A5 (written by: apply_options)
 $43a5-$44ab code d43A5
 $44ab-$451d code conveyor_push
 $451d-$4527 code conveyor_push_saving_pointer
@@ -9266,14 +9269,18 @@ $4561-$45ba code show_player_and_status
 $45ba-$45bc code add_100_points
 $45bc-$45d6 code add_to_score_digit
 $45d6-$45e0 code collect_item
+$45e0 auto l45E0 (called by: animate_charset)
 $45e0-$460e code l45E0
+$460e auto l460E (called by: animate_charset)
 $460e-$4640 code l460E
 $4640-$4657 code animate_charset
 $4657-$46db code explode_player
 $46db-$46ee code death_animation
 $46ee-$4738 code set_player_frame_and_speed
 $4738-$4753 code touch_switch
+$4753 auto d4753 (written by: check_switch_cheat_key, prepare_level)
 $4753-$4764 code d4753
+$4764 auto d4764 (written by: check_switch_cheat_key, prepare_level)
 $4764-$477e code d4764
 $477e-$4790 code save_status_line
 $4790-$47b5 code lose_life
@@ -9296,6 +9303,7 @@ $4b0f-$4b62 code after_wait_choice
 $4b62-$4b77 code start_game
 $4b77-$4b9a code start_level
 $4b9a-$4bb3 code main_loop
+$4bb3 auto d4BB3 (written by: apply_options)
 $4bb3-$4bbb code d4BB3
 $4bbb-$4bfc code demo
 $4bfc-$4c0e code wait_key_and_save
@@ -9337,6 +9345,7 @@ $6871-$6872 byte switch_cheat_enabled
 $6872-$6873 byte saved_a
 $6873-$6874 byte saved_port_a
 $6874-$6875 byte last_port_b
+$6875 auto d6875 (written by: check_switch_cheat_key)
 $6875-$6876 byte d6875
 $6876-$688e screencode[24] name_prompt
 $688e-$68a6 screencode[24] top5_text
@@ -9366,6 +9375,7 @@ $b800-$ba17 byte[535] voice_3_parameters
 $ba17-$bfe9 virtual byte[1490] unused_ba17
 $bfe9-$bfed virtual byte[4] unpack_block
 $bfed-$c000 virtual byte[19]
+$bfff auto dBFFF (read by: move_blocks; written by: unpack_music)
 $c000-$c050 byte[80] note_freq_hi
 $c050-$c0a0 byte[80] note_freq_lo
 $c0a0-$c0b9 byte[25] sid_registers
@@ -9394,29 +9404,36 @@ $c109-$c1ba code voice_1_tick
 $c1ba-$c1bb byte
 $c1bb-$c1ca code voice_1_set_page
 $c1ca-$c1cd code voice_1_next
+$c1cd auto dC1CD (written by: start_voice_1)
 $c1cd-$c1d8 code dC1CD
 $c1d8-$c1df code voice_1_read_note
 $c1df-$c1e6 code voice_1_read_parameter
+$c1e4 auto dC1E4 (written by: voice_1_set_page)
 $c1e6-$c200 code voice_1_silence
 $c200-$c209 code voice_2_play
 $c209-$c2ba code voice_2_tick
 $c2ba-$c2bb byte
 $c2bb-$c2ca code voice_2_set_page
 $c2ca-$c2cd code voice_2_next
+$c2cd auto dC2CD (written by: start_voice_2)
 $c2cd-$c2d8 code dC2CD
 $c2d8-$c2df code voice_2_read_note
 $c2df-$c2e6 code voice_2_read_parameter
+$c2e4 auto dC2E4 (written by: voice_2_set_page)
 $c2e6-$c300 code voice_2_silence
 $c300-$c309 code voice_3_play
 $c309-$c3ba code voice_3_tick
 $c3ba-$c3bb byte
 $c3bb-$c3ca code voice_3_set_page
 $c3ca-$c3cd code voice_3_next
+$c3cd auto dC3CD (written by: start_voice_3)
 $c3cd-$c3d8 code dC3CD
 $c3d8-$c3df code voice_3_read_note
 $c3df-$c3e6 code voice_3_read_parameter
+$c3e4 auto dC3E4 (written by: voice_3_set_page)
 $c3e6-$c400 code voice_3_silence
 $c400-$c423 code copy_music_data
+$c411 auto dC411 (read by: copy_music_data; written by: copy_music_data; modified by: copy_music_data)
 $c423-$c42f code init_sid
 $c42f-$c43c code install_irq
 $c43c-$c457 code start_voice_1
@@ -9452,19 +9469,29 @@ $c600-$c62b code move_blocks
 $c62b-$c63f code next_block_source
 $c63f-$c658 code move_block
 $c658-$c65a code copy_page_down
+$c65a auto lC65A (called by: lC719)
 $c65a-$c662 code lC65A
 $c662-$c664 code copy_byte
+$c664 auto lC664 (called by: move_block)
 $c664-$c669 code lC664
 $c669-$c673 code copy_page
 $c673-$c67f code copy_bytes
 $c67f-$c690 byte[17] block_pages
 $c690-$c6be code clear_block_tails
+$c6ae auto dC6AE (written by: clear_block_tails, lC6CE)
+$c6be auto lC6BE (called by: clear_block_tails)
 $c6be-$c6cc code lC6BE
+$c6cc auto lC6CC (called by: clear_block_tails)
 $c6cc-$c6ce code lC6CC
+$c6ce auto lC6CE (called by: clear_block_tails)
 $c6ce-$c719 code lC6CE
+$c703 auto dC703 (written by: lC6CE)
+$c719 auto lC719 (called by: lC6CE)
 $c719-$c746 code lC719
+$c746 auto lC746 (called by: lC6CE)
 $c746-$c770 code lC746
 $c770-$c7eb byte[123]
+$c7eb auto lC7EB (called by: unpack_music)
 $c7eb-$c7f2 code lC7EB
 $c7f2-$d000 byte[2062]
 $d000-$d010 virtual byte[16] vic_sprite_coords

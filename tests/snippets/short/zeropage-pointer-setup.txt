@@ -69,6 +69,7 @@ $00fb-$00fd pointer
 $00fd-$00ff pointer
 $c000-$c01f code start
 $c01f-$c025 gap
+$c022 auto dC022
 --- test.vs
 al C:00f9 .counter
 al C:c000 .start

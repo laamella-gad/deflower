@@ -14786,10 +14786,17 @@ $01c6-$01f9 byte[51] unused_stack
 $01f9-$0200 byte[7] stack
 $0200-$0234 indexed by $081a with x $01-$34, 52 bytes
 $0200-$0211 code decrunch_get_byte
+$0202 auto d0202 (modified by: decrunch_get_byte)
+$0203 auto d0203 (modified by: decrunch_get_byte)
+$0211 auto l0211 (called by: $0122, $0137, $0147, $014b, $0169)
 $0211-$0223 code l0211
+$0223 auto l0223 (called by: $0179)
 $0223-$0225 code l0223
+$0225 auto l0225 (called by: $012a, $0130)
 $0225-$0226 code l0225
+$0226 auto l0226 (called by: $0142, $0159; jumped to by: l022F)
 $0226-$022f code l0226
+$022f auto l022F (called by: $0108, $0110, $011b, $0174)
 $022f-$0233 code l022F
 $0233-$0314 virtual byte[225] kernal_workspace
 $0314-$0316 addr irq_vector
@@ -14912,10 +14919,14 @@ $047b-$047c virtual byte v047b
 $047c-$047d virtual byte v047c
 $047d-$047e virtual byte v047d
 $047e-$07e8 virtual byte[874] old_screen
+$07c3 auto l07C3 (called by: tamper_crash2)
+$07c6 auto l07C6 (called by: tamper_crash)
 $07e8-$0800 virtual byte[24] unused_07e8
 $0800-$0801 byte basic_start
 $0801-$080d byte[12] basic_stub
 $080d-$0843 code decrunch
+$0830 auto d0830 (modified by: decrunch)
+$0833 auto d0833 (modified by: decrunch)
 $0843-$0878 byte[53] decruncher_leftover
 $0876-$0945 indexed by $0822 with x $01-$cf, 207 bytes
 $0878-$0883 code old_loader
@@ -14935,6 +14946,7 @@ $0975-$0986 code log_divide_into
 $0986-$0a86 byte[256] log_table
 $0a86-$0b06 byte[128] exp_table
 $0b06-$0b95 code project
+$0b95 auto l0B95 (called by: main)
 $0b95-$0b96 code l0B95
 $0b96-$0ba4 word[7] math_words
 $0ba4-$0c07 code to_view
@@ -14955,15 +14967,19 @@ $0da8-$0db8 addr[8] rotations
 $0db8-$0db9 byte direction
 $0db9-$0dc1 code direction_up
 $0dc1-$0dc7 code draw_char
+$0dc7 auto l0DC7 (called by: draw_char)
 $0dc7-$0e4f code l0DC7
+$0e4f auto l0E4F (called by: l0DC7)
 $0e4f-$0e79 code l0E4F
 $0e79-$0ec7 code scroll_text
+$0ec7 auto l0EC7 (called by: l0DC7)
 $0ec7-$0edd code l0EC7
 $0edd-$0eed byte[16] double_bits
 $0eed-$0eee byte v0eed
 $0eee-$0ef0 word font_pointer
 $0ef0-$0f24 byte[52] fill_stack
 $0f24-$0ff3 byte[207] unused_z80_junk
+$0ff3 auto l0FF3 (called by: save_game; jumped to by: bank_in_io)
 $0ff3-$0ffb code l0FF3
 $0ffb-$0ffe code print_char
 $0ffe-$1007 code screen_off
@@ -14977,6 +14993,7 @@ $107c-$117c byte[256] fill_seeds
 $117c-$127c byte[256] seed_edges
 $127c-$127d byte seed_count
 $127d-$129a code add_fill_seed
+$129a auto d129A (written by: horizontal_line, vertical_line, draw_line)
 $129a-$12ec code d129A
 $12ec-$12ed byte v12ec
 $12ed-$12ee byte v12ed
@@ -14990,6 +15007,7 @@ $1369-$136d byte[4] pixel_clear_masks
 $136d-$1371 byte[4] pixel_bits
 $1371-$1439 byte[200] bitmap_row_lo
 $1439-$1501 byte[200] bitmap_row_hi
+$1501 auto l1501 (called by: draw_line)
 $1501-$154e code l1501
 $154e-$15c9 code horizontal_line
 $15c9-$165f code vertical_line
@@ -14999,6 +15017,7 @@ $17ad-$17ae byte v17ad
 $17ae-$17e3 code set_cell_color
 $17e3-$18ab word[100] screen_rows
 $18ab-$18ef code flood_fill
+$18ef auto l18EF (called by: flood_fill)
 $18ef-$1bb2 code l18EF
 $1bb2-$1bb3 byte fill_color
 $1bb3-$1bb4 byte fill_color_high
@@ -15052,11 +15071,14 @@ $2538-$2539 byte object_pass
 $2539-$25f4 code draw_terrain
 $25f4-$2703 code draw_hole_shape
 $2703-$2862 code draw_polygon
+$2862 auto l2862 (called by: draw_polygon)
 $2862-$286b code l2862
+$286b auto l286B (called by: draw_polygon)
 $286b-$28c0 code l286B
 $28c0-$28c5 code reset_clip
 $28c5-$28c6 byte unused_28c5
 $28c6-$28e9 code l28C6
+$28e9 auto l28E9 (called by: draw_polygon)
 $28e9-$2920 code l28E9
 $2920-$2ac5 code clip_edge
 $2ac5-$2b87 code project_vertex
@@ -15086,21 +15108,30 @@ $2c4f-$2c5b byte[12] polygon_color
 $2c5b-$2c5d word view_x
 $2c5d-$2c5f word view_y
 $2c5f-$2c60 byte horizon
+$2c60 auto l2C60 (called by: print_inline)
 $2c60-$2c75 code l2C60
 $2c75-$2c8b code print_inline
 $2c8b-$2c93 code print_hex
 $2c93-$2c99 code print_nibble
 $2c99-$2cb4 code store_hex
+$2cb4 auto l2CB4 (called by: print_hex, store_hex)
 $2cb4-$2cbb code l2CB4
+$2cbb auto l2CBB (called by: print_nibble, store_hex)
 $2cbb-$2cca code l2CBB
 $2cca-$2cd0 byte[6] unused_2cca
 $2cd0-$2cd3 code start
 $2cd3-$2ce5 code start2
+$2ce5 auto a2CE5 (read by: lA95B)
 $2ce5-$2ce7 addr a2CE5
+$2ce7 auto a2CE7 (read by: lA95E)
 $2ce7-$2ce9 addr a2CE7
+$2ce9 auto a2CE9 (read by: lA961)
 $2ce9-$2ceb addr a2CE9
+$2ceb auto a2CEB (read by: lA964)
 $2ceb-$2ced addr a2CEB
+$2ced auto a2CED (read by: lA967)
 $2ced-$2cef addr a2CED
+$2cef auto a2CEF (read by: $b65d)
 $2cef-$2cf1 addr a2CEF
 $2cf1-$2d21 code draw_golfer
 $2d21-$2d62 code set_golfer_colors
@@ -15120,16 +15151,23 @@ $2eed-$2ef7 code get_key
 $2ef7-$2f11 code snapshot_pc
 $2f11-$2f21 byte[16] golfer_colors
 $2f21-$2f5a code swing_sound
+$2f5a auto l2F5A (called by: swing)
 $2f5a-$2f60 code l2F5A
+$2f60 auto l2F60 (called by: raise_meter)
 $2f60-$2f6d code l2F60
 $2f6d-$2f77 code click_sound
 $2f77-$2f78 byte swing_cutoff
+$2f78 auto l2F78 (called by: check_out_of_bounds)
 $2f78-$2f79 code l2F78
+$2f79 auto l2F79 (called by: play_animation)
 $2f79-$2f9b code l2F79
+$2f9b auto l2F9B (called by: play_animation)
 $2f9b-$2fae code l2F9B
 $2fae-$2fb1 byte[3] unused_2fae
 $2fb1-$301d code l2FB1
+$301d auto l301D (called by: check_out_of_bounds)
 $301d-$3027 code l301D
+$3027 auto l3027 (called by: $2fed)
 $3027-$303c code l3027
 $303c-$305e code mirror_golfer
 $305e-$3096 code mirror_sprite
@@ -15147,21 +15185,29 @@ $31a9-$31aa ascii
 $31aa-$31ee code
 $31ee-$31f8 code wait_16_frames
 $31f8-$31fc byte[4] unused_31f8
+$31fc auto l31FC (called by: $2fce)
 $31fc-$3202 code l31FC
+$3202 auto l3202 (called by: check_out_of_bounds)
 $3202-$3208 code l3202
 $3208-$3209 byte unused_3208
 $3209-$3253 code check_terrain
+$3253 auto l3253 (called by: check_terrain)
 $3253-$3275 code l3253
 $3275-$327d addr[4] pointers_3275
 $327d-$327e byte v327d
 $327e-$328e byte[16] table_327e
 $328e-$3293 byte[5] buffer_328e
+$3293 auto l3293 (called by: swing)
 $3293-$3294 code l3293
 $3294-$3295 byte v3294
 $3295-$32ad code message_line
+$32ad auto l32AD (called by: swing)
 $32ad-$32b0 code l32AD
+$32b0 auto l32B0 (called by: snapshot_pc)
 $32b0-$32b3 code l32B0
+$32b3 auto l32B3 (called by: swing)
 $32b3-$32b9 code l32B3
+$32b9 auto l32B9 (called by: check_out_of_bounds)
 $32b9-$32bc code l32B9
 $32bc-$32bd byte v32bc
 $32bd-$32cb code
@@ -15175,14 +15221,18 @@ $336a-$336b byte anim_pointer_base
 $336b-$336c byte anim_sprite_count
 $336c-$3375 byte[9] anim_sprite_flags
 $3375-$33c0 code draw_animation_frame
+$33c0 auto l33C0 (called by: load_animation, draw_animation_frame)
 $33c0-$3417 code l33C0
 $3417-$341f byte[8] unused_3417
 $341f-$3470 code play_animation
 $3470-$3471 byte anim_frame_count
 $3471-$347f byte[14] club_power
 $347f-$34c1 code compute_shot
+$34c1 auto l34C1 (called by: swing)
 $34c1-$357a code l34C1
+$357a auto l357A (called by: l34C1)
 $357a-$3589 code l357A
+$3589 auto l3589 (called by: l34C1)
 $3589-$3594 code l3589
 $3594-$3595 byte v3594
 $3595-$3596 byte shot_speed
@@ -15196,12 +15246,19 @@ $359d-$359e byte v359d
 $359e-$359f byte v359e
 $359f-$35a0 byte v359f
 $35a0-$35a1 byte v35a0
+$35a1 auto l35A1 (called by: l35BC)
 $35a1-$35bc code l35A1
+$35bc auto l35BC (called by: l369A)
 $35bc-$366e code l35BC
+$366e auto l366E (called by: l35BC)
 $366e-$368b code l366E
+$368b auto l368B (called by: l366E)
 $368b-$369a code l368B
+$369a auto l369A (called by: l36E6, l3711)
 $369a-$36e6 code l369A
+$36e6 auto l36E6 (called by: l3EF4; jumped to by: compute_shot)
 $36e6-$3711 code l36E6
+$3711 auto l3711 (called by: l34C1, l3EF4)
 $3711-$377c code l3711
 $377c-$377d byte v377c
 $377d-$377e byte v377d
@@ -15221,22 +15278,29 @@ $378a-$378b byte v378a
 $378b-$378c byte v378b
 $378c-$37ff code l378C
 $37ff-$382b code select_club
+$382b auto l382B (called by: $379a)
 $382b-$3879 code l382B
 $3879-$389a code print_club_name
 $389a-$38b6 ascii[28] club_names
 $38b6-$3956 code face_hole
+$3956 auto l3956 (called by: face_hole)
 $3956-$3965 code l3956
+$3965 auto l3965 (called by: face_hole)
 $3965-$3982 code l3965
 $3982-$3983 byte v3982
 $3983-$398b byte[8] octant_directions
 $398b-$3a4a code setup_hole
 $3a4a-$3a73 code setup_practice_hole
+$3a73 auto l3A73 (called by: setup_hole)
 $3a73-$3a93 code l3A73
 $3a93-$3a94 byte digit_text_index
 $3a94-$3aa6 code turn_left
 $3aa6-$3ab8 code turn_right
+$3ab8 auto l3AB8 (called by: $37a0; jumped to by: $37fc, turn_left, turn_right)
 $3ab8-$3ac4 code l3AB8
+$3ac4 auto l3AC4 (called by: $37a3, $37ce, $37d1, turn_left, turn_right, l3EF4)
 $3ac4-$3ac7 code l3AC4
+$3ac7 auto l3AC7 (called by: l3AC4)
 $3ac7-$3b35 code l3AC7
 $3b35-$3b3d sbyte[8] steps_x
 $3b3d-$3b45 sbyte[8] steps_y
@@ -15246,18 +15310,24 @@ $3b51-$3b62 code read_hex_byte
 $3b62-$3b63 byte hex_high_nibble
 $3b63-$3b87 code read_hex_digit
 $3b87-$3bee code position_ball_sprite
+$3bee auto l3BEE (called by: position_ball_sprite)
 $3bee-$3c3c code l3BEE
 $3c3c-$3c3d byte v3c3c
 $3c3d-$3c3e byte v3c3d
 $3c3e-$3c3f byte ball_landed
+$3c3f auto l3C3F (called by: position_ball_sprite)
 $3c3f-$3cb7 code l3C3F
+$3cb7 auto l3CB7 (called by: l3C3F, $3d2d)
 $3cb7-$3cf8 code l3CB7
 $3cf8-$3cf9 byte shadow_offset
 $3cf9-$3cfa byte v3cf9
 $3cfa-$3d9f code l3CFA
+$3d9f auto l3D9F (called by: $3d03, l3E04)
 $3d9f-$3e04 code l3D9F
+$3e04 auto l3E04 (called by: position_ball_sprite, l423D)
 $3e04-$3e8d code l3E04
 $3e8d-$3ef4 code ball_flight
+$3ef4 auto l3EF4 (called by: snapshot_pc)
 $3ef4-$417d code l3EF4
 $417d-$417e byte unused_417d
 $417e-$417f byte v417e
@@ -15276,17 +15346,25 @@ $420b-$420c byte v420b
 $420c-$420d byte v420c
 $420d-$420e byte v420d
 $420e-$4210 byte[2] unused_420e
+$4210 auto l4210 (called by: l423D)
 $4210-$423d code l4210
+$423d auto l423D (called by: l3EF4)
 $423d-$4341 code l423D
 $4341-$4342 byte v4341
 $4342-$4343 byte v4342
 $4343-$4344 byte v4343
 $4344-$4345 byte v4344
+$4345 auto l4345 (called by: check_landing, ball_flight)
 $4345-$4348 code l4345
+$4348 auto l4348 (called by: l382B)
 $4348-$434b code l4348
+$434b auto l434B (called by: swing, check_landing; jumped to by: select_club)
 $434b-$434e code l434B
+$434e auto l434E (called by: swing, check_landing, l382B)
 $434e-$4351 code l434E
+$4351 auto l4351 (called by: select_club)
 $4351-$4354 code l4351
+$4354 auto l4354 (called by: l3D9F)
 $4354-$4357 code l4354
 $4357-$4400 byte[169] unused_4357
 $4400-$47e8 virtual byte[1000] bitmap_colors
@@ -15385,8 +15463,20 @@ $9cc6-$9ff1 byte[811] unused_9cc6
 $9ff1-$a000 byte[15] leftover_9ff1
 $a000-$a00c code lA000
 $a00c-$a020 addr[10] vectors
+$a00e auto aA00E (read by: l4348)
+$a010 auto aA010 (read by: l32AD)
+$a012 auto aA012 (read by: l32B0)
+$a014 auto aA014 (read by: l434B)
+$a016 auto aA016 (read by: l434E)
+$a018 auto aA018 (read by: l32B3)
+$a01a auto aA01A (read by: l32B3)
+$a01c auto aA01C (read by: l32B9)
+$a01e auto aA01E (read by: l4351)
+$a020 auto lA020 (called by: draw_object)
 $a020-$a026 code lA020
+$a026 auto lA026 (called by: replot_seeds)
 $a026-$a029 code lA026
+$a029 auto aA029 (read by: l4354)
 $a029-$a02b addr aA029
 $a02b-$a09d ascii[114] digit_text
 $a09d-$a0ff code main
@@ -15431,15 +15521,25 @@ $a63e-$a687 code lA63E
 $a687-$a688 byte nmi_active
 $a688-$a6aa code enable_raster_irq
 $a6aa-$a8cb code fill_colors
+$a8cb auto lA8CB (called by: draw_wind)
 $a8cb-$a901 code lA8CB
+$a901 auto lA901 (called by: clear_screen; jumped to by: fill_colors)
 $a901-$a927 code lA901
+$a927 auto lA927 (called by: main)
 $a927-$a95b code lA927
+$a95b auto lA95B (called by: new_game, hole_loop; jumped to by: title_screen)
 $a95b-$a95e code lA95B
+$a95e auto lA95E (called by: shot_loop)
 $a95e-$a961 code lA95E
+$a961 auto lA961 (called by: add_stroke, update_scores, print_par_result, title_screen, aim; jumped to by: lB5EE)
 $a961-$a964 code lA961
+$a964 auto lA964 (called by: new_game, shot_loop)
 $a964-$a967 code lA964
+$a967 auto lA967 (called by: aim)
 $a967-$a99a code lA967
+$a99a auto lA99A (called by: lA967)
 $a99a-$a99d code lA99A
+$a99d auto lA99D (called by: lA99A)
 $a99d-$a9fb code lA99D
 $a9fb-$aa03 sbyte[8] steps_x2
 $aa03-$aa0b sbyte[8] steps_y2
@@ -15450,10 +15550,14 @@ $abee-$abf1 code tamper_crash2
 $abf1-$abf4 byte[3] never_reached_abf1
 $abf4-$abf5 byte vabf4
 $abf5-$ac2b code add_stroke
+$ac2b auto lAC2B (called by: new_game, shot_loop)
 $ac2b-$ac4e code lAC2B
 $ac4e-$ad21 code update_scores
+$ad21 auto lAD21 (called by: update_scores)
 $ad21-$ad27 code lAD21
+$ad27 auto lAD27 (called by: add_stroke, update_scores)
 $ad27-$ad35 code lAD27
+$ad35 auto lAD35 (called by: lAD21, lAD27, draw_wind)
 $ad35-$ad45 code lAD35
 $ad45-$ad46 byte bcd_leading_zero
 $ad46-$ad47 byte vad46
@@ -15465,8 +15569,10 @@ $ad4e-$ad52 word[2] total_strokes
 $ad52-$ad53 byte vad52
 $ad53-$ad54 byte vad53
 $ad54-$ae18 code draw_flag
+$ae18 auto lAE18 (called by: draw_flag)
 $ae18-$ae48 code lAE18
 $ae48-$ae92 code read_aim_cursor
+$ae92 auto lAE92 (called by: hole_loop, shot_loop)
 $ae92-$af2e code lAE92
 $af2e-$af2f byte leader
 $af2f-$af65 code select_player
@@ -15481,6 +15587,7 @@ $b008-$b00d code
 $b00d-$b061 code change_wind
 $b061-$b075 code random_wind
 $b075-$b0be code compute_drift
+$b0be auto lB0BE (called by: compute_drift)
 $b0be-$b0dd code lB0BE
 $b0dd-$b0e5 sbyte[8] table_b0dd
 $b0e5-$b0ed sbyte[8] table_b0e5
@@ -15498,6 +15605,7 @@ $b200-$b201 byte arrow_x
 $b201-$b202 byte arrow_y
 $b202-$b222 byte[32] arrow_lines
 $b222-$b23a sbyte[24] arrow_points
+$b23a auto lB23A (called by: draw_wind)
 $b23a-$b24d code lB23A
 $b24d-$b2c6 code title_screen
 $b2c6-$b2d3 ascii[13] text_f1_1_player
@@ -15515,8 +15623,10 @@ $b322-$b325 code
 $b325-$b336 ascii[17] text_hole_1_18
 $b336-$b353 code lB336
 $b353-$b396 code read_hole_number
+$b396 auto lB396 (called by: draw_flag)
 $b396-$b41d code lB396
 $b41d-$b458 code read_joystick
+$b458 auto lB458 (called by: shot_loop)
 $b458-$b467 code lB458
 $b467-$b46f byte[8] aim_limits
 $b46f-$b4a0 code beep
@@ -15524,16 +15634,20 @@ $b4a0-$b4b1 code delay
 $b4b1-$b4c8 code aim
 $b4c8-$b4cc ascii[4] text_aim
 $b4cc-$b5b0 code
+$b5b0 auto lB5B0 (called by: new_game, shot_loop)
 $b5b0-$b5bc code lB5B0
 $b5bc-$b5c3 code bank_out_io
 $b5c3-$b5e8 code bank_in_io
+$b5e8 auto lB5E8 (called by: $a009)
 $b5e8-$b5ee code lB5E8
+$b5ee auto lB5EE (called by: nmi)
 $b5ee-$b5fb code lB5EE
 $b5fb-$b5fc byte unused_b5fb
 $b5fc-$b660 code lB5FC
 $b660-$b678 byte[24] table_b660
 $b678-$b6f8 byte[128] table_b678
 $b6f8-$b78e code lB6F8
+$b78e auto lB78E (called by: $b77a, $b782)
 $b78e-$b800 code lB78E
 $b800-$b801 byte vb800
 $b801-$b802 byte vb801
@@ -15546,6 +15660,7 @@ $b854-$b855 byte vb854
 $b855-$b872 code music_push
 $b872-$b88f code music_pop
 $b88f-$b8a8 code next_music_byte
+$b8a8 auto lB8A8 (called by: music_step)
 $b8a8-$b90d code lB8A8
 $b90d-$b916 code play_tune
 $b916-$b97f code music_start
@@ -15557,6 +15672,7 @@ $bbbd-$bc01 code lBBBD
 $bc01-$bc0c code silence_sid
 $bc0c-$bc51 code init_sid
 $bc51-$bd18 code select_tune
+$bd18 auto dBD18
 $bd18-$bd19 code dBD18
 $bd19-$bf16 byte[509] music_data
 $bf16-$c00e word[124] note_frequencies

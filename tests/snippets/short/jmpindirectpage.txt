@@ -70,8 +70,10 @@ aFF00:
 aFFFF:		.byte	$20
 ~~~
 --- test.map
+$c000 auto aC000 (high byte of the pointer at aC0FF)
 $c000-$c001 byte aC000
 $c001-$c0ff gap
+$c0ff auto aC0FF (read by: start)
 $c0ff-$c100 byte aC0FF
 $c100-$c200 gap
 $c200-$c203 code start
@@ -79,8 +81,10 @@ $c203-$c210 gap
 $c210-$c213 code lC210
 $c213-$c220 gap
 $c220-$c221 code lC220
+$ff00 auto aFF00 (high byte of the pointer at aFFFF)
 $ff00-$ff01 byte aFF00
 $ff01-$ffff gap
+$ffff auto aFFFF (read by: $c210)
 $ffff-$10000 byte aFFFF
 --- test.vs
 al C:c200 .start

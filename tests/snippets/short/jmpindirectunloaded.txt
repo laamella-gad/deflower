@@ -32,6 +32,9 @@ second:
 		jmp (a03FF)
 ~~~
 --- test.map
+$0300 auto a0300 (high byte of the pointer at a03FF)
+$0316 auto a0316 (read by: start)
+$03ff auto a03FF (read by: second)
 $c000-$c003 code start
 $c003-$c006 code second
 --- test.vs

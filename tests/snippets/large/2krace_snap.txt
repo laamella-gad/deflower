@@ -1801,6 +1801,7 @@ $0b6f-$0b73 byte[4] stage_difficulty
 $0b73-$0b77 byte[4] stage_car_sprite
 $0b77-$0b8f code clear_screen
 $0b8f-$0bb5 code draw_road_sprite
+$0b94 auto d0B94 (written by: game_loop, snapshot_pc; modified by: draw_road_sprite)
 $0bb5-$0bc7 code reset_score
 $0bc7-$0bfd code add_score
 $0bfd-$0c02 byte[5] score
@@ -1827,7 +1828,9 @@ $0da0-$1000 virtual byte[608] unused_0da0
 $1000-$1003 code music_init
 $1003-$1006 code music_play
 $1006-$103a code music_set_volume
+$103a auto l103A (called by: music_set_volume)
 $103a-$10ae code l103A
+$10ae auto l10AE (called by: l103A)
 $10ae-$1248 code l10AE
 $1248-$1272 indexed by $101d with x $00-$29, 42 bytes
 $1248-$1249 byte order_position

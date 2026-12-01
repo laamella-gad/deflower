@@ -114,6 +114,7 @@ const unsigned test_segment_count = 1;
 ~~~
 --- test.map
 $00fb-$00fd virtual addr pointer
+$2000 auto l2000 (called by: start)
 $c000-$c009 code start
 $c009-$c00c ascii[3]
 $c00c-$c01c code

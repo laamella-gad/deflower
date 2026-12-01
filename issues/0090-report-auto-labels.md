@@ -1,7 +1,6 @@
 ---
 title: Report the auto labels left, as a count in verify and a list in the map
-status: open
-priority: medium
+status: done
 labels: enhancement
 ---
 
@@ -24,3 +23,14 @@ They are not warnings: an unnamed target isn't suspect.
 Writing them as `$2441 code l2441` lines ready to rename belongs to the `.flo` skeleton ([0079](0079-generate-flo-skeleton.md)).
 
 Done when: the verify line counts the auto labels, the map lists them with their referrers, and a short snippet shows both.
+
+## Closing note
+
+- The count was already in verify's breakdown line (`auto labels N`, issue 0114): all auto labels, as decided.
+- The map lists the auto labels that start a routine or name data (`startsRoutine`: not the branch and `jmp`
+  targets inside a routine), among the area lines by address, before what covers their memory, with the
+  cross-reference lines of the `.asm` joined: `$c006 auto lC006 (called by: start)`,
+  `$c021 auto lC021 (called by: entry; jumped to by: entry)`. One only an `.addr`, `.rta` or address setup names has
+  no referrers in parentheses, as in the `.asm` (`memory_map.autoLabels`).
+- The map is written after `dropUnusedIncludes`, so it lists only the labels left then.
+- Shown by the map part of existing snippets, e.g. `short/xref.txt`, `short/routines.txt`, `c/calls.txt`.

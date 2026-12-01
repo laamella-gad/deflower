@@ -2473,9 +2473,13 @@ $00fb-$00fc virtual byte decrunch_byte
 $00fc-$00fe virtual word decrunch_input
 $00fe-$0100 virtual word decrunch_end
 $0100-$019f code decrunch
+$019f auto l019F (called by: decrunch)
 $019f-$01ad code l019F
+$01ad auto l01AD (called by: decrunch, l019F)
 $01ad-$01b8 code l01AD
+$01b8 auto l01B8 (called by: decrunch)
 $01b8-$01c5 code l01B8
+$01c5 auto l01C5 (called by: decrunch)
 $01c5-$01cd code l01C5
 $01cd-$01d1 byte[4] decrunch_table
 $01d1-$01ef byte[30] unused_stack

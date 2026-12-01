@@ -45,6 +45,7 @@ entry:
 lC040 = $c040
 ~~~
 --- test.map
+$0100 auto l0100 (called by: entry)
 $c000-$c007 code entry
 $c007-$c008 gap
 --- test.vs

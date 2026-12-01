@@ -1429,10 +1429,13 @@ $01c6-$01f7 byte[49] unused_stack
 $01f7-$0200 byte[9] stack
 $0200-$0234 indexed by $081a with x $01-$34, 52 bytes
 $0200-$0211 code decrunch_get_byte
+$0203 auto d0203 (modified by: decrunch_get_byte)
 $0211-$0223 code get_gamma
 $0223-$0225 code get_8_bits
+$0225 auto l0225 (called by: decrunch_loop)
 $0225-$0226 code l0225
 $0226-$022f code get_bits
+$022f auto l022F (called by: new_escape_code, store_literal, decrunch_loop)
 $022f-$0233 code l022F
 $0233-$0314 virtual byte[225] kernal_workspace
 $0314-$0316 virtual addr irq_vector
@@ -1444,6 +1447,8 @@ $0400-$0800 virtual byte[1024] text_screen
 $0800-$0801 byte basic_start
 $0801-$080d byte[12] basic_stub
 $080d-$0843 code decrunch
+$0830 auto d0830 (modified by: decrunch)
+$0833 auto d0833 (modified by: decrunch)
 $0843-$0877 byte[52] get_byte_source
 $0876-$0945 indexed by $0822 with x $01-$cf, 207 bytes
 $0877-$0944 byte[205] decruncher_source

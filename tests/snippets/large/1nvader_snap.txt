@@ -3827,7 +3827,9 @@ $00fd-$00fe virtual byte decrunch_bit_buffer
 $00fe-$0100 virtual word decrunch_output
 $0100-$0108 code read_bits
 $0108-$013c code read_more_bits
+$0121 auto d0121 (modified by: read_more_bits)
 $013c-$01aa code decrunch
+$01a9 auto d01A9 (read by: decrunch)
 $01aa-$01b0 byte[6] decrunch_table
 $0286-$0287 virtual byte kernal_text_color
 $0291-$0292 virtual byte kernal_case_lock
@@ -3844,6 +3846,7 @@ $0801-$080d byte[12] basic_stub
 $080d-$081f code decrunch_start
 $081f-$15b3 byte[3476] packed_data
 $15b3-$15e6 code build_decrunch_tables
+$15e5 auto d15E5 (read by: decrunch_start)
 $15e6-$15e9 byte[3] decrunch_zero_page
 $15e9-$169d byte[180] decruncher_source
 $169d-$2000 virtual byte[2403] untouched_169d

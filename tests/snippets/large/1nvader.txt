@@ -73,6 +73,7 @@ l2475:
 		jmp l0147
 ~~~
 --- 1nvader.map
+$0100 auto l0100 (called by: $247e)
 $0801-$080d byte[12] basic_stub
 $080d-$081c code start
 $081c-$2452 gap

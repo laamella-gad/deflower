@@ -92,6 +92,7 @@ $c000-$c011 code entry
 $c011-$c020 gap
 $c020-$c030 untyped[16] export font.bin font
 $c030-$c034 word[2] export table.prg table
+$c032 auto aC032 (read by: entry)
 $c034-$c036 untyped[2] tail
 --- test.vs
 al C:c000 .entry

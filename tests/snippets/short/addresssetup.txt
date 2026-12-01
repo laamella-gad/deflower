@@ -140,7 +140,9 @@ lC053:
 $00fb-$00fd virtual addr pointer
 $00fd-$00ff virtual word number
 $033f-$0341 virtual addr pointer3
+$c000 auto dC000
 $c000-$c004 byte[4] dC000
+$c004 auto dC004
 $c004-$c008 byte[4] dC004
 $c008-$c00c byte[4] table
 $c00c-$c058 code entry

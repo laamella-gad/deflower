@@ -58,8 +58,10 @@ lC013:
 --- test.map
 $0000-$0002 pointer
 $c000-$c007 code leftover
+$c007 auto lC007 (called by: leftover)
 $c007-$c010 code lC007
 $c010-$c013 gap
+$c013 auto lC013 (called by: leftover)
 $c013-$c01b code lC013
 $c01b-$c01c gap
 --- test.vs

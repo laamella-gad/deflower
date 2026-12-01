@@ -3436,6 +3436,7 @@ $23fc-$240e code more_chars
 $240e-$2410 code set_top_bottom_red
 $2410-$241c code more_colors
 $241c-$2443 code draw_high_score_screen
+$2441 auto l2441 (called by: reset_everything)
 $2443-$246a code draw_title_screen
 $246a-$2491 code draw_level_1
 $2491-$24b8 code draw_level_2

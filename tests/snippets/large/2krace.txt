@@ -68,6 +68,7 @@ l115A:
 		jmp l013A
 ~~~
 --- 2krace.map
+$0100 auto l0100 (called by: $1163)
 $0801-$080d byte[12] basic_stub
 $080d-$081c code start
 $081c-$1140 gap
