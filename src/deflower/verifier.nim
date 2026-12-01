@@ -1,9 +1,9 @@
 ## Checks a written .asm against the image it came from (issue 0075):
 ## reassembles it with mpu6502 and reports the differing bytes and the gaps.
 
-import std/[options, os, strutils, tables]
+import std/[options, os, strutils]
 import mpu6502
-import printing, subject, memory_map, cross_references
+import printing, subject, memory_map, cross_references, operands
 
 const
   shownDifferences = 10
@@ -12,27 +12,15 @@ const
     ## An indexed operand this far below a gap, with only the gap's
     ## neighbour in between, may read into it.
 
-proc operandText(instruction: Instruction, address, operand: int): string =
+proc operandText(instruction: Instruction, operand: int): string =
   ## The instruction as 64tass writes it, with numbers only.
-  let mnemonic = toLowerAscii($instruction.opcode)
-  let b = "$" & hexDigits(operand and 0xff, 2)
-  let w = "$" & hexDigits(operand, 4)
-  let text = case instruction.addressingMode
-    of AddressingMode.ZeroPage: b
-    of AddressingMode.ZeroPageX: b & ", x"
-    of AddressingMode.ZeroPageY: b & ", y"
-    of AddressingMode.IndX: "(" & b & ", x)"
-    of AddressingMode.IndY: "(" & b & "), y"
-    of AddressingMode.Absolute, AddressingMode.Relative: w
-    of AddressingMode.AbsoluteX: w & ", x"
-    of AddressingMode.AbsoluteY: w & ", y"
-    of AddressingMode.Indirect: "(" & w & ")"
-    of AddressingMode.Immediate: "#" & b
-    else: ""
-  if text.len == 0: mnemonic else: mnemonic & " " & text
+  let text = operandSyntax(instruction.addressingMode, "$" & hexDigits(operand and 0xff, 2),
+      "$" & hexDigits(operand, 4))
+  (toLowerAscii($instruction.opcode) & " " & text).strip
 
 proc text(subject: Subject, area: Area): string =
-  operandText(area.instruction, area.address, area.target(subject))
+  let immediate = area.instruction.addressingMode == AddressingMode.Immediate
+  operandText(area.instruction, if immediate: subject.image.byteAt(area.address + 1) else: area.target(subject))
 
 proc decodes(subject: Subject, start, finish: int): string =
   ## What the gap's bytes decode to as legal instructions from its start:
@@ -40,7 +28,7 @@ proc decodes(subject: Subject, start, finish: int): string =
   var address = start
   var count = 0
   while address < finish:
-    let instruction = instructionByNr[subject.memory[address].data]
+    let instruction = instructionByNr[subject.image.byteAt(address)]
     if instruction.isNone or instruction.get.illegal or instruction.get.opcode == Opcode.BRK:
       return ""
     let size = instruction.get.addressingMode.totalBytes
@@ -50,9 +38,9 @@ proc decodes(subject: Subject, start, finish: int): string =
     if instruction.get.opcode in {Opcode.JMP, Opcode.RTS, Opcode.RTI}:
       var operand = -1
       if size == 3:
-        operand = subject.memory[address + 1].data or subject.memory[address + 2].data shl 8
+        operand = subject.image.byteAt(address + 1) or subject.image.byteAt(address + 2) shl 8
       return "decodes to " & $count & (if count == 1: " instruction" else: " instructions") & " up to " &
-          operandText(instruction.get, address, operand) & " at $" & hexDigits(address, 4)
+          operandText(instruction.get, operand) & " at $" & hexDigits(address, 4)
     address += size
   if count > 1: "decodes to " & $count & " instructions" else: ""
 
@@ -72,30 +60,32 @@ proc gapFacts(subject: Subject, start, finish: int): seq[string] =
     result.add "labelled " & label
   var same = true
   for address in start + 1 ..< finish:
-    if subject.memory[address].data != subject.memory[start].data:
+    if subject.image.byteAt(address) != subject.image.byteAt(start):
       same = false
   if same and finish - start > 1:
-    let value = subject.memory[start].data
+    let value = subject.image.byteAt(start)
     result.add $(finish - start) & (if value == 0: " zeroes" else: " times $" & hexDigits(value, 2))
   else:
     let decoded = subject.decodes(start, finish)
     if decoded.len > 0:
       result.add decoded
   var references: seq[string]
-  for location in subject.memory:
-    let area = location.area
-    if area == nil or area.address != location.address:
-      continue
-    if area.isInstruction:
-      let target = area.target(subject)
-      if target < 0:
-        continue
+  # As the image holds them, whatever the .asm names them.
+  for (at, target, source) in subject.references:
+    case source
+    of rsInstruction:
+      let area = subject.memory[at].area
       let indexed = area.instruction.addressingMode in {AddressingMode.AbsoluteX, AddressingMode.AbsoluteY,
           AddressingMode.ZeroPageX, AddressingMode.ZeroPageY}
       var below = indexed and target < start and target >= start - indexReach
-      for address in target + 1 ..< start:
-        if below and not isGap(subject.memory[address]):
-          below = false
+      if below:
+        # Only the gap or the rest of the target's own array in between.
+        let base = subject.memory[target].area
+        for address in target + 1 ..< start:
+          let between = subject.memory[address]
+          if not subject.isGap(address) and (base == nil or between.area == nil or not base.isData or
+              not between.area.isData or between.area.arrayStart != base.arrayStart):
+            below = false
       if target in start ..< finish or below:
         let kind = case area.instruction.kind
           of rkCall: "called"
@@ -103,16 +93,13 @@ proc gapFacts(subject: Subject, start, finish: int): seq[string] =
           of rkWrite: "written"
           of rkModify: "modified"
           else: "read"
-        references.add kind & " by $" & hexDigits(area.address, 4) & " (" & subject.text(area) & ")"
-    elif area.dataType in {dtAddr, dtRta}:
-      var value = subject.wordAt(area.address)
-      if area.dataType == dtRta:
-        value = (value + 1) and 0xffff
-      if value in start ..< finish:
-        references.add "in the " & $area.dataType & " at $" & hexDigits(area.address, 4)
-  for low, built in subject.lowByteSetups:
-    if built in start ..< finish:
-      references.add "built by the address setup at $" & hexDigits(low, 4)
+        references.add kind & " by $" & hexDigits(at, 4) & " (" & subject.text(area) & ")"
+    of rsAddr, rsRta:
+      if target in start ..< finish:
+        references.add "in the " & (if source == rsAddr: "addr" else: "rta") & " at $" & hexDigits(at, 4)
+    of rsSetup:
+      if target in start ..< finish:
+        references.add "built by the address setup at $" & hexDigits(at, 4)
   if references.len == 0:
     result.add "no references"
   else:
@@ -130,26 +117,27 @@ proc breakdown(subject: Subject): string =
     if location.label != nil and location.label.auto:
       inc autoLabels
     let area = location.area
-    if area == nil or not location.loaded or area.isVirtual:
+    if area == nil or not subject.image.loaded[location.address] or area.isVirtual:
       continue
     if area.isInstruction:
       inc code
     elif area.dataType in {dtScreencode, dtAscii}:
       inc text
-    elif area.plain or area.dataType == dtUnknown:
+    elif area.plain:
       inc plain
     else:
       inc typed
   "code " & $code & ", text " & $text & ", typed data " & $typed & ", plain bytes " & $plain &
       ", auto labels " & $autoLabels
 
-proc verify*(subject: Subject, asmFile: string): bool =
+proc verify*(subject: Subject, asmFile, basePath: string): bool =
   ## True when every emitted byte equals the image and there are no gaps.
-  let name = "Verify " & relativePath(asmFile, subject.basePath)
+  ## Names `asmFile` relative to `basePath`.
+  let name = "Verify " & relativePath(asmFile, basePath)
   var segments: seq[Segment]
   try:
     segments = assemble(readFile(asmFile), proc (fileName: string): Option[seq[byte]] =
-      let path = subject.outputPath / fileName
+      let path = asmFile.parentDir / fileName
       if fileExists(path): some(cast[seq[byte]](readFile(path))) else: none(seq[byte]))
   except CatchableError as e:
     printOut(name & ": doesn't reassemble: " & e.msg)
@@ -160,11 +148,11 @@ proc verify*(subject: Subject, asmFile: string): bool =
     for i in 0 ..< segment.data.len:
       let address = segment.loadAddress + i
       inc emitted
-      if address > 0xffff or not subject.memory[address].loaded:
+      if address > 0xffff or not subject.image.loaded[address]:
         differences.add "differ $" & hexDigits(address, 4) & " expected nothing got $" & hexDigits(int(segment.data[i]), 2)
-      elif subject.memory[address].data != int(segment.data[i]):
+      elif subject.image.byteAt(address) != int(segment.data[i]):
         differences.add "differ $" & hexDigits(address, 4) & " expected $" &
-            hexDigits(subject.memory[address].data, 2) & " got $" & hexDigits(int(segment.data[i]), 2)
+            hexDigits(subject.image.byteAt(address), 2) & " got $" & hexDigits(int(segment.data[i]), 2)
   var virtual = 0
   for location in subject.memory:
     if (if location.area != nil: location.area.isVirtual else: location.droppedVirtual):

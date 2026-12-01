@@ -14804,7 +14804,7 @@ $0402-$0404 virtual word hole_y
 $0404-$0405 virtual byte green_view
 $0405-$0409 virtual word[2] safe_ball_x
 $0409-$040d virtual word[2] safe_ball_y
-$040d-$0414 indexed by $bbc9 with y $00-$06, 7 bytes
+$040d-$0414 indexed by $bbc9 with y $00-$06, $bbf2 with y $00-$06, 7 bytes
 $040d-$040e virtual byte v040d
 $040e-$040f virtual byte v040e
 $040f-$0410 virtual byte v040f

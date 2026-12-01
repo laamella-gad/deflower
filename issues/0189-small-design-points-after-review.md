@@ -1,7 +1,6 @@
 ---
 title: Small design points from the code review
-status: open
-priority: low
+status: done
 labels: cleanup
 ---
 
@@ -16,3 +15,12 @@ labels: cleanup
   the PC in I/O); a snapshot's raster starts at line 0 rather than its own line.
 
 Done when: each is fixed or dismissed in a sentence.
+
+## Closing note
+
+- `writeAssembly` ends the .asm with a newline. It glued the next run's header onto the last line in `short/multi.txt`'s expectation.
+- `dumpRegisters` calls `vicModule`.
+- `mapLines` keeps each line's start next to it instead of parsing it back. `$ffff-$10000` stays: it is the end-exclusive range a `.flo` line takes, as verify's gap lines are.
+- `breakdown`: `area.plain` alone (an untyped area always is plain).
+- Loop arrays: `cpx #0` with `bne` is 256 iterations, `$00-$ff`; a zero-page indexed range that would wrap past $ff isn't suggested. Snippet: `short/loop-arrays-wrap.txt`.
+- flower: `run` fetches the opcode through I/O where it is banked in (`opcodeAt`). The raster stays at line 0 for a snapshot: the VIC-II module's registers are as last written, so its $d012 is the compare line, not the current one, and Deflower doesn't read VICE's raster counter.

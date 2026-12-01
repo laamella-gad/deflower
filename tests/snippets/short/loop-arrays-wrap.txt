@@ -1,0 +1,42 @@
+>>> Issue 0189: a loop counting x up to cpx #0 runs 256 times, so it indexes
+a whole page; a zero-page access whose range would wrap past $ff isn't
+suggested. <<<
+*=$c000
+		ldx #0
+page:
+		lda $c100, x
+		sta $40, x
+		inx
+		cpx #0
+		bne page
+		rts
+===
+deflower test.prg
+$c000 code start
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 13 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 13, text 0, typed data 0, plain bytes 0, auto labels 1
+~~~
+
+*=$c000
+
+start:
+		ldx #$00
+; jumped to by: start
+lC002:
+		lda $c100, x
+		sta $40, x
+		inx 
+		cpx #$00
+		bne lC002
+		rts 
+~~~
+--- test.map
+$c000-$c00d code start
+$c100-$c200 indexed by $c002 with x $00-$ff, 256 bytes
+--- test.vs
+al C:c000 .start
+vvv

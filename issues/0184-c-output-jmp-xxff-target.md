@@ -1,7 +1,6 @@
 ---
 title: C output: a jmp ($xxff) target isn't a routine
-status: open
-priority: medium
+status: done
 labels: bug
 ---
 
@@ -13,3 +12,7 @@ Input (`/tmp/claude-1000/-home-danny-IdeaProjects-deflower/e1a59f17-706b-4e4f-b3
 Found by a code review; reproduced.
 
 Done when: the target comes from `pointerHighByte`, with a C snippet.
+
+## Closing note
+
+`findCode` reads the vector's high byte from `pointerHighByte`. Snippet: `c/jmp-page-end.txt`.

@@ -1,20 +1,18 @@
 ## Writes <flo name>_out/<binary>.map: what covers each part of memory, one line per
 ## code run, array and gap (issue 0075).
 
-import std/[algorithm, strutils, tables]
+import std/[algorithm, sets, strutils, tables]
 import mpu6502
 import printing, subject
 
-proc isGap*(location: MemoryLocation): bool =
+proc isGap*(subject: Subject, address: int): bool =
   ## Loaded memory that no area covers. An included virtual area dropped
   ## as unused still covers its memory.
-  location.loaded and location.area == nil and not location.droppedVirtual
+  let location = subject.memory[address]
+  subject.image.loaded[address] and location.area == nil and not location.droppedVirtual
 
 proc range*(start, finish: int): string =
   "$" & hexDigits(start, 4) & "-$" & hexDigits(finish, 4)
-
-proc startsRoutine(location: MemoryLocation): bool =
-  location.label != nil and not location.label.local
 
 proc describe(area: Area, count: int): string =
   let typeName = if area.dataType == dtUnknown: "untyped" else: $area.dataType
@@ -24,33 +22,6 @@ proc describe(area: Area, count: int): string =
 
 proc label(name: string): string =
   if name.len > 0: " " & name else: ""
-
-proc instructionBefore(subject: Subject, address: int): Area =
-  ## The decoded instruction that ends right before `address`, or nil.
-  for size in 1 .. 3:
-    if address - size >= 0:
-      let area = subject.memory[address - size].area
-      if area.isInstruction and area.address == address - size and area.size == size:
-        return area
-
-proc loopStart(subject: Subject, loop: int, register: char): int =
-  ## The constant the index register is loaded with before the loop at
-  ## `loop`, a few instructions back, or -1.
-  const writesX = {Opcode.LDX, Opcode.TAX, Opcode.TSX, Opcode.INX, Opcode.DEX, Opcode.LAX}
-  const writesY = {Opcode.LDY, Opcode.TAY, Opcode.INY, Opcode.DEY}
-  var address = loop
-  for _ in 0 ..< 4:
-    let area = subject.instructionBefore(address)
-    if area == nil or area.endsFlow:
-      return -1
-    let instruction = area.instruction
-    if instruction.addressingMode == AddressingMode.Immediate and
-        instruction.opcode == (if register == 'x': Opcode.LDX else: Opcode.LDY):
-      return subject.byteAt(area.address + 1)
-    if instruction.opcode in (if register == 'x': writesX else: writesY):
-      return -1
-    address = area.address
-  -1
 
 proc loopArrays(subject: Subject): seq[(int, string)] =
   ## The arrays the loops index (issue 0113): a loop counting x or y up from
@@ -79,11 +50,14 @@ proc loopArrays(subject: Subject): seq[(int, string)] =
       let counter = subject.instructionBefore(step.address)
       if counter == nil or counter.instruction.opcode != (if register == 'x': Opcode.INX else: Opcode.INY):
         continue
-      first = subject.loopStart(loop, register)
-      last = subject.byteAt(step.address + 1) - 1
+      first = subject.immediateLoadBefore(loop, if register == 'x': Register.X else: Register.Y)
+      last = subject.image.byteAt(step.address + 1) - 1
+      if last == -1 and branch.instruction.opcode == Opcode.BNE:
+        # cpx #0: up to $ff, 256 times from 0.
+        last = 0xff
     elif opcode in {Opcode.DEX, Opcode.DEY} and branch.instruction.opcode in {Opcode.BNE, Opcode.BPL}:
       register = if opcode == Opcode.DEX: 'x' else: 'y'
-      last = subject.loopStart(loop, register)
+      last = subject.immediateLoadBefore(loop, if register == 'x': Register.X else: Register.Y)
       if last < 0:
         continue
       if branch.instruction.opcode == Opcode.BPL:
@@ -106,10 +80,12 @@ proc loopArrays(subject: Subject): seq[(int, string)] =
       let area = subject.memory[address].area
       if not area.isInstruction or area.address != address:
         break
-      if area.instruction.addressingMode in modes and area.instruction.opcode notin {Opcode.JMP, Opcode.JSR}:
+      if area.instruction.addressingMode in modes and area.instruction.memoryAccess != MemoryAccess.Flow:
         let base = area.target(subject)
         let key = (base + first, base + last + 1)
-        if key[1] <= memorySize:
+        let zeroPage = area.instruction.addressingMode in {AddressingMode.ZeroPageX, AddressingMode.ZeroPageY}
+        # A zero-page access wraps inside the zero page; such a range isn't one.
+        if key[1] <= (if zeroPage: 0x100 else: memorySize):
           found.mgetOrPut(key, @[]).add "$" & hexDigits(area.address, 4) & " with " & register & " $" &
               hexDigits(first, 2) & "-$" & hexDigits(last, 2)
       address += area.size
@@ -125,19 +101,22 @@ proc mapLines*(subject: Subject): seq[string] =
   ## The lines in address order; a zero-page pointer (issue 0107) and an
   ## array a loop indexes (issue 0113) before what covers their memory.
   var extra: seq[(int, string)]
-  for pointer in subject.zeroPagePointers:
+  for pointer in subject.facts.zeroPagePointers:
     extra.add (pointer, range(pointer, pointer + 2) & " pointer" & label(subject.memory[pointer].labelName))
   extra.add subject.loopArrays()
   extra.sort(proc (a, b: (int, string)): int = cmp(a[0], b[0]))
   let memory = subject.memory
+  var starts: seq[int]
+    ## The start address of each line of `result`.
   var address = 0
   while address < memorySize:
     let area = memory[address].area
     let start = address
+    starts.add start
     if area.isInstruction:
       address = area.address + area.size
       while address < memorySize and memory[address].area.isInstruction and
-          memory[address].area.address == address and not startsRoutine(memory[address]):
+          memory[address].area.address == address and address notin subject.facts.routineStarts:
         address += memory[address].area.size
       result.add range(start, address) & " code" & label(memory[start].labelName)
     elif area.isData:
@@ -155,16 +134,19 @@ proc mapLines*(subject: Subject): seq[string] =
         address += last.size
       result.add range(first.address, address) & describe(first, count) & label(first.labelFor(first.address, subject))
     else:
-      let gap = isGap(memory[start])
-      while address < memorySize and memory[address].area == nil and isGap(memory[address]) == gap:
+      let gap = subject.isGap(start)
+      while address < memorySize and memory[address].area == nil and subject.isGap(address) == gap:
         inc address
       if gap:
         result.add range(start, address) & " gap"
+      else:
+        starts.setLen(starts.len - 1)
   var i = 0
   for (start, line) in extra:
-    while i < result.len and parseHexInt(result[i][1 .. 4]) < start:
+    while i < result.len and starts[i] < start:
       inc i
     result.insert(line, i)
+    starts.insert(start, i)
     inc i
 
 proc gaps*(subject: Subject): seq[(int, int)] =
@@ -172,9 +154,9 @@ proc gaps*(subject: Subject): seq[(int, int)] =
   ## exclusive.
   var address = 0
   while address < memorySize:
-    if isGap(subject.memory[address]):
+    if subject.isGap(address):
       let start = address
-      while address < memorySize and isGap(subject.memory[address]):
+      while address < memorySize and subject.isGap(address):
         inc address
       result.add (start, address)
     else:
@@ -190,5 +172,5 @@ proc viceLabels*(subject: Subject): seq[string] =
     if subject.isPrintedBanked(address):
       result.add "al C:" & hexDigits(address, 4).toLowerAscii & " ." & location.banked.name
     let label = location.label
-    if label != nil and not label.auto and not label.local:
+    if label != nil and not label.auto and not label.cheapLocal:
       result.add "al C:" & hexDigits(address, 4).toLowerAscii & " ." & label.name

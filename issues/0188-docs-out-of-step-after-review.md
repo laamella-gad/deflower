@@ -1,7 +1,6 @@
 ---
 title: README, CLAUDE.md and messages out of step with the code
-status: open
-priority: low
+status: done
 labels: bug, cleanup
 ---
 
@@ -17,3 +16,11 @@ From a code review:
   `isAddress` only takes 3-4 hex digits.
 
 Done when: each is fixed or the code changed to match.
+
+## Closing note
+
+- README: gaps aren't printed (a `*=` follows them); `.fill` runs are in placeholders and `byte` ranges without a size, up to a label, a comment or the range's end.
+- CLAUDE.md names `look.dumpRegisters` and `look.dumpColourRam`; the usage lines list `--dump <file.vsf> vic|colour`.
+- `segmentLimit`'s comment: well within a signed 16-bit int, as oscar64's is.
+- `from` without `size` no longer reports a size: `doesn't hold from $c100`.
+- `--find x.prg $10000`: `Not a byte or an address: $10000`.

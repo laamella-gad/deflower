@@ -4,7 +4,7 @@
 
 import std/[algorithm, strutils, tables]
 import mpu6502
-import printing, subject, cross_references
+import printing, subject, cross_references, operands
 
 type
   LineEmitter = object
@@ -40,10 +40,6 @@ type
     ptextOpened: bool
       ## True right after a .ptext line was opened on its length byte, which
       ## prints nothing: the next character goes onto that same line.
-    scopeStarts: seq[int]
-      ## The addresses of the labels printed as `label:` that don't start
-      ## with `_`: each starts the 64tass scope of the cheap local labels
-      ## after it (issue 0143).
 
 const textBytesPerLine = 32
 
@@ -96,7 +92,7 @@ proc quotedCharacter(output: var LineEmitter, character: char) =
 
 proc memoryByte(subject: Subject, address: int): int =
   ## The byte at `address`, or 0 past the end of memory.
-  if address < memorySize: subject.memory[address].data else: 0
+  if address < memorySize: subject.image.byteAt(address) else: 0
 
 proc considerReOrg(f: var AssemblyFileFormat, address: int) =
   if f.needsToReOrg:
@@ -104,10 +100,36 @@ proc considerReOrg(f: var AssemblyFileFormat, address: int) =
     f.output.print("*=" & asHexWord(address))
     f.needsToReOrg = false
 
-proc printLabel(f: var AssemblyFileFormat, address: int, label: string) =
+proc continuesPrevious(area: Area, address: int, subject: Subject): bool =
+  ## True when `address` carries on what the address before it printed: it
+  ## lies inside the same area (a multi-byte element, an instruction's
+  ## operand), or starts the next element of the same array.
+  if area == nil or address == 0:
+    return false
+  let previous = subject.peek(address - 1)
+  if area == previous:
+    return true
+  previous.isData and subject.continuesArray(previous, address)
+
+proc opensLine(subject: Subject, address: int): bool =
+  ## True when `write` prints a label at `address` as `label:` rather than
+  ## as a define: on the first byte of an instruction, a virtual element or
+  ## an exported region, or on data that doesn't carry on what the address
+  ## before it printed. The one layout rule for both `write` and
+  ## `findScopeStarts`.
+  let area = subject.peek(address)
+  if area == nil:
+    false
+  elif area.isVirtual or area.isInstruction:
+    address == area.address
+  elif area.exported != nil:
+    address == area.exported.start
+  else:
+    not continuesPrevious(area, address, subject)
+
+proc printLabel(f: var AssemblyFileFormat, label: string) =
+  ## Prints a label as `label:`; `opensLine` says where.
   f.output.print(label & ":")
-  if not label.startsWith('_'):
-    f.scopeStarts.add address
 
 proc printCommentLines(f: var AssemblyFileFormat, address: int, subject: Subject) =
   ## Prints the comment at `address` and the cross-references to its label
@@ -149,7 +171,7 @@ proc printAnnotation(f: var AssemblyFileFormat, address: int, label: string, cur
     f.output.newLine()
   f.printCommentLines(address, subject)
   if label.len > 0:
-    f.printLabel(address, label)
+    f.printLabel(label)
     if sameKindAsPrevious and not isSingleValueRun(address, currentArea, subject):
       f.output.newLine()
   if f.lastArea.isInstruction:
@@ -217,7 +239,7 @@ proc printRefersDefines(f: var AssemblyFileFormat, subject: Subject) =
   ## defines at the top of the file, by address: they name no memory of
   ## their own.
   var defines: seq[(int, string)]
-  for name, address in subject.refersDefines:
+  for name, address in subject.facts.refersDefines:
     defines.add (address, name)
   defines.sort()
   for (address, name) in defines:
@@ -254,7 +276,7 @@ proc printVirtualStretch(f: var AssemblyFileFormat, start: int, subject: Subject
     let area = subject.peek(address)
     let label = subject.memory[address].labelName
     f.printCommentLines(address, subject)
-    if address != area.address:
+    if not subject.opensLine(address):
       # A label landing inside a multi-byte element (the second byte of a
       # word): no reservation of its own to hang it on.
       if label.len > 0:
@@ -265,7 +287,7 @@ proc printVirtualStretch(f: var AssemblyFileFormat, start: int, subject: Subject
     let finish = subject.endOfRun(area)
     let count = (finish - address) div area.size
     if label.len > 0:
-      f.printLabel(address, label)
+      f.printLabel(label)
     if count == 1:
       f.output.indent()
       f.output.print(reservationDirective(area.dataType) & "\t?")
@@ -293,7 +315,7 @@ proc printExport(f: var AssemblyFileFormat, region: ExportRegion, subject: Subje
   f.printCommentLines(region.start, subject)
   let label = subject.memory[region.start].labelName
   if label.len > 0:
-    f.printLabel(region.start, label)
+    f.printLabel(label)
     f.output.newLine()
   f.output.indent()
   f.output.print(".binary\t\"" & region.fileName & "\"" &
@@ -325,65 +347,28 @@ proc nameForAbsoluteAddress(address: int, subject: Subject): string =
   let name = nameForAddress(address, 4, subject)
   if address < 0x100: "@w " & name else: name
 
-proc nameForFlow(area: Area, target: int, subject: Subject): string =
-  ## A jsr, jmp or branch target: the banked name there (issue 0102), else
-  ## the RAM's.
-  if subject.bankedTarget(area) != -1: subject.memory[target].banked.name
-  else: nameForAddress(target, 4, subject)
-
-proc nameForImmediate(address, value: int, subject: Subject): string =
-  ## An immediate operand. The low or high byte of an address an address
-  ## setup builds (issue 0074) is named `<label` or `>label` (issue 0034),
-  ## but only for a label on that address itself: 64tass reads `<label + 1`
-  ## as the low byte of the sum, mpu6502 as the low byte of the label plus
-  ## one.
-  let isLow = address in subject.lowByteSetups
-  if isLow or address in subject.highByteSetups:
-    let built = if isLow: subject.lowByteSetups[address] else: subject.highByteSetups[address]
-    var label = subject.exactLabel(built)
-    if label.len == 0:
-      label = subject.bankedValueName(built)
-    if label.len > 0:
-      return (if isLow: "<" else: ">") & label
-  "$" & hexDigits(value, 2)
-
-proc operand(instruction: Instruction, zeroPage, absolute: string): string =
-  ## The operand of the instruction, with `zeroPage` for a zero-page or
-  ## immediate value and `absolute` for an absolute one.
-  case instruction.addressingMode
-  of AddressingMode.IndX: "(" & zeroPage & ", x)"
-  of AddressingMode.IndY: "(" & zeroPage & "), y"
-  of AddressingMode.Indirect: "(" & absolute & ")"
-  of AddressingMode.Absolute: absolute
-  of AddressingMode.AbsoluteX: absolute & ", x"
-  of AddressingMode.AbsoluteY: absolute & ", y"
-  of AddressingMode.Immediate: "#" & zeroPage
-  of AddressingMode.ZeroPage: zeroPage
-  of AddressingMode.ZeroPageX: zeroPage & ", x"
-  of AddressingMode.ZeroPageY: zeroPage & ", y"
-  of AddressingMode.Relative, AddressingMode.Jam, AddressingMode.Accumulator, AddressingMode.None:
-    raise newException(StateError, "no operand to modify")
-
 proc numericOperand(instruction: Instruction, byte1, word: int): string =
   ## The operand of an instruction whose operand other code writes (issue
   ## 0106), as numbers: what the image holds names nothing.
-  operand(instruction, "$" & hexDigits(byte1, 2), (if word < 0x100: "@w $" else: "$") & hexDigits(word, 4))
+  operandSyntax(instruction.addressingMode, "$" & hexDigits(byte1, 2),
+      (if word < 0x100: "@w $" else: "$") & hexDigits(word, 4))
 
-proc namedOperand(area: Area, subject: Subject, name: string, labelAddress: int): string =
+proc namedOperand(area: Area, operand: OperandRef): string =
   ## The operand a refers line (issue 0152) names, also on self-modifying
   ## code (issue 0106): the label, plus or minus the distance to the value the image
   ## holds; an address setup's immediate as `<name` or `>name`.
   if area.instruction.addressingMode == AddressingMode.Immediate:
-    return "#" & (if area.address in subject.lowByteSetups: "<" else: ">") & name
-  let value = area.target(subject)
-  var name = name
+    return "#" & (if operand.half == shLow: "<" else: ">") & operand.name
+  let value = operand.target
+  let labelAddress = operand.labelAddress
+  var name = operand.name
   if value > labelAddress:
     name.add " + $" & hex(value - labelAddress)
   elif value < labelAddress:
     name.add " - $" & hex(labelAddress - value)
   let zeroPageForm = area.instruction.addressingMode in {AddressingMode.ZeroPage, AddressingMode.ZeroPageX,
       AddressingMode.ZeroPageY, AddressingMode.IndX, AddressingMode.IndY}
-  operand(area.instruction, name, if zeroPageForm or value >= 0x100: name else: "@w " & name)
+  operandSyntax(area.instruction.addressingMode, name, if zeroPageForm or value >= 0x100: name else: "@w " & name)
 
 proc operandText*(area: Area, subject: Subject): string =
   ## The operand of the instruction in `area`, as the .asm prints it.
@@ -391,25 +376,31 @@ proc operandText*(area: Area, subject: Subject): string =
   let byte1 = subject.memoryByte(area.address + 1)
   let byte2 = subject.memoryByte(area.address + 2)
   let word = word(byte1, byte2)
-  if area.address in subject.refersLabels:
-    namedOperand(area, subject, subject.refersNames[area.address], subject.refersLabels[area.address])
-  elif subject.operandModified(area.address): numericOperand(instruction, byte1, word)
-  else:
-    case instruction.addressingMode
-    of AddressingMode.IndX: "(" & nameForAddress(byte1, 2, subject) & ", x)"
-    of AddressingMode.IndY: "(" & nameForAddress(byte1, 2, subject) & "), y"
-    of AddressingMode.Relative: nameForFlow(area, branchTarget(area.address, byte1), subject)
-    of AddressingMode.Indirect: "(" & nameForAddress(word, 4, subject) & ")"
-    of AddressingMode.Absolute:
-      if subject.bankedTarget(area) != -1: nameForFlow(area, word, subject)
-      else: nameForAbsoluteAddress(word, subject)
-    of AddressingMode.AbsoluteX: nameForAbsoluteAddress(word, subject) & ", x"
-    of AddressingMode.AbsoluteY: nameForAbsoluteAddress(word, subject) & ", y"
-    of AddressingMode.Immediate: "#" & nameForImmediate(area.address, byte1, subject)
-    of AddressingMode.ZeroPage: nameForAddress(byte1, 2, subject)
-    of AddressingMode.ZeroPageX: nameForAddress(byte1, 2, subject) & ", x"
-    of AddressingMode.ZeroPageY: nameForAddress(byte1, 2, subject) & ", y"
-    of AddressingMode.Jam, AddressingMode.Accumulator, AddressingMode.None: ""
+  let operand = subject.resolveOperand(area)
+  case operand.kind
+  of okRefers: namedOperand(area, operand)
+  of okNumeric: numericOperand(instruction, byte1, word)
+  of okBanked: operand.name
+  of okSetup:
+    # `<label` or `>label` only for a label on the address itself (issue
+    # 0034): 64tass reads `<label + 1` as the low byte of the sum, mpu6502
+    # as the low byte of the label plus one.
+    if operand.name.len > 0: "#" & (if operand.half == shLow: "<" else: ">") & operand.name
+    else: "#$" & hexDigits(byte1, 2)
+  of okNone, okAddress:
+    let mode = instruction.addressingMode
+    let byteOperand = case mode
+      of AddressingMode.Immediate: "$" & hexDigits(byte1, 2)
+      of AddressingMode.ZeroPage, AddressingMode.ZeroPageX, AddressingMode.ZeroPageY, AddressingMode.IndX,
+          AddressingMode.IndY: nameForAddress(byte1, 2, subject)
+      else: ""
+    let wordOperand = case mode
+      of AddressingMode.Relative: nameForAddress(operand.target, 4, subject)
+      of AddressingMode.Indirect: nameForAddress(word, 4, subject)
+      of AddressingMode.Absolute, AddressingMode.AbsoluteX, AddressingMode.AbsoluteY:
+        nameForAbsoluteAddress(word, subject)
+      else: ""
+    operandSyntax(mode, byteOperand, wordOperand)
 
 proc printInstruction(f: var AssemblyFileFormat, area: Area, subject: Subject) =
   let afterOrigin = f.needsToReOrg
@@ -439,12 +430,12 @@ proc printInstruction(f: var AssemblyFileFormat, area: Area, subject: Subject) =
   else:
     f.output.print(text)
   # The names of the inline data after this jsr (issue 0068).
-  if area.address in subject.callComments:
-    comments.add subject.callComments[area.address]
-  if area.address in subject.operandWriters:
+  if area.address in subject.facts.callParameters:
+    comments.add subject.facts.callParameters[area.address].join(", ")
+  if area.address in subject.facts.operandWriters:
     # Issue 0106: the operand is only what the image holds.
     var names: seq[string]
-    for writer in subject.operandWriters[area.address]:
+    for writer in subject.facts.operandWriters[area.address]:
       let name = referrerName(subject.memory[writer].area, subject)
       if name notin names:
         names.add name
@@ -561,37 +552,33 @@ proc printData(f: var AssemblyFileFormat, area: Area, address: int, subject: Sub
     f.output.newLine()
   case area.dataType
   of dtByte, dtUnknown:
-    f.tabularPrint(".byte", asHexByte(subject.byteAt(address)))
+    f.tabularPrint(".byte", asHexByte(subject.image.byteAt(address)))
   of dtScreencode, dtAscii:
-    f.textPrint(area, subject.byteAt(address), subject)
+    f.textPrint(area, subject.image.byteAt(address), subject)
   of dtWord:
-    f.tabularPrint(".word", asHexWord(subject.wordAt(address)))
+    f.tabularPrint(".word", asHexWord(subject.image.wordAt(address)))
   of dtLong:
-    f.tabularPrint(".long", asHexLong(subject.longAt(address)))
+    f.tabularPrint(".long", asHexLong(subject.image.longAt(address)))
   of dtDword:
-    f.tabularPrint(".dword", asHexDword(subject.dwordAt(address)))
-  of dtAddr:
+    f.tabularPrint(".dword", asHexDword(subject.image.dwordAt(address)))
+  of dtAddr, dtRta:
     # 64tass's .addr is specifically "a 16-bit address constant" (issue
     # 0036) - more precise than .word for a value that's always an
-    # address, not an arbitrary 16-bit number.
-    let bankedValue = subject.bankedValueName(subject.wordAt(address))
-    f.tabularPrint(".addr", if bankedValue.len > 0: bankedValue
-                            else: nameForAddress(subject.wordAt(address), 4, subject))
-  of dtRta:
-    # 64tass stores the label minus one (issue 0038).
-    let returnAddress = subject.returnAddressAt(address)
-    let banked = subject.memory[returnAddress].banked
-    f.tabularPrint(".rta", if banked != nil: banked.name else: nameForAddress(returnAddress, 4, subject))
+    # address, not an arbitrary 16-bit number. .rta stores the label minus
+    # one (issue 0038).
+    let operand = subject.resolveOperand(area)
+    f.tabularPrint(if area.dataType == dtAddr: ".addr" else: ".rta",
+        if operand.kind == okBanked: operand.name else: nameForAddress(operand.target, 4, subject))
   of dtSbyte:
-    f.tabularPrint(".char", $int(cast[int8](subject.byteAt(address))))
+    f.tabularPrint(".char", $int(cast[int8](subject.image.byteAt(address))))
   of dtSword:
-    f.tabularPrint(".sint", $int(cast[int16](subject.wordAt(address))))
+    f.tabularPrint(".sint", $int(cast[int16](subject.image.wordAt(address))))
   of dtSlong:
     # Sign-extend the 24-bit value.
-    let value = subject.longAt(address)
+    let value = subject.image.longAt(address)
     f.tabularPrint(".lint", $(if value >= 0x800000: value - 0x1000000 else: value))
   of dtSdword:
-    f.tabularPrint(".dint", $subject.dwordAt(address))
+    f.tabularPrint(".dint", $subject.image.dwordAt(address))
   f.lastArea = area
 
 const fillRun = 16
@@ -608,12 +595,12 @@ proc fillLength(address: int, subject: Subject): int =
   let area = subject.peek(address)
   if not area.isFillable:
     return 0
-  let value = subject.byteAt(address)
+  let value = subject.image.byteAt(address)
   var finish = address + 1
   while finish < memorySize:
     let next = subject.peek(finish)
     if not next.isFillable or not subject.continuesArray(subject.peek(finish - 1), finish) or
-        subject.isAnnotated(finish) or subject.byteAt(finish) != value:
+        subject.isAnnotated(finish) or subject.image.byteAt(finish) != value:
       break
     inc finish
   if finish - address >= fillRun: finish - address else: 0
@@ -625,22 +612,11 @@ proc printFill(f: var AssemblyFileFormat, address, length: int, subject: Subject
   elif f.output.column != 0:
     f.output.finishLine()
   f.output.indent()
-  f.output.print(".fill\t" & $length & ", " & asHexByte(subject.byteAt(address)))
+  f.output.print(".fill\t" & $length & ", " & asHexByte(subject.image.byteAt(address)))
   f.output.finishLine()
   f.lastArea = subject.peek(address + length - 1)
 
 # ResultWriter.
-
-proc continuesPrevious(area: Area, address: int, subject: Subject): bool =
-  ## True when `address` carries on what the address before it printed: it
-  ## lies inside the same area (a multi-byte element, an instruction's
-  ## operand), or starts the next element of the same array.
-  if area == nil or address == 0:
-    return false
-  let previous = subject.peek(address - 1)
-  if area == previous:
-    return true
-  previous.isData and subject.continuesArray(previous, address)
 
 proc write(subject: Subject): AssemblyFileFormat =
   ##
@@ -673,12 +649,12 @@ proc write(subject: Subject): AssemblyFileFormat =
     if subject.isAnnotated(address):
       if currentArea == nil:
         result.printDefines(@[address], subject)
-      elif currentArea.isInstruction and address != currentArea.address:
-        discard # Printed above the instruction.
-      elif continuesPrevious(currentArea, address, subject):
-        deferred.add address
-      else:
+      elif subject.opensLine(address):
         result.printAnnotation(address, subject.memory[address].labelName, currentArea, subject)
+      elif currentArea.isInstruction:
+        discard # Printed above the instruction.
+      else:
+        deferred.add address
     if currentArea.isInstruction and address == currentArea.address:
       result.printOperandDefines(currentArea, subject)
     if currentArea == nil:
@@ -698,31 +674,34 @@ proc write(subject: Subject): AssemblyFileFormat =
 
 proc writeAssembly*(subject: Subject): string =
   ## The subject as 64tass assembly.
-  write(subject).output.text
+  result = write(subject).output.text
+  if not result.endsWith("\n"):
+    result.add "\n"
 
-proc referredLabel(subject: Subject, address, value: int): int =
-  ## The address of the label a reference to `value` from `address` prints, or -1.
-  if value == -1:
-    return -1
-  let area = subject.peek(value)
-  if area != nil: area.labelAddressFor(value, subject)
-  elif subject.memory[value].label != nil: value
-  else: -1
+proc findScopeStarts*(subject: Subject) =
+  ## The 64tass scope starts (issue 0143), into `Facts.scopeStarts`: the
+  ## labels `write` prints as `label:` (`opensLine`) that aren't cheap
+  ## local. Run once the labels are final.
+  subject.facts.scopeStarts = @[]
+  for address in 0 ..< memorySize:
+    let label = subject.memory[address].label
+    if label != nil and not label.cheapLocal and subject.opensLine(address):
+      subject.facts.scopeStarts.add address
 
 proc localLabelErrors*(subject: Subject): seq[string] =
   ## The references to a local label (issue 0143) from outside its 64tass
-  ## scope, which ends at the next label printed as `label:` that doesn't
-  ## start with `_`, and the local labels defined twice in one scope.
-  let scopeStarts = write(subject).scopeStarts
+  ## scope (`Facts.scopeStarts`), and the local labels defined twice in one
+  ## scope.
+  let scopeStarts = subject.facts.scopeStarts
   proc scope(address: int): int =
     let i = scopeStarts.upperBound(address) - 1
     if i >= 0: scopeStarts[i] else: -1
   proc isLocal(address: int): bool =
-    address != -1 and subject.memory[address].labelName.startsWith('_')
+    address != -1 and subject.memory[address].label != nil and subject.memory[address].label.cheapLocal
   var defined: Table[(int, string), int]
   for location in subject.memory:
     let name = location.labelName
-    if name.startsWith('_'):
+    if location.label != nil and location.label.cheapLocal:
       let key = (scope(location.address), name)
       if key in defined:
         result.add "Duplicate label " & name & " at " & asHexWord(location.address) & ", already defined at " &
@@ -733,22 +712,8 @@ proc localLabelErrors*(subject: Subject): seq[string] =
     let area = location.area
     if area == nil or area.address != location.address or area.isVirtual:
       continue
-    var labelAddress = -1
-    if area.isInstruction:
-      if area.address in subject.refersLabels:
-        labelAddress = subject.refersLabels[area.address]
-      elif subject.operandModified(area.address) or subject.bankedTarget(area) != -1:
-        continue
-      elif area.address in subject.lowByteSetups:
-        labelAddress = subject.lowByteSetups[area.address]
-      elif area.address in subject.highByteSetups:
-        labelAddress = subject.highByteSetups[area.address]
-      elif area.instruction.addressingMode != AddressingMode.Immediate:
-        labelAddress = subject.referredLabel(area.address, area.target(subject))
-    elif area.dataType == dtAddr and subject.bankedValueName(subject.wordAt(area.address)).len == 0:
-      labelAddress = subject.referredLabel(area.address, subject.wordAt(area.address))
-    elif area.dataType == dtRta and subject.memory[subject.returnAddressAt(area.address)].banked == nil:
-      labelAddress = subject.referredLabel(area.address, subject.returnAddressAt(area.address))
+    # The label the operand or value prints, if any.
+    let labelAddress = subject.resolveOperand(area).labelAddress
     if isLocal(labelAddress) and scope(labelAddress) != scope(area.address):
       let start = scope(labelAddress)
       let next = scopeStarts.upperBound(labelAddress)
@@ -756,3 +721,20 @@ proc localLabelErrors*(subject: Subject): seq[string] =
           " is used at " & asHexWord(area.address) & ", outside its scope from " &
           (if start == -1: "the start" else: subject.memory[start].labelName) & " to " &
           (if next < scopeStarts.len: subject.memory[scopeStarts[next]].labelName else: "the end")
+
+proc duplicateLabelErrors*(subject: Subject): seq[string] =
+  ## Reports every label that is defined at more than one address (issue
+  ## 0043): the assembler would reject it, or code references would resolve
+  ## to the wrong one. Run after the flow analysis, so the auto-generated
+  ## labels are checked too.
+  var firstAddressByLabel: Table[string, int]
+  for location in subject.memory:
+    for label in [location.label, if subject.isPrintedBanked(location.address): location.banked else: nil]:
+      if label == nil or label.cheapLocal:
+        # A local label is only checked in its scope (issue 0143).
+        continue
+      if label.name in firstAddressByLabel:
+        result.add "Duplicate label " & label.name & " at " & asHexWord(location.address) &
+            ", already defined at " & asHexWord(firstAddressByLabel[label.name])
+      else:
+        firstAddressByLabel[label.name] = location.address

@@ -1,0 +1,16 @@
+>>> A [lengthbyte] array longer than the loaded memory is an error (issue 0181):
+its .ptext would print the length of the loaded part. <<<
+*= $c000
+        rts
+        .byte $fb
+        .text "abc"
+===
+deflower test.prg
+$c000 code start
+$c001 screencode[lengthbyte] text
+^^^
+screencode[lengthbyte] at $c001 holds 251 elements, past memory the image doesn't load
+Errors detected for test.asm, not writing output.
+~~~
+~~~
+vvv

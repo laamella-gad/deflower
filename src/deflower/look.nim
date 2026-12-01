@@ -3,7 +3,7 @@
 
 import std/[algorithm, os, sequtils, sets, strutils, unicode]
 import std/options
-import printing, loaders, snapshot_info, subject, vic, vicevcf
+import printing, loaders, snapshot_info, vic, vicevcf
 
 # Dumper: hex-dumps a memory range of a loadable file (issue 0097): 16
 # bytes a line, from the start of the range, then the bytes as PETSCII and
@@ -153,13 +153,10 @@ proc vicModule(file: string): Module =
 proc dumpRegisters*(file: string): seq[string] =
   ## The VIC registers of a snapshot, one a line with its name and what it
   ## says (issue 0130); $d018's addresses in the bank when CIA2 isn't read.
-  let snapshot = readSnapshot(file)
-  let module = snapshot.module("VIC-II", mkVicII)
-  if module.isNone:
-    raise newException(ArgumentError, file & " has no VIC-II module, or one of another version than 1.3")
-  let cia2 = snapshot.module("CIA2", mkCia)
+  let module = vicModule(file)
+  let cia2 = readSnapshot(file).module("CIA2", mkCia)
   let bank = if cia2.isSome: vicBank(cia2.get.portA, cia2.get.directionA) else: 0
-  registerLines(module.get.registers, bank, cia2.isSome)
+  registerLines(module.registers, bank, cia2.isSome)
 
 proc dumpColourRam*(file: string): seq[string] =
   ## The colour RAM of a snapshot: a line of 40 digits (the low nibbles) for
@@ -197,6 +194,8 @@ proc isAddress(text: string): bool =
 
 proc byteValue(text: string): int =
   result = findNumber(text)
+  if result > 0xffff:
+    raise newException(ArgumentError, "Not a byte or an address: " & text)
   if result > 0xff:
     raise newException(ArgumentError, "Not a byte: " & text & ", an address is searched for on its own")
 
@@ -514,10 +513,7 @@ proc minimumLength(text: string): int =
   except ValueError:
     raise newException(ArgumentError, "Not a minimum length: " & text)
 
-proc look*(flag, file: string, arguments: seq[string]): seq[string] =
-  ## Runs a tool that looks at an input file without a .flo file: `--dump`,
-  ## `--find`, `--info` or `--strings`, with the arguments after the file. Bad
-  ## arguments raise an ArgumentError.
+proc lookAt(flag, file: string, arguments: seq[string]): seq[string] =
   var rest = arguments
   let image = takeImage(file, rest)
   case flag
@@ -533,10 +529,7 @@ proc look*(flag, file: string, arguments: seq[string]): seq[string] =
     if arguments.len == 0:
       if not image.name.isSnapshot:
         raise newException(ArgumentError, "--info takes a .vsf snapshot: " & extractFilename(file))
-      try:
-        return info(file)
-      except StateError, VcfError:
-        raise newException(ArgumentError, getCurrentExceptionMsg())
+      return info(file)
   of "--find":
     let inAt = rest.find("in")
     let pattern = if inAt < 0: rest else: rest[0 ..< inAt]
@@ -550,3 +543,12 @@ proc look*(flag, file: string, arguments: seq[string]): seq[string] =
   else:
     discard
   raise newException(ArgumentError, "Wrong arguments for " & flag & ": " & arguments.join(" "))
+
+proc look*(flag, file: string, arguments: seq[string]): seq[string] =
+  ## Runs a tool that looks at an input file without a .flo file: `--dump`,
+  ## `--find`, `--info` or `--strings`, with the arguments after the file. Bad
+  ## arguments and a file that can't be read raise an ArgumentError.
+  try:
+    lookAt(flag, file, arguments)
+  except StateError as e:
+    raise newException(ArgumentError, e.msg)

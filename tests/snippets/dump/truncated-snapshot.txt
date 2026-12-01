@@ -1,0 +1,5 @@
+>>> A truncated snapshot is one error line (issue 0180). <<<
+broken/truncated.vsf $0-$10
+^^^
+truncated.vsf: Snapshot ends too early
+vvv

@@ -3,7 +3,7 @@
 
 import std/[algorithm, options, os, osproc, sequtils, strutils, sugar, tempfiles, unittest]
 import mpu6502, snippets_test
-import deflower/[initializer, look, printing, runner]
+import deflower/[initializer, loaders, look, printing, runner]
 import flower
 import cartridges
 
@@ -305,7 +305,8 @@ suite "strings snippets":
 
 proc runFlower(parts: seq[string]): seq[string] =
   ## Assembles the first part into test.prg (and the `; file:` parts), runs
-  ## flower in that directory with the arguments of the second part, and
+  ## flower in that directory with the arguments of the second part (a first
+  ## one with a `/` is a file in tests/resources, copied in), and
   ## returns what it printed with its exit code, and the 16-byte lines of the
   ## dump that differ from the memory test.prg loads.
   if parts.len < 2:
@@ -319,6 +320,13 @@ proc runFlower(parts: seq[string]): seq[string] =
         raise newException(SnippetTestFailure, "extra input part doesn't start with " & fileHeader)
       let endOfHeader = part.find('\n')
       writeSnippetFile(dir, part[fileHeader.len ..< endOfHeader].strip, part[endOfHeader + 1 .. ^1])
+    var arguments = parts[1].strip.splitWhitespace
+    var input = "test.prg"
+    if arguments.len > 0 and '/' in arguments[0]:
+      # A file in tests/resources, copied in, like a .vsf.
+      input = extractFilename(arguments[0])
+      copyFile(resources / arguments[0], dir / input)
+      arguments[0] = input
     setCurrentDir(dir)
     var printed = ""
     let originalOut = printOut
@@ -327,7 +335,7 @@ proc runFlower(parts: seq[string]): seq[string] =
     printErr = printOut
     var exitCode: int
     try:
-      exitCode = flower(parts[1].strip.splitWhitespace)
+      exitCode = flower(arguments)
     finally:
       printOut = originalOut
       printErr = originalErr
@@ -336,7 +344,8 @@ proc runFlower(parts: seq[string]): seq[string] =
     for kind, file in walkDir(dir, relative = true):
       if file.endsWith(".bin"):
         let dump = readBytes(file)
-        let loaded = loadedMemory(dir, @["deflower test.prg"])
+        let loaded = if input == "test.prg": loadedMemory(dir, @["deflower test.prg"])
+                     else: readMemoryImage(input)
         changed.add "--- " & file & "\n"
         for line in countup(0, 0xfff0, 16):
           if (line ..< line + 16).toSeq.anyIt(int(dump[it]) != max(loaded[it], 0)):

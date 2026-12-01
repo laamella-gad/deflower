@@ -1,7 +1,6 @@
 ---
 title: The gap fact "indexed operand just below" only fires right next to the gap
-status: open
-priority: medium
+status: done
 labels: bug
 ---
 
@@ -17,3 +16,7 @@ Found by a code review; reproduced.
 
 Done when: the bytes in between may belong to the target's own area, and a snippet has a gap two or more bytes
 above the indexed base.
+
+## Closing note
+
+Between the indexed base and the gap there may now be the rest of the base's own array as well as gap bytes. Snippet: `short/gap-facts-indexed-below.txt`.

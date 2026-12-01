@@ -1,7 +1,6 @@
 ---
 title: --init's stack frames print $ffffffff for a word at $ffff
-status: open
-priority: low
+status: done
 labels: bug
 ---
 
@@ -12,3 +11,7 @@ return address` prints $0000 when the word isn't loaded.
 Found by a code review; not reproduced, read from the code.
 
 Done when: an unreadable word is left out of the frame, with a check (or the review shows it can't happen).
+
+## Closing note
+
+`returnFrames` stops at a word of $ffff (its return address would be $0000) and at a `jsr` whose operand it can't read, and the two "top of stack" lines are left out when their word isn't loaded. No snippet: it would take a hand-made snapshot with that stack; the guards are the check.

@@ -1,7 +1,6 @@
 ---
 title: A data line that runs past $ffff crashes the run
-status: open
-priority: high
+status: done
 labels: bug
 ---
 
@@ -18,3 +17,7 @@ Crashing lines:
 Found by a code review; reproduced.
 
 Done when: each is a line error (e.g. "runs past $ffff"), and a snippet in `short/invalid/` covers them.
+
+## Closing note
+
+`Subject.annotate` checks the end of a data line once its element count is known: a line that runs past $ffff, also from a block's base, is the error `<type> <name> at $xxxx runs past $ffff`. Snippet: `short/invalid/data-past-ffff.txt`.

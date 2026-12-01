@@ -74,6 +74,11 @@ proc read(m: Machine, address: int): int =
     m.romRead[address] = true
   m.ram[address]
 
+func opcodeAt(m: Machine, address: int): int =
+  ## The byte the CPU fetches at `address`, without recording a read: I/O
+  ## when it is banked in there, else the RAM (the ROMs aren't run).
+  if address >= 0xd000 and address < 0xe000 and m.ioIn: m.io[address - 0xd000] else: m.ram[address]
+
 proc write(m: Machine, address, value: int) =
   if address >= 0xd000 and address < 0xe000 and m.ioIn:
     m.ioWrites.inc address
@@ -119,10 +124,10 @@ proc run*(m: Machine, until: seq[int], limit: int): Stop =
       let low = m.cpu.pull()
       m.cpu.pc = ((m.cpu.pull() shl 8 or low) + 1) and 0xffff
       m.cpu.cycles += 6
-    elif m.ram[pc] == 0 and m.kernalIn:
+    elif m.opcodeAt(pc) == 0 and m.kernalIn:
       return Stop.Brk
     else:
-      let size = addressingMode[m.ram[pc]].totalBytes
+      let size = addressingMode[m.opcodeAt(pc)].totalBytes
       case m.cpu.step()
       of Step.Jammed: return Stop.Jammed
       of Step.Unstable: return Stop.Unstable

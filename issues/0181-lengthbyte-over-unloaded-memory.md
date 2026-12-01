@@ -1,7 +1,6 @@
 ---
 title: A [lengthbyte] text array that runs past the loaded memory doesn't reassemble
-status: open
-priority: medium
+status: done
 labels: bug
 ---
 
@@ -14,3 +13,7 @@ Found by a code review's fuzzer (7 seeds); inputs in `/tmp/claude-1000/-home-dan
 
 Done when: such an array prints its length byte explicitly (`.text` with the byte), or is an error like the
 `[until]` case; a snippet covers it and verify gives 0 differ.
+
+## Closing note
+
+Made it an error, like the `[until]` case: `screencode[lengthbyte] at $c001 holds 251 elements, past memory the image doesn't load` (only a name on an included line, nothing for a `virtual` one). README says so. Snippet: `short/invalid/lengthbyte-past-loaded.txt`.

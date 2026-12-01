@@ -1,7 +1,6 @@
 ---
 title: C output: a code entry that is also called loses the flags it returns
-status: open
-priority: medium
+status: done
 labels: bug
 ---
 
@@ -15,3 +14,7 @@ reached through `jmp ($00fb)` followed by `bcs`. The C has `// sec`; gcc stores 
 Found by a code review; reproduced against flower.
 
 Done when: every code line's routine keeps all flags live at its `rts`, with a C snippet.
+
+## Closing note
+
+`Subject.codeLines` records every code line's address; `findLiveFlags` makes all flags live at the `rts` of each one's routine. Snippet: `c/called-code-entry.txt`.

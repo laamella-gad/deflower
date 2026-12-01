@@ -6,7 +6,7 @@
 
 import std/[algorithm, bitops, options, os, strutils]
 import mpu6502
-import printing, loaders, snapshot_info, subject, vic, vicevcf
+import printing, loaders, snapshot_info, vic, vicevcf
 
 const
   vectorNames = ["irq", "brk", "nmi", "open", "close", "chkin", "chkout", "clrchn",
@@ -243,9 +243,12 @@ proc returnFrames(s: var Initializer, start: int) =
   while address + 1 < 0x200:
     let value = s.word(address)
     let back = value + 1 - 3
-    if value < 0 or back < 0x100 or not s.isRam(value + 1) or not s.isRam(back) or s.memory[back] != 0x20:
+    if value < 0 or value == 0xffff or back < 0x100 or not s.isRam(value + 1) or not s.isRam(back) or
+        s.memory[back] != 0x20:
       break
     let target = s.word(back + 1)
+    if target < 0:
+      break
     s.lines.add "; $" & h(address, 4) & ": return address $" & h(value + 1, 4) & ", after the jsr $" & h(target, 4) &
         " at $" & h(back, 4) & " (a guess)"
     s.codeEntry(value + 1, "return_" & h(value + 1, 4))
@@ -287,10 +290,12 @@ proc stack(s: var Initializer, pc, sp: int) =
   s.returnFrames(0x100 + sp + 1)
   if s.lines.len > before:
     return
-  if sp <= 0xfd:
-    s.lines.add "; top of stack as a jsr return address: $" & h((s.word(0x100 + sp + 1) + 1) and 0xffff, 4)
-  if sp <= 0xfc:
-    s.lines.add "; top of stack as an interrupt's return address: $" & h(s.word(0x100 + sp + 2), 4)
+  let top = s.word(0x100 + sp + 1)
+  if sp <= 0xfd and top >= 0:
+    s.lines.add "; top of stack as a jsr return address: $" & h((top + 1) and 0xffff, 4)
+  let interrupted = s.word(0x100 + sp + 2)
+  if sp <= 0xfc and interrupted >= 0:
+    s.lines.add "; top of stack as an interrupt's return address: $" & h(interrupted, 4)
 
 proc vectors(s: var Initializer) =
   var changed: seq[string]

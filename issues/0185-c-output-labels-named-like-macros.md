@@ -1,7 +1,6 @@
 ---
 title: C output: labels named like m6502.h macros break the build
-status: open
-priority: medium
+status: done
 labels: bug
 ---
 
@@ -17,3 +16,7 @@ Found by a code review; reproduced (inputs in `/tmp/claude-1000/-home-danny-Idea
 
 Done when: every name `m6502.h` defines, and the C23 keywords, are renamed like the other keywords, with a C
 snippet.
+
+## Closing note
+
+`keywords` adds the C23 keywords and every name `m6502.h` defines as a macro or a `static` function, read from the header at compile time (`headerNames`). Banked names go through the same check (`bankedName`), and the segment arrays' names (`imageSegments`) are reserved before the labels are named. README says so. Snippet: `c/macro-names.txt`.

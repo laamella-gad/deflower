@@ -466,7 +466,8 @@ lC40E:
 		sta $fc
 		lda #$00
 		sta $fa
-		rts --- b.asm
+		rts 
+--- b.asm
 
 *=$c000
 

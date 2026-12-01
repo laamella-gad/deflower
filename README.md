@@ -84,7 +84,7 @@ Also writes each run as C, for porting the program: `<binary>.c` next to its `.a
 - An instruction whose flags nothing reads before they're set again, in this routine or after it returns, is plain C: `a = MEM(0xd012);`, `x++;`, `MEM(0x0400) = x;`. A `cmp` or `bit` then only keeps its read, `(void)MEM(0xd011);`, as it may be I/O, and a `clc`, `sec` or `clv` is only its comment. A store always is plain C. A routine that code the C doesn't see may call (a code entry, an interrupt, an address in the data) leaves all flags read at its `rts`.
 - A banked name is a function the port writes (`chrout();`), and a `jsr` or `jmp` to memory the binary doesn't load calls `m6502_call(address)`, which the port writes too. Neither pushes a return address.
 - An interrupt handler is a function like the others: `m6502_interrupt(irq)` runs it as the 6502 would, and `rti` restores the flags and returns.
-- The other labels are `#define`s of their addresses, renamed where they clash with C or its library (`int_`, `abort_`).
+- The other labels are `#define`s of their addresses, renamed where they clash with C (to C23), its library or `m6502.h` (`int_`, `abort_`, `sec_`); a banked name too.
 - The loaded memory that isn't virtual follows as arrays, with `<binary>_segments`; `m6502_load(<binary>_segments, <binary>_segment_count)` copies them into memory. A region the `.flo` file exports is an array of its own, read from its file: with oscar64's `#embed`, else from `<file>.h`, its bytes as C, which the run writes next to it (`charset.bin` gives `charset.h`).
 - What the C can't express is `UNTRANSLATED(address, "<instruction>")`, which calls the port's `m6502_untranslated`: an instruction whose opcode the code writes, an unstable illegal opcode, `brk`, a `jsr` or jump into loaded memory that isn't code, and a fall into memory that isn't code. `<binary>_goto` calls it for an address without a routine.
 - Hooks: a branch or `jmp` back, a tail call to a routine before it too, first runs `M6502_LOOP(address, cycles)`, with the cycles of the instructions from the target up to the jump, once each (for a tail call only the jump's own): a port can wait for a frame there, or count. A `txs` after `ldx #imm` (with only instructions that leave `x` alone in between, like `sei`) runs `M6502_RESET_STACK(address)` with the instruction after it, where a port can unwind the C stack (with `longjmp`) and call `<binary>_goto(address)`. Both are nothing unless the port defines them before including `m6502.h`.
@@ -274,7 +274,7 @@ A comment, on a line of its own or after the last part of any line. On a line of
 The parts come in exactly this order, each at most once:
 
 - **address**: `$hex` (either case) or decimal, e.g. `$c000`, `49152`.
-  **range**: `start-end`, with the end EXCLUSIVE (`$c006-$c008` is two bytes). A range sets the element count to whatever fits; a `[size]` on the same line is ignored.
+  **range**: `start-end`, with the end EXCLUSIVE (`$c006-$c008` is two bytes). A range sets the element count to whatever fits; a `[size]` on the same line is ignored. A line whose elements run past `$ffff` is an error.
 - **virtual**: memory the program uses but doesn't contain (I/O, zero page, screen). Output as a `.virtual` reservation, not as data. A data element on memory the binary doesn't load is made virtual anyway, with a warning, so it isn't printed as zero bytes.
 - **type**:
   - `screencode` or `ascii`: text. It prints as `.text`: `screencode` in Commodore screen codes (64tass's `"screen"` encoding), `ascii` in Commodore ASCII (64tass's `"none"`); as `.null` when sized by `[until $00]` and as `.ptext`, on one line, when sized by `[lengthbyte]`.
@@ -288,7 +288,7 @@ The parts come in exactly this order, each at most once:
 - **size**:
   - `[n]`, the element count, e.g. `byte[8]`. `n` is a number, or `*` and `+` over numbers (`*` binds tighter, no parentheses): `byte[$af]`, `byte[40*21]`, `byte[40*19+5]`. A count of 0 (or a range too short for one element) is an error.
   - `[until n]`: the elements up to and including the first one that holds `n`, e.g. `ascii[until $00]` for a null-terminated string. No such element before memory the binary doesn't load is an error; on an included line it only names the address, as the line may describe a binary the run doesn't load.
-  - `[lengthbyte]`, only for one-byte types: a byte holding the number of elements after it, then those elements, e.g. `ascii[lengthbyte]` for a `.ptext` string. A length byte the binary doesn't load is an error, again only a name on an included line.
+  - `[lengthbyte]`, only for one-byte types: a byte holding the number of elements after it, then those elements, e.g. `ascii[lengthbyte]` for a `.ptext` string. A length byte the binary doesn't load, or elements it doesn't load all of (unless `virtual`), is an error, again only a name on an included line.
 - **label**: a name for the address, from `[A-Za-z0-9._?]`. It can't be a reserved word: `deflower`, `include`, `virtual`, `banked`, `refers`, `export`, `screencode`, `ascii`, `byte`, `word`, `long`, `dword`, `addr`, `rta`, `sbyte`, `sword`, `slong`, `sdword`, `code`, `until`, `lengthbyte`, `noreturn`.
 
   A label starting with `_` is local to its routine, e.g. `$acb6 _attr_loop`, and prints as a 64tass cheap local label: the cross-references name its referrers by the routine, not by it, the map doesn't split there, and another routine can use the same name. 64tass only sees it from the last label before it that doesn't start with `_` up to the next one, an automatic `lXXXX` too; an operand from outside that is an error, as is one local name twice in it.
@@ -413,7 +413,7 @@ WS      : [ \t]+ -> skip ;
 
 `<name>_out/<binary>.asm` is 64tass source, all lowercase except labels and comments:
 - code, with operands printed as labels where there is one (`label + $offset` inside an array). Targets without a `.flo` label get an automatic one: `lXXXX` for code, `dXXXX` for data, `aXXXX` for other addresses;
-- the data, as `.byte`, `.word`, `.long`, `.dword`, `.addr`, `.rta`, `.char`, `.sint`, `.lint`, `.dint`, `.text`, `.null`, `.ptext` and `.binary`, and the placeholders and loaded memory nobody claimed as `.byte`, a run of 16 or more equal bytes there as `.fill 61, $ff` (up to a label or the range's end);
+- the data, as `.byte`, `.word`, `.long`, `.dword`, `.addr`, `.rta`, `.char`, `.sint`, `.lint`, `.dint`, `.text`, `.null`, `.ptext` and `.binary`, and the placeholders and `byte` ranges without a size as `.byte`, a run of 16 or more equal bytes there as `.fill 61, $ff` (up to a label, a comment or the range's end). Loaded memory no line or trace claims (a gap) isn't printed: a `*=` follows it;
 - `.virtual` blocks for the virtual areas;
 - `*=` at every jump in the addresses;
 - labels on memory that isn't loaded or inside an array as `label = $addr` defines, and labels on an instruction's operand bytes as `label = * + 1` above the instruction;

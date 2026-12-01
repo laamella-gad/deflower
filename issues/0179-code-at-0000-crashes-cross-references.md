@@ -1,7 +1,6 @@
 ---
 title: Code at $0000 without a routine label crashes the cross-references
-status: open
-priority: high
+status: done
 labels: bug
 ---
 
@@ -14,3 +13,7 @@ gives `index -1 not in 0 .. 65535`. Any instruction whose walk back reaches $000
 Found by a code review; reproduced.
 
 Done when: the referrer is named by the address (or the local label) instead, with a short snippet.
+
+## Closing note
+
+`referrerAddress` doesn't look back past $0000 for the untraced bytes after an always taken branch, so an instruction there without a routine label is named by its address (`read by: $0000`). Snippet: `short/code-at-zero.txt`.

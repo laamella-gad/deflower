@@ -1,5 +1,6 @@
 ## The 6502's instructions: per opcode its mnemonic, addressing mode, cycles
-## and whether it is illegal, and the instructions by number.
+## and whether it is illegal, and the instructions by number with what they
+## read and write.
 
 import std/[options, strutils, tables]
 
@@ -26,6 +27,22 @@ type
     TXS, TAS, SHY, SHX, LDY, LDA, LDX, LAX, TAY, TAX, BCS, CLV, TSX, LAS, CPY, CMP, DCP, DEC, INY, DEX, AXS, BNE,
     CLD, CPX, SBC, ISC, INC, INX, BEQ, SED
 
+  Register* {.pure.} = enum
+    A, X, Y,
+    S  ## the stack pointer
+
+  Flag* {.pure.} = enum
+    ## The flags of the status register; B isn't one, it only exists on the stack.
+    C, Z, I, D, V, N
+
+  MemoryAccess* {.pure.} = enum
+    ## What an instruction does with the memory its operand addresses.
+    None             ## nothing: no operand, an immediate or the accumulator
+    Read
+    Write
+    ReadModifyWrite
+    Flow             ## jumps, calls or branches there
+
   Instruction* = object
     nr*: int
     name*: string       ## e.g. "LDA_IMM" or "NOP_ZP_04"
@@ -34,6 +51,13 @@ type
     illegal*: bool
     addressingMode*: AddressingMode
     specialCycles*: bool
+    registersRead*: set[Register]
+      ## The index register of the addressing mode included; S for the stack.
+    registersWritten*: set[Register]
+    flagsRead*: set[Flag]
+    flagsWritten*: set[Flag]
+      ## The flags the instruction may change.
+    memoryAccess*: MemoryAccess
 
 const
   totalBytesByMode: array[AddressingMode, int] = [1, 2, 2, 1, 2, 2, 2, 2, 3, 3, 3, 2, 3, 1]
@@ -47,6 +71,23 @@ func totalBytes*(mode: AddressingMode): int =
 func name*(mode: AddressingMode): string =
   ## The mode's name in lower case, words joined by "_", e.g. "zero_page_x".
   modeNames[mode]
+
+func operandSyntax*(mode: AddressingMode, byteOperand, wordOperand: string): string =
+  ## The operand in 64tass's syntax for the mode, with `byteOperand` as the
+  ## text of a zero-page address or an immediate, `wordOperand` of an
+  ## absolute address or a branch target. Empty for a mode without one.
+  case mode
+  of AddressingMode.Immediate: "#" & byteOperand
+  of AddressingMode.ZeroPage: byteOperand
+  of AddressingMode.ZeroPageX: byteOperand & ", x"
+  of AddressingMode.ZeroPageY: byteOperand & ", y"
+  of AddressingMode.IndX: "(" & byteOperand & ", x)"
+  of AddressingMode.IndY: "(" & byteOperand & "), y"
+  of AddressingMode.Absolute, AddressingMode.Relative: wordOperand
+  of AddressingMode.AbsoluteX: wordOperand & ", x"
+  of AddressingMode.AbsoluteY: wordOperand & ", y"
+  of AddressingMode.Indirect: "(" & wordOperand & ")"
+  of AddressingMode.None, AddressingMode.Jam, AddressingMode.Accumulator: ""
 
 type OpcodeRow = tuple[name: string, mode: AddressingMode, illegal: bool, cycles: int, specialCycles: bool]
 
@@ -322,6 +363,100 @@ const
   specialCycles*: array[256, bool] = (func: array[256, bool] =
     for nr, row in opcodeRows: result[nr] = row.specialCycles)()
 
+type Semantics = tuple[read, written: set[Register], flagsRead, flagsWritten: set[Flag], access: MemoryAccess]
+
+const
+  nz = {Flag.Z, Flag.N}
+  nzc = {Flag.C, Flag.Z, Flag.N}
+  nvzc = {Flag.C, Flag.Z, Flag.V, Flag.N}
+  allFlags = {Flag.C .. Flag.N}
+  none: set[Register] = {}
+  noFlags: set[Flag] = {}
+
+func semantics(opcode: Opcode): Semantics =
+  ## What the opcode reads and writes, its addressing mode left out. The
+  ## illegal ones as on the NMOS 6510: SLO is ASL then ORA, RLA ROL then AND,
+  ## SRE LSR then EOR, RRA ROR then ADC, DCP DEC then CMP, ISC INC then SBC,
+  ## SAX stores A and X, LAX loads both, ANC is AND with C from bit 7, ALR is
+  ## AND then LSR, ARR AND then ROR, AXS (SBX) sets X to (A and X) minus the
+  ## operand, LAS loads A, X and S with the operand and S, XAA ANDs X into A,
+  ## and AHX (SHA), SHX, SHY and TAS store A, X or Y (and A and X into S for
+  ## TAS) ANDed with the address' high byte plus one.
+  case opcode
+  of Opcode.ORA, Opcode.AND, Opcode.EOR: ({Register.A}, {Register.A}, noFlags, nz, MemoryAccess.Read)
+  of Opcode.ADC, Opcode.SBC: ({Register.A}, {Register.A}, {Flag.C, Flag.D}, nvzc, MemoryAccess.Read)
+  of Opcode.CMP: ({Register.A}, none, noFlags, nzc, MemoryAccess.Read)
+  of Opcode.CPX: ({Register.X}, none, noFlags, nzc, MemoryAccess.Read)
+  of Opcode.CPY: ({Register.Y}, none, noFlags, nzc, MemoryAccess.Read)
+  of Opcode.BIT: ({Register.A}, none, noFlags, {Flag.Z, Flag.V, Flag.N}, MemoryAccess.Read)
+  of Opcode.LDA: (none, {Register.A}, noFlags, nz, MemoryAccess.Read)
+  of Opcode.LDX: (none, {Register.X}, noFlags, nz, MemoryAccess.Read)
+  of Opcode.LDY: (none, {Register.Y}, noFlags, nz, MemoryAccess.Read)
+  of Opcode.LAX: (none, {Register.A, Register.X}, noFlags, nz, MemoryAccess.Read)
+  of Opcode.LAS: ({Register.S}, {Register.A, Register.X, Register.S}, noFlags, nz, MemoryAccess.Read)
+  of Opcode.NOP: (none, none, noFlags, noFlags, MemoryAccess.Read)
+  of Opcode.ANC, Opcode.ALR: ({Register.A}, {Register.A}, noFlags, nzc, MemoryAccess.Read)
+  of Opcode.ARR: ({Register.A}, {Register.A}, {Flag.C, Flag.D}, nvzc, MemoryAccess.Read)
+  of Opcode.AXS: ({Register.A, Register.X}, {Register.X}, noFlags, nzc, MemoryAccess.Read)
+  of Opcode.XAA: ({Register.A, Register.X}, {Register.A}, noFlags, nz, MemoryAccess.Read)
+  of Opcode.STA: ({Register.A}, none, noFlags, noFlags, MemoryAccess.Write)
+  of Opcode.STX, Opcode.SHX: ({Register.X}, none, noFlags, noFlags, MemoryAccess.Write)
+  of Opcode.STY, Opcode.SHY: ({Register.Y}, none, noFlags, noFlags, MemoryAccess.Write)
+  of Opcode.SAX, Opcode.AHX: ({Register.A, Register.X}, none, noFlags, noFlags, MemoryAccess.Write)
+  of Opcode.TAS: ({Register.A, Register.X}, {Register.S}, noFlags, noFlags, MemoryAccess.Write)
+  of Opcode.INC, Opcode.DEC: (none, none, noFlags, nz, MemoryAccess.ReadModifyWrite)
+  of Opcode.ASL, Opcode.LSR: (none, none, noFlags, nzc, MemoryAccess.ReadModifyWrite)
+  of Opcode.ROL, Opcode.ROR: (none, none, {Flag.C}, nzc, MemoryAccess.ReadModifyWrite)
+  of Opcode.SLO, Opcode.SRE: ({Register.A}, {Register.A}, noFlags, nzc, MemoryAccess.ReadModifyWrite)
+  of Opcode.RLA: ({Register.A}, {Register.A}, {Flag.C}, nzc, MemoryAccess.ReadModifyWrite)
+  of Opcode.RRA, Opcode.ISC: ({Register.A}, {Register.A}, {Flag.C, Flag.D}, nvzc, MemoryAccess.ReadModifyWrite)
+  of Opcode.DCP: ({Register.A}, none, noFlags, nzc, MemoryAccess.ReadModifyWrite)
+  of Opcode.INX, Opcode.DEX: ({Register.X}, {Register.X}, noFlags, nz, MemoryAccess.None)
+  of Opcode.INY, Opcode.DEY: ({Register.Y}, {Register.Y}, noFlags, nz, MemoryAccess.None)
+  of Opcode.TAX: ({Register.A}, {Register.X}, noFlags, nz, MemoryAccess.None)
+  of Opcode.TAY: ({Register.A}, {Register.Y}, noFlags, nz, MemoryAccess.None)
+  of Opcode.TXA: ({Register.X}, {Register.A}, noFlags, nz, MemoryAccess.None)
+  of Opcode.TYA: ({Register.Y}, {Register.A}, noFlags, nz, MemoryAccess.None)
+  of Opcode.TSX: ({Register.S}, {Register.X}, noFlags, nz, MemoryAccess.None)
+  of Opcode.TXS: ({Register.X}, {Register.S}, noFlags, noFlags, MemoryAccess.None)
+  of Opcode.PHA: ({Register.A, Register.S}, {Register.S}, noFlags, noFlags, MemoryAccess.None)
+  of Opcode.PLA: ({Register.S}, {Register.A, Register.S}, noFlags, nz, MemoryAccess.None)
+  of Opcode.PHP: ({Register.S}, {Register.S}, allFlags, noFlags, MemoryAccess.None)
+  of Opcode.PLP: ({Register.S}, {Register.S}, noFlags, allFlags, MemoryAccess.None)
+  of Opcode.CLC, Opcode.SEC: (none, none, noFlags, {Flag.C}, MemoryAccess.None)
+  of Opcode.CLI, Opcode.SEI: (none, none, noFlags, {Flag.I}, MemoryAccess.None)
+  of Opcode.CLD, Opcode.SED: (none, none, noFlags, {Flag.D}, MemoryAccess.None)
+  of Opcode.CLV: (none, none, noFlags, {Flag.V}, MemoryAccess.None)
+  of Opcode.BCC, Opcode.BCS: (none, none, {Flag.C}, noFlags, MemoryAccess.Flow)
+  of Opcode.BEQ, Opcode.BNE: (none, none, {Flag.Z}, noFlags, MemoryAccess.Flow)
+  of Opcode.BMI, Opcode.BPL: (none, none, {Flag.N}, noFlags, MemoryAccess.Flow)
+  of Opcode.BVC, Opcode.BVS: (none, none, {Flag.V}, noFlags, MemoryAccess.Flow)
+  of Opcode.JMP: (none, none, noFlags, noFlags, MemoryAccess.Flow)
+  of Opcode.JSR: ({Register.S}, {Register.S}, noFlags, noFlags, MemoryAccess.Flow)
+  of Opcode.RTS: ({Register.S}, {Register.S}, noFlags, noFlags, MemoryAccess.None)
+  of Opcode.RTI: ({Register.S}, {Register.S}, noFlags, allFlags, MemoryAccess.None)
+  of Opcode.BRK: ({Register.S}, {Register.S}, allFlags, {Flag.I}, MemoryAccess.None)
+
+func semantics(opcode: Opcode, mode: AddressingMode): Semantics =
+  ## The opcode's semantics in the addressing mode: the index register read,
+  ## the accumulator for the accumulator mode, no memory for an immediate.
+  result = semantics(opcode)
+  case mode
+  of AddressingMode.IndX, AddressingMode.ZeroPageX, AddressingMode.AbsoluteX: result.read.incl Register.X
+  of AddressingMode.IndY, AddressingMode.ZeroPageY, AddressingMode.AbsoluteY: result.read.incl Register.Y
+  of AddressingMode.Accumulator:
+    result.read.incl Register.A
+    result.written.incl Register.A
+    result.access = MemoryAccess.None
+  of AddressingMode.Immediate:
+    result.access = MemoryAccess.None
+    if opcode == Opcode.LAX:
+      # LAX # ANDs the operand with A ORed with a chip-dependent constant.
+      result.read.incl Register.A
+  of AddressingMode.None:
+    result.access = MemoryAccess.None
+  else: discard
+
 const
   nameAbbreviations: array[AddressingMode, string] = ["", "IZX", "IZY", "", "ZP", "ZPX", "ZPY", "IMM", "ABS", "ABX",
       "ABY", "", "IND", ""]
@@ -331,8 +466,12 @@ const
       var name = row.name
       if nameAbbreviations[row.mode] != "": name &= "_" & nameAbbreviations[row.mode]
       if row.illegal: name &= "_" & nr.toHex(2)
-      result.add Instruction(nr: nr, name: name, cycles: row.cycles, opcode: parseEnum[Opcode](row.name),
-        illegal: row.illegal, addressingMode: row.mode, specialCycles: row.specialCycles))()
+      let opcode = parseEnum[Opcode](row.name)
+      let semantics = semantics(opcode, row.mode)
+      result.add Instruction(nr: nr, name: name, cycles: row.cycles, opcode: opcode, illegal: row.illegal,
+        addressingMode: row.mode, specialCycles: row.specialCycles, registersRead: semantics.read,
+        registersWritten: semantics.written, flagsRead: semantics.flagsRead,
+        flagsWritten: semantics.flagsWritten, memoryAccess: semantics.access))()
     ## Every instruction, by number. The jamming opcodes have none.
 
 const instructionByNr*: array[256, Option[Instruction]] = (func: array[256, Option[Instruction]] =

@@ -5,16 +5,23 @@
 ## a dispatcher (issue 0159), and loops and stack resets call the port's hooks
 ## (issues 0161, 0162).
 
-import std/[algorithm, options, os, sequtils, sets, strutils, sugar, tables]
+import std/[algorithm, options, os, sequtils, sets, strutils, tables]
 import mpu6502
-import printing, subject, result_writer, cross_references
+import printing, subject, result_writer, operands
 
 const header* = staticRead("c/m6502.h")
   ## m6502.h, written next to each .c.
 
+func headerNames(text: string): seq[string] =
+  ## The names m6502.h defines as macros or functions.
+  for line in text.splitLines:
+    var words = line.replace("(", " ( ").splitWhitespace
+    if words.len >= 2 and words[0] == "#define":
+      result.add words[1]
+    elif words.len >= 3 and words[0] == "static" and "(" in words:
+      result.add words[words.find("(") - 1]
+
 type
-  Flag = enum
-    fC, fZ, fN, fV
   Flags = set[Flag]
 
   Exit = enum
@@ -35,42 +42,41 @@ type
     exit: Exit
 
 const
-  keywords = ["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
+  keywords = @["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
       "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short",
       "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while",
       "main", "a", "x", "y", "sp", "c", "z", "n", "v", "d", "i", "jsr", "rts", "rti", "MEM", "ZPX", "ZPY", "INDX",
       "INDY", "UNTRANSLATED", "abort", "exit", "printf", "puts", "putchar", "malloc", "calloc", "realloc", "free",
       "memcpy", "memmove", "memset", "memcmp", "strlen", "strcpy", "strncpy", "strcmp", "strncmp", "strcat", "abs",
       "labs", "sqrt", "sin", "cos", "tan", "exp", "log", "pow", "floor", "ceil", "round", "fabs", "rand", "srand",
-      "time", "clock", "signal", "raise", "setjmp", "longjmp"]
-    ## Names a label can't have in the C: the language's, m6502.h's, main and
-    ## the library functions gcc knows without a declaration.
-  immediates = {Opcode.LDA, Opcode.LDX, Opcode.LDY, Opcode.AND, Opcode.ORA, Opcode.EOR, Opcode.ADC, Opcode.SBC,
-      Opcode.CMP, Opcode.CPX, Opcode.CPY, Opcode.NOP, Opcode.LAX, Opcode.ANC, Opcode.ALR, Opcode.ARR, Opcode.AXS}
-  memoryOperands = {Opcode.LDA, Opcode.LDX, Opcode.LDY, Opcode.STA, Opcode.STX, Opcode.STY, Opcode.AND, Opcode.ORA,
-      Opcode.EOR, Opcode.BIT, Opcode.ADC, Opcode.SBC, Opcode.CMP, Opcode.CPX, Opcode.CPY, Opcode.INC, Opcode.DEC,
-      Opcode.ASL, Opcode.LSR, Opcode.ROL, Opcode.ROR, Opcode.NOP, Opcode.LAX, Opcode.SAX, Opcode.DCP, Opcode.ISC,
-      Opcode.SLO, Opcode.RLA, Opcode.SRE, Opcode.RRA}
-  implied = {Opcode.TAX, Opcode.TAY, Opcode.TXA, Opcode.TYA, Opcode.TSX, Opcode.TXS, Opcode.PHA, Opcode.PLA,
-      Opcode.PHP, Opcode.PLP, Opcode.INX, Opcode.INY, Opcode.DEX, Opcode.DEY, Opcode.CLC, Opcode.SEC, Opcode.CLI,
-      Opcode.SEI, Opcode.CLD, Opcode.SED, Opcode.CLV, Opcode.NOP}
+      "time", "clock", "signal", "raise", "setjmp", "longjmp", "alignas", "alignof", "bool", "constexpr", "false",
+      "nullptr", "static_assert", "thread_local", "true", "typeof", "typeof_unqual", "_Bool", "_Complex",
+      "_Imaginary", "_Generic", "_Noreturn", "_Atomic", "_Alignas", "_Alignof", "_Static_assert",
+      "_Thread_local", "asm", "NULL"] & headerNames(header)
+    ## Names a label can't have in the C: the language's (to C23), m6502.h's,
+    ## main and the library functions gcc knows without a declaration.
+  macros = headerNames(header)
+    ## The instructions m6502.h has, as `lda_imm`, `lda_mem`, `asl_a` or
+    ## `tax`: the ones the C has.
   conditions = {Opcode.BCC: "!c", Opcode.BCS: "c", Opcode.BEQ: "z", Opcode.BNE: "!z", Opcode.BMI: "n",
       Opcode.BPL: "!n", Opcode.BVC: "!v", Opcode.BVS: "v"}.toTable
-  allFlags: Flags = {fC, fZ, fN, fV}
-  plainOpcodes = {Opcode.LDA, Opcode.LDX, Opcode.LDY, Opcode.STA, Opcode.STX, Opcode.STY, Opcode.SAX, Opcode.TXS,
-      Opcode.TAX, Opcode.TAY, Opcode.TXA, Opcode.TYA, Opcode.TSX,
-      Opcode.INX, Opcode.INY, Opcode.DEX, Opcode.DEY, Opcode.INC, Opcode.DEC, Opcode.AND, Opcode.ORA, Opcode.EOR,
-      Opcode.ASL, Opcode.LSR, Opcode.CMP, Opcode.CPX, Opcode.CPY, Opcode.BIT, Opcode.CLC, Opcode.SEC, Opcode.CLV,
-      Opcode.PLA, Opcode.LAX}
-    ## The instructions written as plain C when nothing reads the flags they
-    ## set (issue 0160).
+  allFlags: Flags = {Flag.C, Flag.Z, Flag.N, Flag.V}
+    ## The flags the C computes only where they are read (issue 0160); I and
+    ## D are always kept.
   commentColumn = 52
   segmentLimit = 0x4000
-    ## The most bytes in one segment, as its size is a 16-bit word.
+    ## The most bytes in one segment's array, well within a signed 16-bit
+    ## int, as oscar64's int is.
 
 type
-  CWriter = object
+  CWriter* = object
+    ## The C of one run: laid out by `layoutC`, written by `writeC`.
     subject: Subject
+    name: string
+      ## The binary's name, without the extension.
+    warnings*: seq[Warning]
+      ## What the layout warns about (issue 0163), for runner to print with
+      ## the others.
     base: string
       ## The binary's name as a C name, the prefix of the segments and the
       ## dispatcher.
@@ -127,6 +133,12 @@ proc cIdentifier(name: string): string =
   if result.len == 0 or result[0] in Digits:
     result = "_" & result
 
+proc bankedName(name: string): string =
+  ## A banked name as a C function name, the same at every call.
+  result = cIdentifier(name)
+  while result in keywords or result.startsWith("m6502_") or result.startsWith("M6502"):
+    result.add "_"
+
 proc unique(name: string, taken: var HashSet[string]): string =
   result = cIdentifier(name)
   while result in keywords or result in taken or result.startsWith("m6502_") or result.startsWith("M6502"):
@@ -147,50 +159,33 @@ proc instr(w: CWriter, address: int): Area =
 proc number(value, digits: int): string =
   "0x" & hexDigits(value, digits)
 
-proc uses(opcode: Opcode): Flags =
-  ## The flags the instruction reads.
-  case opcode
-  of Opcode.BCC, Opcode.BCS, Opcode.ADC, Opcode.SBC, Opcode.ROL, Opcode.ROR, Opcode.RLA, Opcode.RRA, Opcode.ISC,
-      Opcode.ARR: {fC}
-  of Opcode.BEQ, Opcode.BNE: {fZ}
-  of Opcode.BMI, Opcode.BPL: {fN}
-  of Opcode.BVC, Opcode.BVS: {fV}
-  of Opcode.PHP, Opcode.BRK: allFlags
-  else: {}
+proc uses(instruction: Instruction): Flags =
+  ## The flags the instruction reads that the C computes.
+  instruction.flagsRead * allFlags
 
-proc defs(opcode: Opcode): Flags =
-  ## The flags the instruction sets.
-  case opcode
-  of Opcode.LDA, Opcode.LDX, Opcode.LDY, Opcode.TAX, Opcode.TAY, Opcode.TXA, Opcode.TYA, Opcode.TSX, Opcode.PLA,
-      Opcode.INX, Opcode.INY, Opcode.DEX, Opcode.DEY, Opcode.INC, Opcode.DEC, Opcode.AND, Opcode.ORA, Opcode.EOR,
-      Opcode.LAX: {fZ, fN}
-  of Opcode.ADC, Opcode.SBC, Opcode.ISC, Opcode.RRA, Opcode.ARR, Opcode.PLP: allFlags
-  of Opcode.CMP, Opcode.CPX, Opcode.CPY, Opcode.ASL, Opcode.LSR, Opcode.ROL, Opcode.ROR, Opcode.DCP, Opcode.SLO,
-      Opcode.RLA, Opcode.SRE, Opcode.ANC, Opcode.ALR, Opcode.AXS: {fC, fZ, fN}
-  of Opcode.BIT: {fZ, fN, fV}
-  of Opcode.CLC, Opcode.SEC: {fC}
-  of Opcode.CLV: {fV}
-  else: {}
+proc defs(instruction: Instruction): Flags =
+  ## The flags the instruction sets that the C computes.
+  instruction.flagsWritten * allFlags
 
 proc operandWritten(w: CWriter, area: Area): bool =
   ## True when the code writes the instruction's operand, so the C reads it
   ## at run time (issue 0159).
-  w.subject.operandModified(area.address)
+  w.subject.facts.operandModified(area.address)
 
 proc translatable(w: CWriter, area: Area): bool =
-  ## True when the C has the instruction.
-  let opcode = area.instruction.opcode
+  ## True when the C has the instruction: a jump, call or branch, or one
+  ## m6502.h has a macro for.
+  let instruction = area.instruction
   if area.address in w.written:
     return false
-  case area.instruction.addressingMode
+  let name = toLowerAscii($instruction.opcode)
+  case instruction.addressingMode
   of AddressingMode.Relative: area.address + 1 notin w.written
-  of AddressingMode.Immediate: opcode in immediates
-  of AddressingMode.Accumulator: true
-  of AddressingMode.None: opcode in implied or opcode in {Opcode.RTS, Opcode.RTI}
-  of AddressingMode.Absolute: opcode in {Opcode.JSR, Opcode.JMP} or opcode in memoryOperands
-  of AddressingMode.Indirect: opcode == Opcode.JMP
   of AddressingMode.Jam: false
-  else: opcode in memoryOperands
+  of AddressingMode.Immediate: name & "_imm" in macros
+  of AddressingMode.Accumulator: name & "_a" in macros
+  of AddressingMode.None: name in macros
+  else: instruction.memoryAccess == MemoryAccess.Flow or name & "_mem" in macros
 
 proc flowOf(w: CWriter, area: Area): Flow =
   let subject = w.subject
@@ -240,12 +235,12 @@ proc nameLabels(w: var CWriter) =
     if location.label != nil and w.instr(location.address) == nil:
       w.names[location.address] = unique(location.labelName, w.globals)
       w.defined.incl location.address
-  for name in subject.refersDefines.keys.toSeq.sorted:
+  for name in subject.facts.refersDefines.keys.toSeq.sorted:
     w.refersNames[name] = unique(name, w.globals)
   for location in subject.memory:
     if location.label != nil and location.address notin w.defined:
       w.names[location.address] =
-        if location.label.local:
+        if location.address notin subject.facts.routineStarts:
           # Goto labels have a namespace of their own, but not against the
           # defines.
           var name = cIdentifier(location.labelName)
@@ -254,32 +249,17 @@ proc nameLabels(w: var CWriter) =
           name
         else: unique(location.labelName, w.globals)
 
-proc loadsX(w: CWriter, index: int): bool =
-  ## True when x holds a constant at the instruction `w.code[index]`: an
-  ## `ldx #imm` before it, with only instructions that leave x alone in
-  ## between (`ldx #$ff`, `sei`, `txs`), none of them a jump target.
-  const writesX = {Opcode.LDX, Opcode.TAX, Opcode.TSX, Opcode.INX, Opcode.DEX, Opcode.LAX, Opcode.AXS, Opcode.PLA,
-      Opcode.PLP, Opcode.JSR, Opcode.RTS, Opcode.RTI}
-  var k = index
-  while k > 0 and w.subject.memory[w.code[k]].label == nil:
-    let previous = w.instr(w.code[k - 1])
-    if w.code[k - 1] in w.hidden or previous.address + previous.size != w.code[k] or previous.endsFlow or
-        previous.instruction.addressingMode == AddressingMode.Relative:
-      return false
-    let opcode = previous.instruction.opcode
-    if opcode == Opcode.LDX:
-      return previous.instruction.addressingMode == AddressingMode.Immediate and not w.operandWritten(previous)
-    if opcode in writesX:
-      return false
-    dec k
-  false
+proc loadsX(w: CWriter, address: int): bool =
+  ## True when x holds a constant at the instruction at `address`, which no
+  ## jump goes to: an `ldx #imm` runs into it (`ldx #$ff`, `sei`, `txs`).
+  w.subject.memory[address].label == nil and w.subject.immediateLoadBefore(address, Register.X) != -1
 
 proc findCode(w: var CWriter) =
   ## The hidden instructions, all instructions, what they write, the
   ## addresses the data and the code point to and the stack resets.
   let subject = w.subject
-  for address in subject.hiddenEntries:
-    let instruction = instructionByNr[subject.byteAt(address)]
+  for address in subject.facts.hiddenEntries:
+    let instruction = instructionByNr[subject.image.byteAt(address)]
     if subject.instructionAt(address) == nil and instruction.isSome:
       w.hidden[address] = newInstructionArea(address, instruction.get)
   for address in 0 ..< memorySize:
@@ -292,38 +272,36 @@ proc findCode(w: var CWriter) =
       if target >= 0:
         w.written.incl target
   var pointers: seq[int]
-  for location in subject.memory:
-    let area = location.area
-    if area == nil or area.address != location.address:
-      continue
-    if area.kind == akData:
-      if not area.isVirtual and area.dataType == dtAddr:
-        pointers.add subject.wordAt(area.address)
-      elif not area.isVirtual and area.dataType == dtRta:
-        pointers.add subject.returnAddressAt(area.address)
-    elif area.instruction.opcode == Opcode.JMP and area.instruction.addressingMode == AddressingMode.Indirect:
-      let vector = area.target(subject)
-      if subject.memory[vector].loaded and subject.memory[(vector + 1) and 0xffff].loaded:
-        pointers.add subject.wordAt(vector)
-  for built in subject.lowByteSetups.values:
-    pointers.add built
+  for (at, target, source) in subject.references:
+    case source
+    of rsAddr, rsRta:
+      if not subject.isVirtualAt(at):
+        pointers.add target
+    of rsSetup:
+      pointers.add target
+    of rsInstruction:
+      # Where a jmp (vector) goes, as the image holds it.
+      let area = subject.memory[at].area
+      if area.instruction.opcode == Opcode.JMP and area.instruction.addressingMode == AddressingMode.Indirect and
+          subject.image.loaded[target] and subject.image.loaded[pointerHighByte(target)]:
+        pointers.add subject.image.byteAt(target) + 256 * subject.image.byteAt(pointerHighByte(target))
   for address in pointers:
     if w.instr(address) != nil:
       w.addressTaken.incl address
       w.forced.incl address
-  for index, address in w.code:
-    if w.instr(address).instruction.opcode == Opcode.TXS and w.loadsX(index):
+  for address in w.code:
+    if w.instr(address).instruction.opcode == Opcode.TXS and w.loadsX(address):
       w.stackResets.incl address
       if w.instr(address + 1) != nil:
         w.addressTaken.incl address + 1
         w.forced.incl address + 1
-  for returnAddress, call in subject.callsByReturnAddress:
+  for returnAddress, call in subject.facts.callsByReturnAddress:
     w.returnAddresses[call] = returnAddress
 
 proc findRoutines(w: var CWriter) =
-  ## A routine starts at a label that isn't local, at code no other
-  ## instruction falls into, or where `forced` says, and runs up to the next
-  ## one, as a 64tass scope.
+  ## A routine starts at the shared routine starts (`Facts.routineStarts`)
+  ## and, C's own extension of them, at code no other instruction falls
+  ## into or where `forced` says, and runs up to the next one.
   let subject = w.subject
   w.routines.setLen 0
   w.routineOf.clear
@@ -331,8 +309,9 @@ proc findRoutines(w: var CWriter) =
   var previousEnd = -1
   for address in w.code:
     let label = subject.memory[address].label
-    let continues = address == previousEnd or address in subject.callsByReturnAddress or address in w.hidden
-    if current == -1 or address in w.forced or label != nil and not label.local or label == nil and not continues:
+    let continues = address == previousEnd or address in subject.facts.callsByReturnAddress or address in w.hidden
+    if current == -1 or address in w.forced or address in subject.facts.routineStarts or
+        label == nil and not continues:
       current = address
       w.routines.add address
     w.routineOf[address] = current
@@ -364,9 +343,9 @@ proc layout(w: var CWriter) =
     let label = w.subject.memory[start].label
     if start notin w.names:
       w.names[start] = unique("routine_" & hexDigits(start, 4), w.globals)
-      w.subject.warn(start, "the C starts a routine here, " & w.names[start] & "; name it with a label")
-    elif label.local:
-      # A local label made a routine of its own needs a name that is unique
+      w.warnings.add Warning(address: start, text: "the C starts a routine here, " & w.names[start] & "; name it with a label")
+    elif start notin w.subject.facts.routineStarts:
+      # A label made a routine start by C alone needs a name that is unique
       # outside the functions: its 64tass scope's in front.
       w.names[start] = unique(if label.auto: label.name else: scope & label.name, w.globals)
     else:
@@ -440,6 +419,10 @@ proc findLiveFlags(w: var CWriter) =
   for start in w.routines:
     if start notin known or start in w.addressTaken:
       exitLive[start] = allFlags
+  for entry in w.subject.codeLines:
+    # Issue 0183: code we don't see may call a code line, as README says.
+    if w.instr(entry) != nil:
+      exitLive[w.routineOf[entry]] = allFlags
   var changed = true
   while changed:
     changed = false
@@ -470,7 +453,7 @@ proc findLiveFlags(w: var CWriter) =
               output = output + exitLive.getOrDefault(start)
             input = entryLive.getOrDefault(flow.call)
           else:
-            input = uses(area.instruction.opcode) + (output - defs(area.instruction.opcode))
+            input = uses(area.instruction) + (output - defs(area.instruction))
           if address notin w.liveOut or output != w.liveOut[address]:
             w.liveOut[address] = output
             local = true
@@ -507,39 +490,37 @@ proc valueName(w: CWriter, address, digits: int): string =
       return w.names[labelAddress] & " + " & number(address - labelAddress, 1)
   number(address, digits)
 
-proc refersName(w: CWriter, area: Area): string =
+proc refersName(w: CWriter, operand: OperandRef, immediate: bool): string =
   ## The C name of the operand a refers line names, plus or minus the
   ## distance to the value, or empty when it has no define in the C.
-  let subject = w.subject
-  if area.address notin subject.refersLabels:
+  if operand.kind != okRefers:
     return ""
-  let name = subject.refersNames[area.address]
-  let labelAddress = subject.refersLabels[area.address]
-  result = if name in w.refersNames: w.refersNames[name]
-           elif labelAddress in w.defined and subject.memory[labelAddress].labelName == name: w.names[labelAddress]
+  let labelAddress = operand.labelAddress
+  result = if operand.name in w.refersNames: w.refersNames[operand.name]
+           elif labelAddress in w.defined and w.subject.memory[labelAddress].labelName == operand.name:
+             w.names[labelAddress]
            else: return ""
-  if area.instruction.addressingMode == AddressingMode.Immediate:
+  if immediate:
     return
-  let value = area.target(subject)
+  let value = operand.target
   if value > labelAddress:
     result.add " + " & number(value - labelAddress, 1)
   elif value < labelAddress:
     result.add " - " & number(labelAddress - value, 1)
 
 proc immediate(w: CWriter, area: Area): string =
-  let subject = w.subject
+  # The C reads an operand the code writes at run time, even under a refers
+  # line (issue 0159).
   if w.operandWritten(area):
     return "MEM(" & number(area.address + 1, 4) & ")"
-  let value = subject.byteAt(area.address + 1)
-  let isLow = area.address in subject.lowByteSetups
-  if isLow or area.address in subject.highByteSetups:
-    var name = w.refersName(area)
+  let operand = w.subject.resolveOperand(area)
+  if operand.half != shNone:
+    var name = w.refersName(operand, true)
     if name.len == 0:
-      let built = if isLow: subject.lowByteSetups[area.address] else: subject.highByteSetups[area.address]
-      name = w.valueName(built, 4)
+      name = w.valueName(operand.target, 4)
     if not name.startsWith("0x"):
-      return (if isLow: "(m6502_byte)(" & name & ")" else: "(m6502_byte)((" & name & ") >> 8)")
-  number(value, 2)
+      return (if operand.half == shLow: "(m6502_byte)(" & name & ")" else: "(m6502_byte)((" & name & ") >> 8)")
+  number(w.subject.image.byteAt(area.address + 1), 2)
 
 proc memoryOperand(w: CWriter, area: Area): string =
   ## The address a memory operand names, as a C expression: read from the
@@ -552,9 +533,10 @@ proc memoryOperand(w: CWriter, area: Area): string =
     name = if zeroPage: "MEM(" & number(area.address + 1, 4) & ")"
            else: "m6502_word_at(" & number(area.address + 1, 4) & ")"
   else:
-    name = w.refersName(area)
+    let operand = w.subject.resolveOperand(area)
+    name = w.refersName(operand, false)
     if name.len == 0:
-      name = w.valueName(area.target(w.subject), if zeroPage: 2 else: 4)
+      name = w.valueName(operand.target, if zeroPage: 2 else: 4)
   case mode
   of AddressingMode.ZeroPageX: "ZPX(" & name & ")"
   of AddressingMode.ZeroPageY: "ZPY(" & name & ")"
@@ -611,7 +593,7 @@ proc transfer(w: var CWriter, area: Area, target: int, call: bool, gotos: var Ha
   ## and a return for another routine.
   let subject = w.subject
   if subject.bankedTarget(area) == target and target != -1 and (area.address + area.size != target or call):
-    let name = cIdentifier(subject.memory[target].banked.name)
+    let name = bankedName(subject.memory[target].banked.name)
     if name notin w.banked:
       w.banked.add name
     return name & "();" & (if call: "" else: " return;")
@@ -623,21 +605,21 @@ proc transfer(w: var CWriter, area: Area, target: int, call: bool, gotos: var Ha
     return w.loopHook(area, target) & "goto " & w.gotoName(target) & ";"
   if instruction != nil and w.routineOf[target] == target:
     return (if call: w.call(area, target) else: w.loopHook(area, target) & w.names[target] & "(); return;")
-  if not subject.memory[target].loaded:
+  if not subject.image.loaded[target]:
     return (if call: "m6502_call(" & number(target, 4) & ");"
             else: "m6502_call(" & number(target, 4) & "); return;")
   w.untranslated(area.address, area)
 
-proc plain(w: CWriter, area: Area, operand: string): string =
-  ## The instruction as plain C, without its flags (issue 0160); `operand`
-  ## is its address, or its value for an immediate. Empty for one that does
-  ## nothing but set flags.
+proc plain(w: CWriter, area: Area, operand: string): Option[string] =
+  ## The instruction as plain C, without its flags (issue 0160), or none
+  ## when it has no such form; `operand` is its address, or its value for
+  ## an immediate. Empty for one that does nothing but set flags.
   let opcode = area.instruction.opcode
   let mode = area.instruction.addressingMode
   let value = if mode == AddressingMode.Immediate: operand
               elif operand.len == 0: ""
               else: "MEM(" & operand & ")"
-  case opcode
+  let text = case opcode
   of Opcode.LDA: "a = " & value & ";"
   of Opcode.LDX: "x = " & value & ";"
   of Opcode.LDY: "y = " & value & ";"
@@ -667,14 +649,17 @@ proc plain(w: CWriter, area: Area, operand: string): string =
   of Opcode.CMP, Opcode.CPX, Opcode.CPY, Opcode.BIT:
     # The read stays, as it may be I/O.
     (if mode == AddressingMode.Immediate: "" else: "(void)" & value & ";")
-  else: ""
+  of Opcode.CLC, Opcode.SEC, Opcode.CLV: ""
+  else: return none(string)
+  some(text)
 
 proc instructionText(w: var CWriter, area: Area, operand, full: string): string =
   ## The macro call, or the plain C when nothing reads the flags it sets.
-  let opcode = area.instruction.opcode
-  if opcode in plainOpcodes and defs(opcode) * w.liveOut.getOrDefault(area.address, allFlags) == {}:
-    w.plain(area, operand)
-  else: full
+  if defs(area.instruction) * w.liveOut.getOrDefault(area.address, allFlags) == {}:
+    let plain = w.plain(area, operand)
+    if plain.isSome:
+      return plain.get
+  full
 
 proc statements(w: var CWriter, area: Area, next: int, gotos: var HashSet[int]): seq[string] =
   ## The C of the instruction in `area`, then what makes the flow go on to
@@ -799,18 +784,15 @@ proc headerName(subject: Subject, region: ExportRegion, part, parts: int): strin
     result.add "_" & $part
   result.add ".h"
 
-proc writeImage(w: var CWriter) =
-  ## The loaded memory that isn't virtual, as arrays and a table of them. An
-  ## exported region is a segment of its own, read from its file (issue 0164).
-  let subject = w.subject
-  let base = w.base
+proc imageSegments(subject: Subject): (seq[(int, int)], Table[int, (ExportRegion, int, int)]) =
+  ## The loaded memory that isn't virtual as segments, start and end, and
+  ## the export segments by start: the region, the part and the parts.
   var exportAt: Table[int, ExportRegion]
   for region in subject.exports:
     if not subject.isVirtualAt(region.start):
       exportAt[region.start] = region
   var segments: seq[(int, int)]
   var parts: Table[int, (ExportRegion, int, int)]
-    ## The export segments by start: the region, the part and the parts.
   var address = 0
   while address < memorySize:
     if address in exportAt:
@@ -821,14 +803,22 @@ proc writeImage(w: var CWriter) =
         segments.add (start, min(region.finish, start + segmentLimit))
         parts[start] = (region, part + 1, count)
       address = region.finish
-    elif subject.memory[address].loaded and not subject.isVirtualAt(address):
+    elif subject.image.loaded[address] and not subject.isVirtualAt(address):
       let start = address
-      while address < memorySize and address - start < segmentLimit and subject.memory[address].loaded and
+      while address < memorySize and address - start < segmentLimit and subject.image.loaded[address] and
           not subject.isVirtualAt(address) and (address == start or address notin exportAt):
         inc address
       segments.add (start, address)
     else:
       inc address
+  (segments, parts)
+
+proc writeImage(w: var CWriter) =
+  ## The loaded memory that isn't virtual, as arrays and a table of them. An
+  ## exported region is a segment of its own, read from its file (issue 0164).
+  let subject = w.subject
+  let base = w.base
+  let (segments, parts) = imageSegments(subject)
   for (start, finish) in segments:
     w.add ""
     let declaration = "static const m6502_byte " & base & "_" & hexDigits(start, 4) & "[] = {"
@@ -851,7 +841,7 @@ proc writeImage(w: var CWriter) =
         let lineEnd = min(finish, lineStart + 16)
         var line = ""
         for a in lineStart ..< lineEnd:
-          line.add number(subject.memory[a].data, 2) & ","
+          line.add number(subject.image.byteAt(a), 2) & ","
           if a + 1 < lineEnd:
             line.add " "
         text.add line & "\n"
@@ -871,7 +861,7 @@ proc writeImage(w: var CWriter) =
         w.flush()
       if line.len == 0:
         lineStart = address
-      line.add number(subject.memory[address].data, 2) & ","
+      line.add number(subject.image.byteAt(address), 2) & ","
       if address - lineStart < 7:
         line.add " "
     w.flush()
@@ -883,18 +873,27 @@ proc writeImage(w: var CWriter) =
   w.add "};"
   w.add "const unsigned " & base & "_segment_count = " & $segments.len & ";"
 
-proc writeC*(subject: Subject, flowerName: string): (string, int, seq[(string, string)]) =
-  ## The subject as C, the number of statements left untranslated, and the
-  ## `.h` files for the exported files (issue 0164), name and text.
-  var w = CWriter(subject: subject)
-  w.base = cIdentifier(subject.outputFileName.dup(removeSuffix(".asm")))
+proc layoutC*(subject: Subject, name: string): CWriter =
+  ## Lays the analysed subject out as C for `<name>.c`: its routines, names,
+  ## stack use and live flags, and the `warnings` that brings.
+  result = CWriter(subject: subject, name: name)
+  result.base = cIdentifier(name)
   for name in ["_goto", "_segments", "_segment_count"]:
-    w.globals.incl w.base & name
-  w.findCode()
-  w.nameLabels()
-  w.layout()
-  w.findStackUse()
-  w.findLiveFlags()
+    result.globals.incl result.base & name
+  for (start, _) in imageSegments(subject)[0]:
+    result.globals.incl result.base & "_" & hexDigits(start, 4)
+  result.findCode()
+  result.nameLabels()
+  result.layout()
+  result.findStackUse()
+  result.findLiveFlags()
+
+proc writeC*(w: var CWriter, flowerName: string): (string, int, seq[(string, string)]) =
+  ## The laid out C as the text of `<name>.c`, the number of statements
+  ## left untranslated, and the `.h` files for the exported files (issue
+  ## 0164), name and text.
+  let subject = w.subject
+  let name = w.name
   var routines: seq[string]
   for start in w.routines:
     let before = w.lines.len
@@ -906,7 +905,7 @@ proc writeC*(subject: Subject, flowerName: string): (string, int, seq[(string, s
   w.writeImage()
   let image = w.lines.join("\n")
   w.lines = @[]
-  w.add "// " & subject.outputFileName.dup(removeSuffix(".asm")) & ".c, written by Deflower from " & flowerName &
+  w.add "// " & name & ".c, written by Deflower from " & flowerName &
       " (issue 0158)."
   w.add "// The instructions are m6502.h's, or plain C where nothing reads the flags"
   w.add "// they set; the original after each one."
@@ -915,7 +914,7 @@ proc writeC*(subject: Subject, flowerName: string): (string, int, seq[(string, s
   var defines: seq[(string, string)]
   for address in w.defined.toSeq.sorted:
     defines.add (w.names[address], number(address, 4))
-  for name, address in subject.refersDefines:
+  for name, address in subject.facts.refersDefines:
     defines.add (w.refersNames[name], number(address, 4))
   if defines.len > 0:
     w.add ""

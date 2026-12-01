@@ -16,7 +16,7 @@ suite "verifier":
     var printed: seq[string]
     printOut = proc (line: string) = printed.add line
     defer: printOut = proc (line: string) = stdout.writeLine(line)
-    check not verify(subject, dir / "test.asm")
+    check not verify(subject, dir / "test.asm", dir)
     check printed == @[
       "Verify test.asm: 4 bytes emitted, 2 differ, 0 virtual, 1 gap",
       "  code 0, text 0, typed data 0, plain bytes 0, auto labels 0",

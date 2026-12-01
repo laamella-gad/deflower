@@ -3,7 +3,7 @@
 
 import std/[algorithm, options, os, strutils, tables]
 import mpu6502
-import deflower/[initializer, look, loaders, printing, subject, vicevcf]
+import deflower/[initializer, look, loaders, printing, vicevcf]
 import flower/machine
 
 const
@@ -102,6 +102,8 @@ proc load(m: Machine, a: var Arguments) =
       m.cpu.pc = a.start
     elif cpu.isNone:
       raise newException(ArgumentError, a.image.name & " has no CPU registers; give --run <address>")
+    else:
+      a.start = m.cpu.pc
     return
   if memory[0] < 0:
     m.ram[0] = 0x2f

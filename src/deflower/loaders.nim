@@ -1,11 +1,29 @@
-## Loads the files of a run into a Subject: the 64K RAM of a VICE snapshot,
+## Loads the files of a run into an Image: the 64K RAM of a VICE snapshot,
 ## a .prg at its load address, a .bin at a given one (issue 0083), a bank of
 ## a .crt cartridge image at its chips' address (issue 0134); and reads
-## one without a Subject, for the tools that look at a file without a .flo
+## one without a run, for the tools that look at a file without a .flo
 ## file.
 
 import std/[algorithm, options, os, strutils]
-import printing, subject, vicevcf
+import image, printing, vicevcf
+
+type
+  ImageFile* = object
+    ## A file to load into memory, as a 'deflower' or 'load' line gives it
+    ## (issue 0083): a .vsf, a .prg, a .bin or a .crt (issue 0134). -1 for
+    ## an option not given.
+    name*: string
+      ## Relative to the .flo file's directory.
+    bank*: int
+      ## 'bank': the bank of a .crt to load; bank 0 otherwise.
+    address*: int
+      ## 'at': where it loads; a .prg's or .crt chip's own load address
+      ## otherwise.
+    offset*: int
+      ## 'from': the first byte of a .bin or .crt bank to load, as an offset;
+      ## for a .prg, as an address of its own memory (issue 0147).
+    size*: int
+      ## 'size': how many bytes of the file to load.
 
 proc readBytes(path: string): seq[byte] =
   if not fileExists(path):
@@ -177,15 +195,19 @@ proc imageBytes*(path: string, image: ImageFile): tuple[address: int, bytes: seq
     let size = if image.size == -1: bytes.len - 2 - start else: image.size
     if (image.offset != -1 or image.size != -1) and (start < 0 or size <= 0 or start + size > bytes.len - 2):
       raise newException(StateError, name & " loads $" & hex(load) & "-$" & hex(load + bytes.len - 2) &
-          ", which doesn't hold from $" & hex(first) & " size $" & hex(max(size, 0)))
+          ", which doesn't hold from $" & hex(first) &
+          (if image.size == -1: "" else: " size $" & hex(image.size)))
     ((if image.address != -1: image.address else: first), bytes[2 + start ..< 2 + start + size])
 
 proc readSnapshot*(c64File: string): ViceVcfFile =
   ## Reads the snapshot, with the modules Deflower knows: memory, CPU,
   ## VIC-II and CIAs.
-  result = readVcf(readBytes(c64File))
+  try:
+    result = readVcf(readBytes(c64File))
+  except VcfError as e:
+    raise newException(StateError, extractFilename(c64File) & ": " & e.msg)
   if result.header.machineName notin ["C64", "C64SC"]:
-    raise newException(ArgumentError, "Only C64 dumps supported.")
+    raise newException(StateError, extractFilename(c64File) & ": only C64 snapshots are supported")
 
 proc memory*(file: ViceVcfFile): Module =
   let module = file.module("C64MEM", mkC64Mem)
@@ -193,14 +215,13 @@ proc memory*(file: ViceVcfFile): Module =
     raise newException(ArgumentError, "No C64MEM found.")
   module.get
 
-proc loadImage*(path: string, image: ImageFile, subject: Subject) =
-  ## Loads the file at `path`, which `image` names, into the subject's
-  ## memory.
+proc loadImage*(path: string, image: ImageFile, memory: var Image) =
+  ## Loads the file at `path`, which `image` names, into `memory`.
   if image.name.isSnapshot:
-    subject.storeAt(0, readSnapshot(path).memory.ram, image.name)
+    memory.storeAt(0, readSnapshot(path).memory.ram, image.name)
   else:
     let (address, bytes) = imageBytes(path, image)
-    subject.storeAt(address, bytes, image.name)
+    memory.storeAt(address, bytes, image.name)
 
 proc readMemoryImage*(file: string, image: ImageFile): seq[int] =
   ## The 64K the file loads with the options of `image`, as values 0-255,

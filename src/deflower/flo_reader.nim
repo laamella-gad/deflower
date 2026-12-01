@@ -9,7 +9,7 @@
 import std/[algorithm, os, strutils, tables]
 from std/unicode import runeSubStr
 import flo/flo_parser
-import loaders, printing, subject
+import loaders, printing, subject, flo_lines
 
 type
   StatementKind = enum
@@ -451,6 +451,10 @@ proc parameters(collector: AnnotationCollector, statement: Statement, line: int,
         lengthByte: raw.lengthByte, name: raw.name)
   true
 
+func origin(collector: AnnotationCollector): Origin =
+  ## The origin of the line the collector adds next (issue 0194).
+  if collector.included: includedOrigin(collector.run.annotations.len) else: ownOrigin
+
 proc openBlock(collector: AnnotationCollector, statement: Statement, address, line: int, isVirtual: bool,
     comment: seq[string]) =
   ## A '{' line only gives the base address and, optionally, 'virtual',
@@ -468,7 +472,7 @@ proc openBlock(collector: AnnotationCollector, statement: Statement, address, li
   collector.blockLine = line
   if comment.len > 0:
     collector.run.annotations.add Annotation(address: address, addressEnd: -1, lineType: ltUnknown, amount: 1,
-        comment: comment, included: collector.included, terminator: -1)
+        comment: comment, origin: collector.origin, terminator: -1)
 
 proc annotationLine(collector: AnnotationCollector, statement: Statement, line: int) =
   ## Turns an annotation line into an Annotation.
@@ -519,7 +523,7 @@ proc annotationLine(collector: AnnotationCollector, statement: Statement, line: 
   collector.run.annotations.add Annotation(address: address, addressEnd: addressEnd, lineType: statement.lineType,
       virtual: isVirtual, amount: evaluate(statement.size), name: statement.name, comment: comment,
       sized: statement.size.len > 0 or statement.terminator != -1 or statement.lengthByte,
-      included: collector.included, exportFile: statement.exportFile, terminator: statement.terminator,
+      origin: collector.origin, exportFile: statement.exportFile, terminator: statement.terminator,
       lengthByte: statement.lengthByte, hasParameters: statement.hasParameters, parameters: parameters,
       noReturn: statement.noReturn, banked: statement.banked, refers: statement.refers)
 
