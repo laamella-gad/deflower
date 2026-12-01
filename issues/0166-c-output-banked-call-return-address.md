@@ -1,7 +1,6 @@
 ---
 title: C output: a jsr to a banked name pushes no return address, but the target ends in rts
-status: open
-priority: medium
+status: done
 labels: bug
 ---
 
@@ -48,3 +47,12 @@ Raid on Bungeling Bay (`~/dev/raidbb`):
 
 - 0158: the C output.
 - 0165: separate read and write memory macros.
+
+## Closing note
+
+Every call pushes, as on the 6502: a `jsr` to a banked name or to memory the binary doesn't load is now
+`jsr(<return address>); chrout();` / `jsr(...); m6502_call(0x2000);`. The port's functions, KERNAL stubs too, end
+with `rts()` like generated code, so a banked name can be another binary's generated routine. A `jmp` to them pushes
+nothing (`chrout(); return;`): their `rts()` returns to the caller's caller, as the tail call does on the 6502.
+`m6502.h`'s port comment and README say so. Snippets `c/calls.txt`, `c/computed.txt` and `c/macro-names.txt` changed
+by the push only.

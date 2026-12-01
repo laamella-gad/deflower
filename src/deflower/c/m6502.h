@@ -14,6 +14,9 @@
 //       a jsr or jmp to memory the binary doesn't load, like a ROM routine
 //       without a banked name.
 //   the functions of the banked names it calls (chrout(), ...).
+// A jsr pushes its return address before calling either, as on the 6502,
+// so they return with rts(); a jmp to them doesn't, and their rts()
+// returns to the caller's caller.
 // MEM can be defined before the include, to hook I/O.
 
 #ifndef M6502_H

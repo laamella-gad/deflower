@@ -596,7 +596,9 @@ proc transfer(w: var CWriter, area: Area, target: int, call: bool, gotos: var Ha
     let name = bankedName(subject.memory[target].banked.name)
     if name notin w.banked:
       w.banked.add name
-    return name & "();" & (if call: "" else: " return;")
+    # A call pushes the return address as on the 6502 (issue 0166): the
+    # port's function returns with rts(), as generated code does.
+    return (if call: "jsr(" & number(area.address + 2, 4) & "); " & name & "();" else: name & "(); return;")
   let current = w.routineOf[area.address]
   let instruction = w.instr(target)
   if instruction != nil and not call and w.routineOf[target] == current and
@@ -606,7 +608,7 @@ proc transfer(w: var CWriter, area: Area, target: int, call: bool, gotos: var Ha
   if instruction != nil and w.routineOf[target] == target:
     return (if call: w.call(area, target) else: w.loopHook(area, target) & w.names[target] & "(); return;")
   if not subject.image.loaded[target]:
-    return (if call: "m6502_call(" & number(target, 4) & ");"
+    return (if call: "jsr(" & number(area.address + 2, 4) & "); m6502_call(" & number(target, 4) & ");"
             else: "m6502_call(" & number(target, 4) & "); return;")
   w.untranslated(area.address, area)
 

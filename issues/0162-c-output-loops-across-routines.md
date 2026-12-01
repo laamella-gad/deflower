@@ -1,7 +1,6 @@
 ---
 title: C output: loops that jmp between routines grow the C stack
-status: open
-priority: medium
+status: done
 labels: enhancement
 ---
 
@@ -81,3 +80,10 @@ frames on the stack.
   stores, `lda`/`ldy`, ...) to an `ldx #imm`, inside the same straight-line block (no label between, so no other
   path reaches the `txs` with a different `x`).
 - Snippet case: `ldx #$ff / sei / txs`.
+
+## Closing note (reopened part)
+
+Fixed by issue 0191: `loadsX` asks `subject.immediateLoadBefore`, which walks back over instructions that leave `x`
+alone, past a branch it falls through, and stops at a label, so `ldx #$ff / sei / txs` resets the stack with
+`M6502_RESET_STACK` and the instruction after the `txs` starts a routine. Snippet: `c/reset-stack-sei.txt`. Merging
+routines only entered by jumps stays undone, as above.

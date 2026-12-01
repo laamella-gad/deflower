@@ -1,0 +1,91 @@
+>>> Issue 0162: an ldx #imm before a txs with an instruction that leaves x
+alone between them (sei) still resets the stack, and the instruction after
+the txs starts a routine. <<<
+*=$c000
+restart:
+		ldx #$ff
+		sei
+		txs
+		cli
+loop:
+		jsr frame
+		jmp loop
+frame:
+		lda $dc01
+		beq restart
+		rts
+===
+deflower test.prg
+$c000 code restart
+$c004 main
+$c00b frame
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Writing test_out/test.c (0 untranslated)
+Verify test_out/test.asm: 17 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 17, text 0, typed data 0, plain bytes 0, auto labels 1
+~~~
+// test.c, written by Deflower from test.flo (issue 0158).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+void restart(void);
+void main_(void);
+void frame(void);
+void test_goto(m6502_word address);
+
+void restart(void) {
+    x = 0xff;                                       // ldx #$ff
+    sei();                                          // sei
+    sp = x; M6502_RESET_STACK(0xc004);              // txs
+    main_(); return;
+}
+
+void main_(void) {
+    cli();                                          // cli
+lC005:
+    jsr(0xc007); frame();                           // jsr frame
+    M6502_LOOP(0xc008, 9); goto lC005;              // jmp lC005
+}
+
+void frame(void) {
+    lda_mem(0xdc01);                                // lda $dc01
+    if (z) { M6502_LOOP(0xc00e, 3); restart(); return; } // beq restart
+    rts();                                          // rts
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: restart(); return;
+    case 0xc004: main_(); return;
+    case 0xc00b: frame(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0xa2, 0xff, 0x78, 0x9a,                         // $c000 restart
+    0x58,                                           // $c004 main
+    0x20, 0x0b, 0xc0, 0x4c, 0x05, 0xc0,             // $c005 lC005
+    0xad, 0x01, 0xdc, 0xf0, 0xf0, 0x60,             // $c00b frame
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 17, test_c000},
+};
+const unsigned test_segment_count = 1;
+~~~
+--- test.map
+$c000-$c004 code restart
+$c004-$c00b code main
+$c00b-$c011 code frame
+--- test.vs
+al C:c000 .restart
+al C:c004 .main
+al C:c00b .frame
+vvv

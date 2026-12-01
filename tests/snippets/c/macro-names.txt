@@ -47,7 +47,7 @@ void start(void) {
     MEM(sec_)++;                                    // inc sec
     sec();                                          // sec
     jsr(0xc005); tax_();                            // jsr tax
-    clc_();                                         // jsr clc
+    jsr(0xc008); clc_();                            // jsr clc
     lda_mem(true_);                                 // lda true
     rts();                                          // rts
 }

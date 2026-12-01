@@ -67,8 +67,8 @@ void stop(void);
 void test_goto(m6502_word address);
 
 void start(void) {
-    chrout();                                       // jsr chrout
-    m6502_call(0x2000);                             // jsr l2000
+    jsr(0xc002); chrout();                          // jsr chrout
+    jsr(0xc005); m6502_call(0x2000);                // jsr l2000
     jsr(0xc008); print();                           // jsr print
     a = (m6502_byte)(message);                      // lda #<message
     MEM(pointer) = a;                               // sta pointer

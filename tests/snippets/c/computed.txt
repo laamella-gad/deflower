@@ -125,7 +125,7 @@ void entry_jump(void) {
 }
 
 void entry_call(void) {
-    m6502_call(0x0000);                             // jsr @w l0000
+    jsr(0xc02a); m6502_call(0x0000);                // jsr @w l0000
     a = 0xc0;                                       // lda #$c0
     pha();                                          // pha
     lda_imm(0x3e);                                  // lda #$3e
