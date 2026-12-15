@@ -1,0 +1,59 @@
+unit OnlyMemoryBuses
+
+{ A bus with only RAM on it. }
+
+uses Buses, Segments
+
+type
+    export OnlyMemoryBus = record
+        memory: List[Byte]
+
+{ 64 KB of zeroes. }
+export function onlyMemoryBus(): OnlyMemoryBus
+    return OnlyMemoryBus(memory: for i := 0 to $FFFF do Byte(0))
+
+{ The memory holds these bytes, from address 0; it is as large as the list. }
+export function onlyMemoryBus(memory: List[Byte]): OnlyMemoryBus
+    return OnlyMemoryBus(memory: memory)
+
+{ The memory holds these bytes, from address 0. Each must be 0 to 255. }
+export function onlyMemoryBus(memory: List[Integer]): OnlyMemoryBus
+    return OnlyMemoryBus(memory: for value in memory do Byte(value))
+
+export function read(var bus: OnlyMemoryBus, address: Integer): Integer
+    return Integer(bus.memory[address])
+
+{ Panics when `value` isn't a byte. }
+export procedure write(var bus: OnlyMemoryBus, address: Integer, value: Integer)
+    assert value >= 0 and value <= $FF, "{value} is not a byte"
+    bus.memory[address] := Byte(value)
+
+export function peek(bus: OnlyMemoryBus, address: Integer): Integer
+    return Integer(bus.memory[address])
+
+{ Copies the segment's bytes into memory at its load address. }
+export procedure load(var bus: OnlyMemoryBus, segment: Segment)
+    for i := 0 to length(segment.data) - 1 do
+        bus.memory[segment.loadAddress + i] := segment.data[i]
+
+test "reads what was written"
+    var bus := onlyMemoryBus()
+    write(var bus, $1234, value: $56)
+    assert read(var bus, $1234) = $56 and peek(bus, $1234) = $56
+
+test "words"
+    var bus := onlyMemoryBus()
+    writeWord(var bus, $FFFF, data: $1234)
+    assert peek(bus, $FFFF) = $34 and peek(bus, 0) = $12
+    assert readWord(var bus, $FFFF) = $1234 and peekWord(bus, $FFFF) = $1234
+
+test "load"
+    var bus := onlyMemoryBus()
+    load(var bus, Segment(loadAddress: $1000, data: [$A9, $0F]))
+    assert peek(bus, $1000) = $A9 and peek(bus, $1001) = $0F
+
+test "from bytes"
+    var bus := onlyMemoryBus([Byte(1), 2, 3])
+    assert read(var bus, 2) = 3
+    let ints := onlyMemoryBus([4, 5])
+    assert peek(ints, 1) = 5

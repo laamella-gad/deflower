@@ -1,0 +1,522 @@
+unit ResultWriter
+
+{ Writes a `Subject` as 64tass assembly. }
+
+uses (
+    Hex, References, SourceParser from "../mpu6502", ByteManipulation from "../mpu6502",
+    Specification from "../mpu6502", Strings, Subjects
+)
+
+type
+    { The output, written line by line. The caller decides when to break, separate or glue
+      lines. }
+    LineEmitter = record
+        parts: List[String] := []
+        { Nothing has been written on the current line yet. }
+        atLineStart: Boolean := true
+        { The number of values on the current line. }
+        column: Integer := 0
+        { A double-quoted literal is open on the current line. }
+        inQuotes: Boolean := false
+
+    AssemblyWriter = record
+        output: LineEmitter := LineEmitter()
+        references: CrossReferences
+        { What was printed last, as far as it matters for the layout. }
+        lastArea: Option[Area] := None
+        needsOrigin: Boolean := true
+        { 64tass's text encoding at this point; "none" is its default. }
+        encoding: String := "none"
+        { The text array being printed, the end exclusive. }
+        textStart: Integer := -1
+        textEnd: Integer := -1
+        { The directive of the text line being printed. }
+        textDirective: String := ".text"
+        { A .ptext line was just opened on its length byte, which prints nothing: the next
+          character goes onto that line. }
+        ptextOpened: Boolean := false
+
+const
+    TextBytesPerLine = 32
+    ValuesPerLine = 16
+
+{ The lines. }
+
+procedure print(var o: LineEmitter, text: String)
+    add(var o.parts, text)
+    o.atLineStart := false
+
+procedure closeQuotes(var o: LineEmitter)
+    if o.inQuotes then
+        print(var o, "\"")
+        o.inQuotes := false
+
+procedure newLine(var o: LineEmitter)
+    closeQuotes(var o)
+    add(var o.parts, "\n")
+    o.column := 0
+    o.atLineStart := true
+
+{ Ends the current line, unless nothing has been written on it yet. }
+procedure finishLine(var o: LineEmitter)
+    if not o.atLineStart then
+        newLine(var o)
+
+procedure printLine(var o: LineEmitter, text: String)
+    print(var o, text)
+    newLine(var o)
+
+procedure indent(var o: LineEmitter)
+    print(var o, "\t\t")
+
+{ One value of a directive line. }
+procedure item(var o: LineEmitter, value: String)
+    closeQuotes(var o)
+    if o.column <> 0 then
+        print(var o, ", ")
+    print(var o, value)
+    inc(var o.column)
+
+{ One character as a value of a directive line, in one literal with the ones before it. }
+procedure quotedCharacter(var o: LineEmitter, code: Integer)
+    if not o.inQuotes then
+        if o.column <> 0 then
+            print(var o, ", ")
+        print(var o, "\"")
+        o.inQuotes := true
+    print(var o, "{Char(code)}")
+    inc(var o.column)
+
+{ Comments, labels and origins. }
+
+procedure printOrigin(var w: AssemblyWriter, address: Integer)
+    if w.needsOrigin then
+        newLine(var w.output)
+        print(var w.output, "*={asHexWord(address)}")
+        w.needsOrigin := false
+
+{ The comment at the address and the cross-references to its label. }
+procedure printComments(var w: AssemblyWriter, subject: Subject, address: Integer)
+    for line in subject.memory[address].comment do
+        printLine(var w.output, "; {line}")
+    for line in w.references.labelLines(address) do
+        printLine(var w.output, "; {line}")
+
+{ Prints the comment and the label above `area`, which starts at the address.
+
+  Where the address just continues a run of data of the same type, or where the code before
+  it falls through into it, there is no blank line above. A label on a run of several values
+  gets a line of its own; a single value goes on the label's line. }
+procedure printAnnotation(
+    var w: AssemblyWriter,
+    subject: Subject,
+    address: Integer,
+    area: Area,
+)
+    let afterOrigin := w.needsOrigin
+    printOrigin(var w, address)
+    var sameKind := false
+    var continuesRun := false
+    var fallsThrough := false
+    if w.lastArea is Some(last) then
+        sameKind := area.isData() and last.isData() and last.dataType = area.dataType
+        continuesRun := sameKind and last.address + last.size = address
+        fallsThrough := (not afterOrigin and area.isInstruction() and last.isInstruction() and not last.endsFlow())
+    finishLine(var w.output)
+    if not continuesRun and not fallsThrough then
+        newLine(var w.output)
+    printComments(var w, subject, address)
+    let label := subject.labelName(address)
+    if label <> "" then
+        print(var w.output, "{label}:")
+        if sameKind and subject.continuesArray(area, address + area.size) then
+            newLine(var w.output)
+    if w.lastArea.isInstruction() then
+        { A flow end before the label needs no blank line of its own anymore. }
+        w.lastArea := None
+
+{ Prints the labels at the addresses as defines, each after its comments. The last line is
+  left open, for what prints next to close. }
+procedure printDefines(var w: AssemblyWriter, subject: Subject, addresses: List[Integer])
+    if length(addresses) > 0 then
+        w.lastArea := None
+    for address in addresses do
+        finishLine(var w.output)
+        printComments(var w, subject, address)
+        let label := subject.labelName(address)
+        if label <> "" then
+            print(var w.output, "{label} = {asHexWord(address)}")
+
+{ The banked names go at the top of the file: the memory at their addresses is the RAM's. }
+procedure printBankedDefines(var w: AssemblyWriter, subject: Subject)
+    var first := true
+    for address := 0 to MemorySize - 1 do
+        if subject.memory[address].banked is Some(banked) and subject.isPrintedBanked(address) then
+            let lines := concat(
+                subject.memory[address].bankedComment,
+                w.references.bankedLines(address),
+            )
+            if not first and length(lines) > 0 then
+                newLine(var w.output)
+            for line in lines do
+                printLine(var w.output, "; {line}")
+            printLine(var w.output, "{banked.name} = {asHexWord(address)}")
+            first := false
+
+{ Virtual memory and exports. }
+
+function directiveFor(dataType: DataType): String
+    return case dataType of
+        Byte, Unknown, Screencode, Ascii: ".byte"
+        Word: ".word"
+        Long: ".long"
+        Dword: ".dword"
+        Addr: ".addr"
+        Rta: ".rta"
+        Sbyte: ".char"
+        Sword: ".sint"
+        Slong: ".lint"
+        Sdword: ".dint"
+
+{ Prints a stretch of virtual areas as one `.virtual` block: memory the code uses but whose
+  contents aren't part of the program. Its labels, types and sizes print as reservations, so
+  references to it assemble. The result is the first address after it. }
+function printVirtualStretch(
+    var w: AssemblyWriter,
+    subject: Subject,
+    address: Integer,
+): Integer
+    finishLine(var w.output)
+    newLine(var w.output)
+    printLine(var w.output, ".virtual {asHexWord(address)}")
+    while address < MemorySize and subject.isVirtualAt(address) do
+        let area := subject.peek(address).get()
+        let label := subject.labelName(address)
+        printComments(var w, subject, address)
+        if address <> area.address then
+            { A label inside a multi-byte element has no reservation of its own. }
+            if label <> "" then
+                printLine(var w.output, "{label} = {asHexWord(address)}")
+            inc(var address)
+            continue
+        let finish := subject.endOfRun(area)
+        let single := finish - address = area.size
+        if label <> "" then
+            print(var w.output, "{label}:")
+            if not single then
+                newLine(var w.output)
+        indent(var w.output)
+        if single then
+            printLine(var w.output, "{directiveFor(area.dataType)}\t?")
+        else
+            printLine(var w.output, ".fill\t{finish - address}")
+        address := subject.firstAnnotatedInside(address, finish)
+    printLine(var w.output, ".endv")
+    w.needsOrigin := true
+    w.lastArea := None
+    return address
+
+{ Prints a region exported to a file as a `.binary` line. The labels inside it become
+  defines after it. The result is the first address after the region. }
+function printExport(var w: AssemblyWriter, subject: Subject, region: ExportRegion): Integer
+    printOrigin(var w, region.start)
+    finishLine(var w.output)
+    newLine(var w.output)
+    printComments(var w, subject, region.start)
+    let label := subject.labelName(region.start)
+    if label <> "" then
+        printLine(var w.output, "{label}:")
+    indent(var w.output)
+    let offset := if region.headerSize() > 0 then ", {region.headerSize()}" else ""
+    print(var w.output, ".binary\t\"{region.fileName}\"{offset}")
+    w.lastArea := None
+    let inside := (
+        for address := region.start + 1 to region.finish - 1
+        do if subject.isAnnotated(address) then address else continue
+    )
+    printDefines(var w, subject, inside)
+    return region.finish
+
+{ Instructions. }
+
+{ The name of the address, or the address as a number of this many hex digits. }
+function nameFor(subject: Subject, address: Integer, digits: Integer): String
+    var label := ""
+    if subject.peek(address) is Some(area) then
+        label := subject.labelFor(area, address)
+    else
+        label := subject.labelName(address)
+    return if label = "" then "${hexDigits(address, digits: digits)}" else label
+
+{ The name or number as an absolute operand. Below $100, 64tass would pick the zero page
+  form, so `@w` forces the 16-bit one. }
+function absolute(name: String, address: Integer): String
+    return if address < $100 then "@w {name}" else name
+
+{ A jsr, jmp or branch target: the banked name there, else the RAM's. }
+function flowTarget(subject: Subject, area: Area): String
+    let target := subject.target(area)
+    if subject.bankedTarget(area) <> -1 then
+        if subject.memory[target].banked is Some(banked) then
+            return banked.name
+    let name := subject.nameFor(target, digits: 4)
+    return if area.instruction().addressingMode = AddressingMode.Relative then name else absolute(name, target)
+
+{ An immediate operand. A half of an address an address setup builds is named, but only by a
+  label on that address itself: 64tass reads `<label + 1` as the low byte of the sum,
+  mpu6502 as the low byte of the label plus one. }
+function immediate(subject: Subject, area: Area): String
+    let low := get(subject.lowByteSetups, area.address)
+    let setup := if low.isSome() then low else get(subject.highByteSetups, area.address)
+    if setup is Some(built) then
+        let exact := subject.exactLabel(built)
+        let label := if exact = "" then subject.bankedValueName(built) else exact
+        if label <> "" then
+            return if low.isSome() then "<{label}" else ">{label}"
+    return asHexByte(subject.byteAt(area.address + 1))
+
+{ What a selfmod line names the operand: the label, plus or minus the distance to the value
+  the image holds. }
+function selfModName(subject: Subject, area: Area, labelAddress: Integer): String
+    let name := subject.selfModNames[area.address]
+    let value := subject.target(area)
+    if value > labelAddress then
+        return "{name} + ${hex(value - labelAddress)}"
+    if value < labelAddress then
+        return "{name} - ${hex(labelAddress - value)}"
+    return name
+
+{ The instruction's operand, without the punctuation of its mode. }
+function operandName(subject: Subject, area: Area): String
+    let instruction := area.instruction()
+    let value := subject.target(area)
+    let named := get(subject.selfModLabels, area.address)
+    let modified := subject.operandModified(area.address)
+    if named is Some(labelAddress) then
+        let name := subject.selfModName(area, labelAddress)
+        return if area.size = 3 then absolute(name, value) else name
+    return case instruction.addressingMode of
+        None, Accumulator, Jam: ""
+        Relative: subject.flowTarget(area)
+        Immediate: (if modified then asHexByte(subject.byteAt(area.address + 1)) else subject.immediate(area))
+        ZeroPage, ZeroPageX, ZeroPageY, IndX, IndY: (
+            if modified then asHexByte(value) else subject.nameFor(value, digits: 2)
+        )
+        Indirect: (if modified then absolute(asHexWord(value), value) else subject.nameFor(value, digits: 4))
+        Absolute: (if modified then absolute(asHexWord(value), value) else subject.flowTarget(area))
+        AbsoluteX, AbsoluteY: (
+            if modified then absolute(asHexWord(value), value) else absolute(subject.nameFor(value, digits: 4), value)
+        )
+
+function instructionText(subject: Subject, area: Area): String
+    let name := operandName(subject, area)
+    let operand := case area.instruction().addressingMode of
+        None, Accumulator, Jam: ""
+        IndX: "({name}, x)"
+        IndY: "({name}), y"
+        Indirect: "({name})"
+        Immediate: "#{name}"
+        AbsoluteX, ZeroPageX: "{name}, x"
+        AbsoluteY, ZeroPageY: "{name}, y"
+        Absolute, ZeroPage, Relative: name
+    return "{mnemonicText(area)} {operand}"
+
+procedure printInstruction(var w: AssemblyWriter, subject: Subject, area: Area)
+    let afterOrigin := w.needsOrigin
+    printOrigin(var w, area.address)
+    if w.lastArea is Some(last) and not afterOrigin and last.endsFlow() then
+        { Code after a flow end is only reached some other way, so it is set apart. }
+        finishLine(var w.output)
+        newLine(var w.output)
+    { A comment or label right above has already closed its line. }
+    finishLine(var w.output)
+    indent(var w.output)
+    var comments: List[String] := []
+    let text := instructionText(subject, area)
+    if assembledOpcode(area.opcode) <> area.opcode then
+        { An assembler picks another opcode for this mnemonic and mode. }
+        let bytes := (for address := area.address to area.address + area.size - 1 do asHexByte(subject.byteAt(address)))
+        print(var w.output, ".byte\t{join(bytes, separator: ", ")}")
+        add(var comments, trim(text))
+    else
+        print(var w.output, text)
+    if get(subject.callComments, area.address) is Some(names) then
+        add(var comments, names)
+    if get(subject.operandWriters, area.address) is Some(writers) then
+        var names: List[String] := []
+        for writer in writers do
+            let name := referrerName(subject, instructionArea(writer, opcode: subject.byteAt(writer)))
+            if not (name in names) then
+                add(var names, name)
+        add(var comments, "operand set by {join(names, separator: ", ")}")
+    if length(comments) > 0 then
+        print(var w.output, "\t; {join(comments, separator: "; ")}")
+    w.lastArea := Some(area)
+
+{ Data. }
+
+procedure printValue(var w: AssemblyWriter, dataType: DataType, value: String)
+    if w.output.column = ValuesPerLine then
+        newLine(var w.output)
+    if w.output.column = 0 then
+        indent(var w.output)
+        print(var w.output, "{directiveFor(dataType)}\t")
+    item(var w.output, value)
+
+{ The character the value is written as in a string under 64tass's encoding, or -1 when it
+  has none and prints as hex. "screen" maps $00-$1f to `@A-Z[\]^_`, $20-$3f to themselves and
+  $40-$5e to `` `a-z\{|}~ ``. }
+function characterFor(encoding: String, value: Integer): Integer
+    var character := value
+    if encoding = "screen" then
+        character := case value of
+            $00..$1F: value + $40
+            $20..$3F: value
+            $40..$5E: value + $20
+            else: -1
+    let printable := character >= $20 and character <= $7E and character <> Integer('"')
+    return if printable then character else -1
+
+{ The directive for the line of the current text array that opens at `area`: `.ptext` at the
+  start of one sized by [lengthbyte]; `.null` for the last line of one sized by [until $00];
+  else `.text`. A comment inside the rest of the array would break the line, so it rules
+  both out. }
+function textDirective(w: AssemblyWriter, subject: Subject, area: Area): String
+    let address := area.address
+    for inside := address + 1 to w.textEnd - 1 do
+        if length(subject.memory[inside].comment) > 0 and subject.memory[inside].label.isNone() then
+            return ".text"
+    if area.lengthByte then
+        return if address = w.textStart then ".ptext" else ".text"
+    let lastLine := w.textEnd - 1 - address <= TextBytesPerLine
+    if area.terminator = 0 and w.textEnd - w.textStart >= 2 and lastLine then
+        return ".null"
+    return ".text"
+
+{ Prints one value of a text array: printable characters in literals, anything else as hex.
+  The terminator of a .null and the length byte of a .ptext print as nothing. }
+procedure printText(var w: AssemblyWriter, subject: Subject, area: Area)
+    let address := area.address
+    let newArray := address < w.textStart or address >= w.textEnd
+    if newArray then
+        w.textStart := area.arrayStart()
+        w.textEnd := subject.endOfArray(area)
+    let encoding := if area.dataType = DataType.Screencode then "screen" else "none"
+    let continuesPtext := w.ptextOpened
+    w.ptextOpened := false
+    { A .ptext string can't be split, so it makes one long line. A .null or .ptext line holds
+      one array, which then opens its own. }
+    let full := w.textDirective <> ".ptext" and w.output.column = TextBytesPerLine
+    let ownLine := (newArray and (w.textDirective <> ".text" or area.lengthByte or area.terminator = 0))
+    if full or w.output.column <> 0 and (ownLine or encoding <> w.encoding) then
+        newLine(var w.output)
+    if w.output.column = 0 and not continuesPtext then
+        if encoding <> w.encoding then
+            indent(var w.output)
+            printLine(var w.output, ".enc\t\"{encoding}\"")
+            w.encoding := encoding
+        w.textDirective := textDirective(w, subject, area)
+        indent(var w.output)
+        print(var w.output, "{w.textDirective}\t")
+        if w.textDirective = ".ptext" then
+            if w.textEnd = address + 1 then
+                printLine(var w.output, "\"\"")
+            else
+                w.ptextOpened := true
+            return
+    if w.textDirective = ".null" and address = w.textEnd - 1 then
+        return
+    let value := subject.byteAt(address)
+    let character := characterFor(encoding, value)
+    if character <> -1 then
+        quotedCharacter(var w.output, character)
+    else
+        item(var w.output, asHexByte(value))
+
+{ The value with its top bit, of `bits`, as the sign. }
+function signed(value: Integer, bits: Integer): Integer
+    return if value >= 1 shl (bits - 1) then value - (1 shl bits) else value
+
+{ The name of an address as a value: the banked one, else the RAM's. }
+function valueName(subject: Subject, dataType: DataType, value: Integer): String
+    var banked := subject.bankedValueName(value)
+    if dataType = DataType.Rta and subject.memory[value].banked is Some(label) then
+        banked := label.name
+    return if banked = "" then subject.nameFor(value, digits: 4) else banked
+
+procedure printData(var w: AssemblyWriter, subject: Subject, area: Area)
+    let address := area.address
+    printOrigin(var w, address)
+    var sameKind := false
+    if w.lastArea is Some(last) then
+        sameKind := last.isData() and last.dataType = area.dataType
+    if not sameKind then
+        newLine(var w.output)
+    if area.dataType = DataType.Screencode or area.dataType = DataType.Ascii then
+        printText(var w, subject, area)
+    else
+        let value := subject.valueAt(address, size: area.size)
+        let text := case area.dataType of
+            Word: asHexWord(value)
+            Long: asHexLong(value)
+            Dword: asHexDword(value)
+            Addr: subject.valueName(area.dataType, value)
+            Rta: subject.valueName(area.dataType, subject.returnAddressAt(address))
+            Sbyte, Sword, Slong, Sdword: "{signed(value, bits: area.size * 8)}"
+            else: asHexByte(value)
+        printValue(var w, area.dataType, text)
+    w.lastArea := Some(area)
+
+{ The whole file. }
+
+{ Whether the address carries on what the one before it printed: it lies inside `area`, or
+  starts the next element of the same array. }
+function continuesPrevious(subject: Subject, area: Area, address: Integer): Boolean
+    if address = 0 then
+        return false
+    if area.address <> address then
+        return true
+    if subject.peek(address - 1) is Some(previous) and previous.isData() then
+        return subject.continuesArray(previous, address)
+    return false
+
+{ The subject as 64tass assembly. A label that would interrupt an array, a multi-byte
+  element or an instruction prints as a define after it, and so does one on memory no area
+  covers, in place. }
+export function writeAssembly(subject: Subject): String
+    var w := AssemblyWriter(references: crossReferences(subject))
+    printBankedDefines(var w, subject)
+    var deferred: List[Integer] := []
+    var address := 0
+    while address < MemorySize do
+        if subject.peek(address) is Some(area) then
+            let continues := subject.continuesPrevious(area, address)
+            if not continues then
+                printDefines(var w, subject, deferred)
+                deferred := []
+            if area.virtual then
+                address := printVirtualStretch(var w, subject, address)
+                continue
+            if area.exported is Some(region) then
+                address := printExport(var w, subject, region)
+                continue
+            if subject.isAnnotated(address) then
+                if continues then
+                    add(var deferred, address)
+                else
+                    printAnnotation(var w, subject, address, area)
+            if area.address = address then
+                if area.isData() then
+                    printData(var w, subject, area)
+                else
+                    printInstruction(var w, subject, area)
+        else
+            printDefines(var w, subject, deferred)
+            deferred := []
+            if subject.isAnnotated(address) then
+                printDefines(var w, subject, [address])
+            w.needsOrigin := true
+        inc(var address)
+    printDefines(var w, subject, deferred)
+    closeQuotes(var w.output)
+    return join(w.output.parts)

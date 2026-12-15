@@ -1,0 +1,56 @@
+program Embed
+
+{ Writes src/BuiltIns.pst, which holds the help text and the built-in .flo files, from
+  their sources in src/help.txt and src/includes/. Run it from this directory's parent after changing one:
+
+  pst run tools/Embed.pst              writes the unit
+  pst run tools/Embed.pst -- --check   only says whether it is up to date }
+
+uses Disk from "../src", Env, Files, IO, Paths, Strings
+
+const
+    Source = "src"
+    Output = "src/BuiltIns.pst"
+
+procedure fail(message: String)
+    writelnErr(message)
+    halt(1)
+
+{ The file as a text block, for a place indented by 8. }
+function textBlock(path: String): String
+    case readText(path) of
+        Err(e):
+            fail(e)
+            return ""
+        Ok(text):
+            let escaped := replace(text, target: "\\", replacement: "\\\\")
+            let block := (
+                for line in split(
+                    replace(escaped, target: "\{", replacement: "\\\{"),
+                    separator: "\n",
+                )
+                do if line = "" then "" else "        {line}"
+            )
+            return "\"\"\"\n{join(block, separator: "\n")}\n        \"\"\""
+
+var includes: List[String] := []
+for name in listDir("{Source}/includes").get() do
+    add(var includes, name)
+sort(var includes)
+
+var parts := [
+    "unit BuiltIns",
+    "\n\n\{ Written by tools/Embed.pst from src/deflower. Don't edit. }",
+    "\n\nconst\n    export HelpText = {textBlock("{Source}/help.txt")}",
+    "\n    \{ The built-in .flo files by name. }\n    export BuiltInFiles = [",
+]
+for name in includes do
+    add(var parts, "\n        \"{name}\": {textBlock("{Source}/includes/{name}")},")
+add(var parts, "\n    ]\n")
+let unitText := join(parts)
+
+if "--check" in args() then
+    if readText(Output).getOr("") <> unitText then
+        fail("{Output} is out of date: pst run tools/Embed.pst")
+else if writeText(Output, text: unitText) is Err(e) then
+    fail(e)

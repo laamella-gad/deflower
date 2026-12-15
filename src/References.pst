@@ -1,0 +1,127 @@
+unit References
+
+{ Which instructions refer to each label, printed as comment lines above it. Each one is
+  named by the nearest routine label before it. }
+
+uses Hex, ByteManipulation from "../mpu6502", Specification from "../mpu6502", Strings, Subjects
+
+type
+    export ReferenceKind = (CalledBy, JumpedToBy, ReadBy, WrittenBy, ModifiedBy)
+
+    { The names of the code that refers to something, in the order they were found. }
+    Referrers = Map[ReferenceKind, List[String]]
+
+    export CrossReferences = record
+        { By the address of the label. }
+        labels: Map[Integer, Referrers] := [:]
+        { By the address of the banked name: the RAM's label there has its own. }
+        banked: Map[Integer, Referrers] := [:]
+
+function kindText(kind: ReferenceKind): String
+    return case kind of
+        CalledBy: "called by"
+        JumpedToBy: "jumped to by"
+        ReadBy: "read by"
+        WrittenBy: "written by"
+        ModifiedBy: "modified by"
+
+{ What the instruction does with the address its operand names. An indirect mode only reads
+  the pointer there, whatever happens to the memory it points to. }
+function kind(instruction: Instruction): ReferenceKind
+    case instruction.addressingMode of
+        IndX, IndY, Indirect: return ReferenceKind.ReadBy
+        Relative: return ReferenceKind.JumpedToBy
+        else: pass
+    return case instruction.opcode of
+        JSR: ReferenceKind.CalledBy
+        JMP: ReferenceKind.JumpedToBy
+        STA, STX, STY, SAX, AHX, SHX, SHY, TAS: ReferenceKind.WrittenBy
+        INC, DEC, ASL, LSR, ROL, ROR, SLO, RLA, SRE, RRA, DCP, ISC: ReferenceKind.ModifiedBy
+        else: ReferenceKind.ReadBy
+
+{ Whether the instruction changes the memory its operand names. }
+export function changesTarget(instruction: Instruction): Boolean
+    let does := kind(instruction)
+    return does = ReferenceKind.WrittenBy or does = ReferenceKind.ModifiedBy
+
+{ The address of the nearest routine label at or before the instruction, looking back
+  through the instructions right before it and past the inline data of a call, or -1. }
+function referrerAddress(subject: Subject, area: Area): Integer
+    while true do
+        if subject.memory[area.address].label is Some(label) and not label.local then
+            return area.address
+        let before := subject.callsByReturnAddress.getOr(
+            area.address,
+            default: area.address - 1,
+        )
+        if before < 0 then
+            return -1
+        if subject.peek(before) is Some(previous) and previous.isInstruction() then
+            area := previous
+        else
+            return -1
+    return -1
+
+{ The routine label of the code the instruction is in, or the instruction's address. }
+export function referrerName(subject: Subject, area: Area): String
+    let address := referrerAddress(subject, area)
+    return if address <> -1 then subject.labelName(address) else asHexWord(area.address)
+
+procedure addName(
+    var references: Map[Integer, Referrers],
+    address: Integer,
+    kind: ReferenceKind,
+    name: String,
+)
+    if not (address in references) then
+        references[address] := [:]
+    if not (kind in references[address]) then
+        references[address][kind] := []
+    if not (name in references[address][kind]) then
+        add(var references[address][kind], name)
+
+procedure addReference(var references: CrossReferences, subject: Subject, area: Area)
+    let kind := kind(area.instruction())
+    var target := subject.target(area)
+    var toBanked := false
+    if get(subject.selfModLabels, area.address) is Some(named) then
+        target := named
+        if subject.memory[named].banked is Some(banked) then
+            toBanked := banked.name = subject.selfModNames[area.address]
+    else if target = -1 or subject.operandModified(area.address) then
+        return
+    else
+        toBanked := subject.bankedTarget(area) <> -1
+    if toBanked then
+        addName(var references.banked, target, kind, subject.referrerName(area))
+        return
+    var labelAddress := -1
+    if subject.peek(target) is Some(there) then
+        labelAddress := subject.labelAddressFor(there, target)
+    else if subject.memory[target].label.isSome() then
+        labelAddress := target
+    if labelAddress <> -1 and labelAddress <> referrerAddress(subject, area) then
+        addName(var references.labels, labelAddress, kind, subject.referrerName(area))
+
+export function crossReferences(subject: Subject): CrossReferences
+    var references := CrossReferences()
+    for address := 0 to MemorySize - 1 do
+        if subject.instructionAt(address) is Some(area) then
+            addReference(var references, subject, area)
+    return references
+
+{ One line per kind. }
+function referenceLines(references: Map[Integer, Referrers], address: Integer): List[String]
+    let referrers := getOr(references, address, default: [:])
+    return (
+        for kind in ReferenceKind
+        do if kind in referrers then "{kindText(kind)}: {join(referrers[kind], separator: ", ")}" else continue
+    )
+
+{ The comment lines for the label at the address. }
+export function labelLines(references: CrossReferences, address: Integer): List[String]
+    return referenceLines(references.labels, address)
+
+{ The comment lines for the banked name at the address. }
+export function bankedLines(references: CrossReferences, address: Integer): List[String]
+    return referenceLines(references.banked, address)

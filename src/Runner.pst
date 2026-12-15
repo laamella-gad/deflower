@@ -1,0 +1,172 @@
+unit Runner
+
+{ Runs a .flo file: reads it, loads its files, applies its annotations, analyses the code and
+  writes the output. }
+
+uses (
+    Disk, Files, Finders, FloReader, FlowAnalyser, IO, Loaders, MemoryMap, Paths, ResultWriter, Results, Strings,
+    Subjects, Verifier
+)
+
+type
+    export Outcome = (
+        { Written, and verified when asked. }
+        Fine,
+        { Written, but it doesn't verify. }
+        NotVerified,
+        { A run has errors: its output isn't written. }
+        Failed,
+    )
+
+{ The file's name without its extension. }
+function outputName(image: ImageFile): String
+    let name := stem(image.name)
+    return if name = "" then baseName(image.name) else name
+
+{ Loads the run's file, then its load lines' files on top, each winning where it overlaps the
+  earlier ones. }
+function loadFiles(
+    var subject: Subject,
+    run: DeflowerRun,
+    directory: String,
+    var files: List[String],
+): Result[Done, String]
+    for image in concat([run.image], run.loads) do
+        let path := joinPath(directory, image.name)
+        if not (path in files) then
+            add(var files, path)
+        _ := try loadImage(var subject, path, image)
+    return Ok(Done)
+
+{ The order to apply the lines in: the banked names first, so an rta line can't trace into
+  the RAM under one; then the including file's own lines, as the included ones only fill in
+  what those leave open. }
+function order(annotation: Annotation): Integer
+    return (if annotation.banked then 0 else 2) + (if annotation.included then 1 else 0)
+
+{ The name the other runs give the address, when they agree. }
+function sharedName(subjects: List[Subject], own: Integer, address: Integer): String
+    var name := ""
+    for i := 0 to length(subjects) - 1 do
+        if i <> own and subjects[i].memory[address].loaded then
+            if subjects[i].memory[address].label is Some(label) then
+                if not label.included and not label.auto then
+                    if name <> "" and label.name <> name then
+                        return ""
+                    name := label.name
+    return name
+
+{ Gives each run the labels the other runs of the same .flo file put on memory they load and
+  it doesn't, as included labels: only printed when used, and a flow into them doesn't warn.
+  A name it uses elsewhere is left out. }
+procedure shareLabels(var subjects: List[Subject])
+    if length(subjects) < 2 then
+        return
+    for own := 0 to length(subjects) - 1 do
+        var names: Set[String] := []
+        for address := 0 to MemorySize - 1 do
+            if subjects[own].memory[address].label is Some(label) then
+                add(var names, label.name)
+        for address := 0 to MemorySize - 1 do
+            let free := (not subjects[own].memory[address].loaded and subjects[own].memory[address].label.isNone())
+            if free then
+                let name := sharedName(subjects, own: own, address: address)
+                if name <> "" and not (name in names) then
+                    subjects[own].memory[address].label := Some(Label(name: name, included: true))
+
+{ The subjects of the .flo file. Adds the paths of the files they are made from, besides the
+  .flo file itself, to `files`, as far as it gets when it fails. }
+export function configure(path: String, var files: List[String]): Result[List[Subject], String]
+    var subjects: List[Subject] := []
+    let runs := try readFlo(path, var files)
+    for run in runs do
+        var subject := subject("{outputName(run.image)}.asm")
+        _ := try loadFiles(var subject, run, dirName(path), var files)
+        var annotations := run.annotations
+        sort(var annotations, key: order)
+        for annotation in annotations do
+            annotate(var subject, annotation)
+        checkBankedCodeEntries(var subject)
+        add(var subjects, subject)
+    shareLabels(var subjects)
+    return Ok(subjects)
+
+procedure analyse(var subject: Subject)
+    analyseCodeFlows(var subject)
+    findAddressSetups(var subject)
+    findSelfModifications(var subject)
+    findCopyLoops(var subject)
+    warnUsedSkeletonRanges(var subject)
+    dropUnusedIncludes(var subject)
+    reportDuplicateLabels(var subject)
+
+function writeOutput(directory: String, name: String, data: List[Byte]): Result[Done, String]
+    writeln("Writing {joinPath("out", name)}")
+    return writeBytesTo(joinPath(directory, name), data)
+
+{ Writes the .asm, the exported binaries and the .map. }
+function write(subject: Subject, directory: String): Result[Done, String]
+    let name := subject.outputFileName
+    _ := try writeOutput(directory, name: name, data: bytes(writeAssembly(subject)))
+    for region in subject.exports do
+        _ := try writeOutput(directory, name: region.fileName, data: subject.bytesOf(region))
+    let map := join(for line in mapLines(subject) do "{line}\n")
+    return writeOutput(directory, name: withExtension(name, ext: ".map"), data: bytes(map))
+
+{ `run`, or the problem that stopped it. }
+function tryRun(
+    path: String,
+    verifying: Boolean,
+    keepOnError: Boolean,
+    var files: List[String],
+): Result[Outcome, String]
+    var subjects := try configure(path, var files)
+    if length(subjects) = 0 then
+        return Ok(Outcome.Fine)
+    var failed := false
+    for i := 0 to length(subjects) - 1 do
+        analyse(var subjects[i])
+        failed := failed or length(subjects[i].errors) > 0
+    let writing := not (keepOnError and failed)
+    let directory := joinPath(dirName(path), "out")
+    { Once for all runs, so that one doesn't delete another's output. }
+    if writing then
+        _ := try removeTree(directory)
+        _ := try makeDir(directory)
+    var outcome := if failed then Outcome.Failed else Outcome.Fine
+    for subject in subjects do
+        for line in subject.warningLines() do
+            writeln(line)
+        for hint in subject.hints do
+            writeln(hint.text)
+        if length(subject.errors) > 0 then
+            for error in subject.errors do
+                writelnErr(error)
+            writelnErr("Errors detected for {subject.outputFileName}, not writing output.")
+        else if writing then
+            _ := try write(subject, directory)
+            if verifying then
+                let name := joinPath("out", subject.outputFileName)
+                let asmFile := joinPath(directory, subject.outputFileName)
+                let report := verify(subject, asmFile, name: name)
+                for line in report.lines do
+                    writeln(line)
+                if not report.fine and outcome = Outcome.Fine then
+                    outcome := Outcome.NotVerified
+    return Ok(outcome)
+
+{ Runs the .flo file and adds the paths of the files it is made from to `files`. With
+  `keepOnError`, an error in any of its runs leaves `out/` as it was, rather than only
+  skipping that run's output. }
+export function run(
+    path: String,
+    verifying: Boolean,
+    keepOnError: Boolean,
+    var files: List[String],
+): Outcome
+    case tryRun(path, verifying, keepOnError: keepOnError, files: var files) of
+        Ok(outcome):
+            return outcome
+        Err(e):
+            writelnErr(e)
+            return Outcome.Failed

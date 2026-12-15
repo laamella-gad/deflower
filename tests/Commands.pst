@@ -1,0 +1,62 @@
+unit Commands
+
+{ The command line: `--help`, the usage and the exit codes; and that the generated unit with
+  the help text and the built-in .flo files is up to date. }
+
+uses BuiltIns from "../src", Command from "../src", Disk from "../src", Files, Paths, Processes, Strings
+
+type
+    Printed = record
+        status: Integer
+        output: List[String]
+        errors: List[String]
+
+const
+    Source = "src"
+    Program = "bin/deflower"
+
+{ What the built program prints. }
+function printed(args: List[String]): Printed
+    let directory := tempDir().get()
+    let output := joinPath(directory, "output")
+    let errors := joinPath(directory, "errors")
+    let status := run(Program, args, output: output, errors: errors).get()
+    let result := Printed(
+        status: status,
+        output: lines(readText(output).get()),
+        errors: lines(readText(errors).get()),
+    )
+    _ := removeTree(directory)
+    return result
+
+test "--help prints the manual"
+    for flag in ["--help", "-h"] do
+        let p := printed([flag])
+        assert p.status = 0 and length(p.errors) = 0
+        assert startsWith(p.output[0], prefix: "Deflower disassembles")
+        assert any(iter(p.output), (line) => find(line, sub: "--strings").isSome())
+        assert any(iter(p.output), (line) => find(line, sub: "[until $xx]").isSome())
+        assert p.output[length(p.output) - 1] = "The full manual is README.md."
+
+test "no arguments print the usage and fail"
+    let p := printed([])
+    assert p.status = 2 and length(p.output) = 0
+    assert p.errors[0] = "Usage: deflower [--verify] [--watch] <file.flo>"
+    assert p.errors[length(p.errors) - 1] = "       deflower --help"
+
+test "an unknown flag prints the usage and fails"
+    let p := printed(["--frobnicate", "game.flo"])
+    assert p.status = 2 and startsWith(p.errors[0], prefix: "Usage:")
+
+test "bad arguments fail with 2"
+    assert command([]) = 2
+    assert command(["--frobnicate", "game.flo"]) = 2
+    assert command(["a.flo", "b.flo"]) = 2
+    assert command(["missing.flo"]) = 2
+    assert command(["--dump", "missing.prg", "$0-$10"]) = 2
+
+{ Run `pst run tools/Embed.pst` when this fails. }
+test "the built-in files equal their sources"
+    assert HelpText = readText("{Source}/help.txt").get()
+    for name, text in BuiltInFiles do
+        assert text = readText("{Source}/includes/{name}").get()

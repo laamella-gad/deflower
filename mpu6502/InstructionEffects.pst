@@ -1,0 +1,38 @@
+unit InstructionEffects
+
+{ What an instruction does to memory, the registers and the flags, as the Java `Effects`
+  describes it. }
+
+uses Specification
+
+type
+    export Effect = (Clear, Set, Modify, None)
+
+    export Effects = record
+        export memory: Effect
+        export registers: Map[Register, Effect]
+        export flags: Map[Flag, Effect]
+
+export function effects(memory, accumulator, x, y, n, o, b, d, i, z, c: Effect): Effects
+    return Effects(
+        memory: memory,
+        registers: [Register.A: accumulator, Register.X: x, Register.Y: y],
+        flags: [
+            Flag.Negative: n,
+            Flag.Overflow: o,
+            Flag.Break: b,
+            Flag.Decimal: d,
+            Flag.Interrupt: i,
+            Flag.Zero: z,
+            Flag.Carry: c,
+        ],
+    )
+
+test "effects keeps them by register and flag"
+    let e := effects(
+        Effect.None, Effect.Modify, Effect.None, Effect.None, Effect.Modify, Effect.Clear, Effect.None, Effect.None,
+        Effect.Set, Effect.Modify, Effect.None,
+    )
+    assert e.memory = Effect.None and e.registers[Register.A] = Effect.Modify
+    assert e.flags[Flag.Overflow] = Effect.Clear and e.flags[Flag.Interrupt] = Effect.Set
+    assert length(e.flags) = 7 and length(e.registers) = 3

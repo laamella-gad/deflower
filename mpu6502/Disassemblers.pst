@@ -1,0 +1,60 @@
+unit Disassemblers
+
+{ One instruction as text, as the Java `Disassembler` writes it: "LDA #0F", "STA $D020". }
+
+uses ByteManipulation, Specification, Strings
+
+function hex(value: Integer): String
+    return hexText(value, digits: 2)
+
+{ The instruction with these bytes at `addr`: its mnemonic, a space and its operand, if
+  any. Relative targets wrap around at $FFFF. }
+export function disassembleAsm(opcode, byte1, byte2, addr: Integer): String
+    let name := OpcodeName[opcode]
+    let operand := case AddressingModes[opcode] of
+        IndX: "(${hex(byte1)}, X)"
+        IndY: "(${hex(byte1)}), Y"
+        Relative: "${hexText((addr + toSignedByte(byte1) + 2) and $FFFF, digits: 4)}"
+        Indirect: "(${hex(byte2)}{hex(byte1)})"
+        Absolute: "${hex(byte2)}{hex(byte1)}"
+        AbsoluteX: "${hex(byte2)}{hex(byte1)}, X"
+        AbsoluteY: "${hex(byte2)}{hex(byte1)}, Y"
+        Immediate: "#{hex(byte1)}"
+        ZeroPage: "${hex(byte1)}"
+        ZeroPageX: "${hex(byte1)}, X"
+        ZeroPageY: "${hex(byte1)}, Y"
+        Jam, Accumulator, None: ""
+    return "{name} {operand}"
+
+{ The instruction's bytes in hex, as many as its addressing mode has. }
+export function disassembleBytes(opcode, byte1, byte2: Integer): String
+    return case totalBytes(AddressingModes[opcode]) of
+        1: hex(opcode)
+        2: "{hex(opcode)} {hex(byte1)}"
+        else: "{hex(opcode)} {hex(byte1)} {hex(byte2)}"
+
+test "operands per addressing mode"
+    assert disassembleAsm($A9, $0F, 0, addr: 0) = "LDA #0F"
+    assert disassembleAsm($8D, $20, $D0, addr: 0) = "STA $D020"
+    assert disassembleAsm($BD, $20, $D0, addr: 0) = "LDA $D020, X"
+    assert disassembleAsm($B9, $20, $D0, addr: 0) = "LDA $D020, Y"
+    assert disassembleAsm($A5, $FB, 0, addr: 0) = "LDA $FB"
+    assert disassembleAsm($B5, $FB, 0, addr: 0) = "LDA $FB, X"
+    assert disassembleAsm($B6, $FB, 0, addr: 0) = "LDX $FB, Y"
+    assert disassembleAsm($A1, $FB, 0, addr: 0) = "LDA ($FB, X)"
+    assert disassembleAsm($B1, $FB, 0, addr: 0) = "LDA ($FB), Y"
+    assert disassembleAsm($6C, $FC, $FF, addr: 0) = "JMP ($FFFC)"
+    assert disassembleAsm($0A, 0, 0, addr: 0) = "ASL "
+    assert disassembleAsm($EA, 0, 0, addr: 0) = "NOP "
+    assert disassembleAsm($02, 0, 0, addr: 0) = "JAM "
+
+test "relative targets"
+    assert disassembleAsm($D0, $FE, 0, addr: $1000) = "BNE $1000"
+    assert disassembleAsm($10, $10, 0, addr: $1000) = "BPL $1012"
+    assert disassembleAsm($F0, $80, 0, addr: $0010) = "BEQ $FF92"
+
+test "bytes"
+    assert disassembleBytes($EA, 1, byte2: 2) = "EA"
+    assert disassembleBytes($A9, 1, byte2: 2) = "A9 01"
+    assert disassembleBytes($8D, 1, byte2: 2) = "8D 01 02"
+    assert disassembleBytes($02, 1, byte2: 2) = "02"

@@ -1,0 +1,38 @@
+program FunctionalTest
+
+{ Runs Klaus Dormann's 6502 functional test: give it the path of 6502_functional_test.bin.
+  It loads at $0000 and starts at $0400; it passed when the program counter reaches $3469,
+  and failed where it loops on itself. }
+
+uses Env, Files, IO, Strings, Emulator from "..", OnlyMemoryBuses from "..", RunStates from ".."
+
+const
+    Start = $0400
+    Success = $3469
+
+function readFile(path: String): Result[List[Byte], String]
+    let file := try open(path)
+    let bytes := try readAllBytes(file)
+    _ := close(file)
+    return Ok(bytes)
+
+if length(args()) <> 1 then
+    writeln("usage: FunctionalTest <6502_functional_test.bin>")
+    halt(2)
+let bytes := readFile(args()[0])
+if bytes is Err(e) then
+    writeln("can't read {args()[0]}: {e}")
+    halt(2)
+var mpu := mpu6502(onlyMemoryBus(bytes.get()))
+mpu.pc := Start
+var state := RunState.Running
+while state = RunState.Running do
+    let oldPc := mpu.pc
+    state := step(var mpu)
+    if mpu.pc = Success then
+        writeln("passed after {mpu.cycles} cycles")
+        halt(0)
+    if mpu.pc = oldPc then
+        break
+writeln("failed at ${hexText(mpu.pc, digits: 4)} after {mpu.cycles} cycles ({state})")
+halt(1)

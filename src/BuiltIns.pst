@@ -1,0 +1,701 @@
+unit BuiltIns
+
+{ Written by tools/Embed.pst from src/deflower. Don't edit. }
+
+const
+    export HelpText = """
+        Deflower disassembles 6502 binaries: it traces the code from the entry points
+        in a .flo file, which also holds your labels, comments and data types.
+
+        Usage:
+          deflower [--verify] [--watch] <file.flo>
+              Disassemble. Writes out/<binary>.asm and out/<binary>.map next to the
+              .flo file. --verify reassembles each .asm and reports the bytes that
+              differ and the gaps (memory nothing covers). --watch runs again on
+              every change, until Ctrl-C.
+          deflower --init <file> [<part>] [at <address>] [c128]
+              Write a .flo skeleton next to the file: what it knows, entry points,
+              includes. c128: a C128 program; $10000-$20000: an x128 snapshot's
+              RAM bank 1.
+          deflower --dump <file> [<options>] <start>-<end>
+              Hex dump, with PETSCII and screen codes.
+          deflower --dump <file.vsf> vic|colour
+              The VIC registers or the colour RAM of a snapshot.
+          deflower --find <file> [<options>] <address or bytes> [in <start>-<end>]
+              Search for an address (as word, rta or lo/hi tables) or a byte sequence.
+          deflower --strings <file> [<options>] [<start>-<end>] [min <n>]
+              List text candidates as pastable .flo lines.
+          deflower --help
+              This text.
+
+          The file is a .vsf, .prg or .bin; the options are those of a deflower
+          line. Ranges are start-end, end exclusive. Numbers are decimal or $hex.
+
+        Suggested loop: --init, then --watch --verify, read out/*.asm, annotate the
+        .flo file, save, repeat.
+
+        The .flo file, one statement per line:
+          deflower <file> [<part>] [at <address>]
+                                      start a run on a .vsf, .prg (at: elsewhere)
+                                      or .bin (at needed); the part is a place and
+                                      a type, a .prg's addresses or a .bin's
+                                      offsets: $378b-$3801, $50 byte[$2000], $3;
+                                      a snapshot's bank: $10000-$20000
+          load <file> [<options>]     load one more .prg or .bin; a later file wins;
+                                      load game.prg $378b-$3801 at $0111 traces code
+                                      copied to where it runs
+          include <file>              read another .flo file, or a built-in one:
+                                      c64.flo (c64_zeropage, c64_system, c64_io,
+                                      c64_basic, c64_kernal.flo), c128.flo (the
+                                      same with c128_); its lines are weak
+          ; text   or   # text        comment on the next line's address
+          <address or range> [virtual] [<type>[<size>]] [<label>] [(<parameters>)]
+              [noreturn] [export <file>.bin|.prg] [\{]
+          <address> banked <label>    a routine in ROM banked over the RAM, or one
+                                      only there at run time
+          <address> selfmod <label>   names a self-modified operand
+          <address> [virtual] \{       block: addresses inside are offsets
+          }
+
+          types:  code byte word long dword sbyte sword slong sdword addr rta
+                  ascii screencode
+          sizes:  [n] ([40*21+5])  [until $xx]  [lengthbyte]
+          A range without a type is a placeholder; an address without one only
+          labels it.
+
+        Examples:
+          deflower game.prg
+          include c64.flo
+          $0810 code start
+          $d020 virtual byte border_color
+          $1000 screencode[20] title_text
+          $1014-$1020 addr level_table
+          $2c75 code print_inline (ascii[until $ff] text)
+          $3000-$3800 font export font.bin
+
+        The full manual is README.md.
+
+        """
+    { The built-in .flo files by name. }
+    export BuiltInFiles = [
+        "c128.flo": """
+        ; The C128 in bank 0 as a program sees it with the MMU configuration $00 (BASIC's): zero
+        ; page, system memory and the 40 column screen, BASIC 7.0 ROM, I/O and the KERNAL and
+        ; screen editor ROM. A program that banks something out (configuration $0e: I/O and
+        ; KERNAL only) includes only the pieces it sees instead.
+        ; Built into Deflower; include it with 'include c128.flo'.
+
+        include c128_zeropage.flo
+        include c128_system.flo
+        include c128_basic.flo
+        include c128_io.flo
+        include c128_kernal.flo
+
+        """,
+        "c128_basic.flo": """
+        ; BASIC 7.0: low ROM $4000-$7fff, high ROM $8000-$bfff with the monitor at $b000.
+        $4000-$c000 virtual byte
+        $4000 banked basic_cold_start
+        $4003 banked basic_warm_start
+        $4006 banked basic_irq
+        ; the math routines' jump table
+        $af00 banked ayint
+        $af03 banked givayf
+        $af06 banked fout
+        $af09 banked val_1
+        $af0c banked getadr
+        $af0f banked floatc
+        $af12 banked fsub
+        $af15 banked fsubt
+        $af18 banked fadd
+        $af1b banked faddt
+        $af1e banked fmult
+        $af21 banked fmultt
+        $af24 banked fdiv
+        $af27 banked fdivt
+        $b000 banked monitor
+        ; the monitor's entry for a brk, where brk_vector points
+        $b003 banked monitor_break
+
+        """,
+        "c128_io.flo": """
+        ; x and y of sprites 0-7
+        $d000 virtual byte[16] vic_sprite_coords
+        $d010 virtual byte vic_sprite_x_high_bits
+        $d011 virtual byte vic_control_1
+        $d012 virtual byte vic_raster
+        $d013 virtual byte vic_light_pen_x
+        $d014 virtual byte vic_light_pen_y
+        $d015 virtual byte vic_sprite_enable
+        $d016 virtual byte vic_control_2
+        $d017 virtual byte vic_sprite_double_height
+        $d018 virtual byte vic_memory_setup
+        $d019 virtual byte vic_irq_status
+        $d01a virtual byte vic_irq_enable
+        $d01b virtual byte vic_sprite_priority
+        $d01c virtual byte vic_sprite_multicolor
+        $d01d virtual byte vic_sprite_double_width
+        $d01e virtual byte vic_sprite_collision
+        $d01f virtual byte vic_background_collision
+        $d020 virtual byte border_color
+        $d021 virtual byte background_color
+        $d022 virtual byte background_color_1
+        $d023 virtual byte background_color_2
+        $d024 virtual byte background_color_3
+        $d025 virtual byte sprite_multicolor_1
+        $d026 virtual byte sprite_multicolor_2
+        $d027 virtual byte[8] vic_sprite_colors
+        ; the extra keyboard lines of the C128 keyboard
+        $d02f virtual byte vic_keyboard_lines
+        ; bit 0: 2 MHz
+        $d030 virtual byte vic_clock
+        $d031-$d400 virtual byte
+        $d400 virtual word voice1_frequency
+        $d402 virtual word voice1_pulse_width
+        $d404 virtual byte voice1_control
+        $d405 virtual byte voice1_attack_decay
+        $d406 virtual byte voice1_sustain_release
+        $d407 virtual word voice2_frequency
+        $d409 virtual word voice2_pulse_width
+        $d40b virtual byte voice2_control
+        $d40c virtual byte voice2_attack_decay
+        $d40d virtual byte voice2_sustain_release
+        $d40e virtual word voice3_frequency
+        $d410 virtual word voice3_pulse_width
+        $d412 virtual byte voice3_control
+        $d413 virtual byte voice3_attack_decay
+        $d414 virtual byte voice3_sustain_release
+        $d415 virtual word filter_cutoff
+        $d417 virtual byte filter_control
+        $d418 virtual byte sid_vol_filter
+        $d419 virtual byte paddle_x
+        $d41a virtual byte paddle_y
+        $d41b virtual byte voice3_oscillator
+        $d41c virtual byte voice3_envelope
+        $d41d-$d500 virtual byte
+        ; the MMU: which RAM bank and ROMs are in; $ff00 is the same register, in every configuration
+        $d500 virtual byte mmu_configuration
+        $d501 virtual byte[4] mmu_preconfiguration
+        $d505 virtual byte mmu_mode
+        ; the RAM shared by all banks: its size and whether at the bottom or top
+        $d506 virtual byte mmu_ram_configuration
+        $d507 virtual word mmu_page_0
+        $d509 virtual word mmu_page_1
+        $d50b virtual byte mmu_version
+        $d50c-$d600 virtual byte
+        ; the VDC (80 columns): write a register number to $d600, wait for bit 7, then use $d601
+        $d600 virtual byte vdc_address
+        $d601 virtual byte vdc_data
+        $d602-$d800 virtual byte
+        $d800 virtual byte[1000] color_ram
+        $dbe8-$dc00 virtual byte
+        ; keyboard columns, joystick port 2
+        $dc00 virtual byte cia1_port_a
+        ; keyboard rows, joystick port 1
+        $dc01 virtual byte cia1_port_b
+        $dc02 virtual byte cia1_direction_a
+        $dc03 virtual byte cia1_direction_b
+        $dc04 virtual word cia1_timer_a
+        $dc06 virtual word cia1_timer_b
+        $dc08 virtual byte cia1_tod_tenths
+        $dc09 virtual byte cia1_tod_seconds
+        $dc0a virtual byte cia1_tod_minutes
+        $dc0b virtual byte cia1_tod_hours
+        $dc0c virtual byte cia1_serial
+        $dc0d virtual byte cia1_irq_control
+        $dc0e virtual byte cia1_timer_a_control
+        $dc0f virtual byte cia1_timer_b_control
+        $dc10-$dd00 virtual byte
+        ; the VIC bank in bits 0-1
+        $dd00 virtual byte cia2_port_a
+        $dd01 virtual byte cia2_port_b
+        $dd02 virtual byte cia2_direction_a
+        $dd03 virtual byte cia2_direction_b
+        $dd04 virtual word cia2_timer_a
+        $dd06 virtual word cia2_timer_b
+        $dd08 virtual byte cia2_tod_tenths
+        $dd09 virtual byte cia2_tod_seconds
+        $dd0a virtual byte cia2_tod_minutes
+        $dd0b virtual byte cia2_tod_hours
+        $dd0c virtual byte cia2_serial
+        $dd0d virtual byte cia2_irq_control
+        $dd0e virtual byte cia2_timer_a_control
+        $dd0f virtual byte cia2_timer_b_control
+        $dd10-$de00 virtual byte
+        $de00 virtual byte[256] io_area_1
+        $df00 virtual byte[256] io_area_2
+        ; the MMU's configuration register and the load configuration registers, at $ff00 in
+        ; every configuration: a write to $ff01-$ff04 sets $ff00 from $d501-$d504
+        $ff00 virtual byte mmu_configuration_ff00
+        $ff01 virtual byte[4] mmu_load_configuration
+
+        """,
+        "c128_kernal.flo": """
+        $c000-$d000 virtual byte
+        $e000-$ff00 virtual byte
+        $ff05-$fffa virtual byte
+        ; the screen editor's jump table
+        $c000 banked editor_cint
+        $c003 banked editor_display
+        $c006 banked editor_lp2
+        $c009 banked editor_loop5
+        $c00c banked editor_print
+        $c00f banked editor_screen_origin
+        $c012 banked editor_scnkey
+        $c015 banked editor_repeat
+        $c018 banked editor_plot
+        $c01b banked editor_cursor
+        $c01e banked editor_escape
+        $c021 banked editor_keyset
+        $c024 banked editor_irq
+        $c027 banked editor_init80
+        $c02a banked editor_swapper
+        $c02d banked editor_window
+        $e000 banked kernal_reset
+        ; the KERNAL interrupt handler: screen editor, jiffy clock, keyboard
+        $fa65 banked kernal_irq
+        $fa40 banked kernal_nmi
+        ; where the hardware vectors go: save the MMU configuration, switch to $00, then
+        ; jmp (nmi_vector) or (irq_vector)/(brk_vector)
+        $ff05 banked kernal_nmi_entry
+        $ff17 banked kernal_irq_entry
+        ; restores the MMU, A, Y and X and returns from the interrupt
+        $ff33 banked kernal_irq_exit
+        $ff3d banked kernal_reset_entry
+        $ff47 banked spin_spout
+        $ff4a banked close_all
+        $ff4d banked c64mode
+        $ff50 banked dma_call
+        $ff53 banked boot_call
+        $ff56 banked phoenix
+        $ff59 banked lkupla
+        $ff5c banked lkupsa
+        $ff5f banked swapper
+        $ff62 banked dlchr
+        $ff65 banked pfkey
+        $ff68 banked setbnk
+        $ff6b banked getcfg
+        $ff6e banked jsrfar
+        $ff71 banked jmpfar
+        $ff74 banked indfet
+        $ff77 banked indsta
+        $ff7a banked indcmp
+        ; prints the zero-terminated text after the jsr
+        $ff7d banked primm
+        $ff81 banked cint
+        $ff84 banked ioinit
+        $ff87 banked ramtas
+        $ff8a banked restor
+        $ff8d banked vector
+        $ff90 banked setmsg
+        $ff93 banked second
+        $ff96 banked tksa
+        $ff99 banked memtop
+        $ff9c banked membot
+        $ff9f banked scnkey
+        $ffa2 banked settmo
+        $ffa5 banked acptr
+        $ffa8 banked ciout
+        $ffab banked untlk
+        $ffae banked unlsn
+        $ffb1 banked listen
+        $ffb4 banked talk
+        $ffb7 banked readst
+        $ffba banked setlfs
+        $ffbd banked setnam
+        $ffc0 banked open
+        $ffc3 banked close
+        $ffc6 banked chkin
+        $ffc9 banked chkout
+        $ffcc banked clrchn
+        $ffcf banked chrin
+        $ffd2 banked chrout
+        $ffd5 banked load
+        $ffd8 banked save
+        $ffdb banked settim
+        $ffde banked rdtim
+        $ffe1 banked stop
+        $ffe4 banked getin
+        $ffe7 banked clall
+        $ffea banked udtim
+        $ffed banked screen
+        $fff0 banked plot
+        $fff3 banked iobase
+        $fffa virtual addr nmi_hardware_vector
+        $fffc virtual addr reset_hardware_vector
+        $fffe virtual addr irq_hardware_vector
+
+        """,
+        "c128_system.flo": """
+        $0100 virtual byte[256] stack
+        $0200 virtual byte[161] basic_input_buffer
+        $02a1 virtual byte
+        ; RAM routines the KERNAL installs: read, write and compare a byte in another bank, and
+        ; call or jump to an address in one
+        $02a2 banked fetch
+        $02af banked stash
+        $02be banked cmpare
+        $02cd banked jsrfar_ram
+        $02e3 banked jmpfar_ram
+        $02a2-$0300 virtual byte
+        $0300 virtual addr basic_error_vector
+        $0302 virtual addr basic_main_vector
+        $0304 virtual addr basic_crunch_vector
+        $0306 virtual addr basic_list_vector
+        $0308 virtual addr basic_execute_vector
+        $030a virtual addr basic_eval_vector
+        $030c virtual addr basic_escape_token_vector
+        $030e virtual addr basic_escape_list_vector
+        $0310 virtual addr basic_escape_execute_vector
+        $0312 virtual addr basic_time_vector
+        $0314 virtual addr irq_vector
+        $0316 virtual addr brk_vector
+        $0318 virtual addr nmi_vector
+        $031a virtual addr open_vector
+        $031c virtual addr close_vector
+        $031e virtual addr chkin_vector
+        $0320 virtual addr chkout_vector
+        $0322 virtual addr clrchn_vector
+        $0324 virtual addr chrin_vector
+        $0326 virtual addr chrout_vector
+        $0328 virtual addr stop_vector
+        $032a virtual addr getin_vector
+        $032c virtual addr clall_vector
+        $032e virtual addr user_vector
+        $0330 virtual addr load_vector
+        $0332 virtual addr save_vector
+        ; the screen editor's: control characters, shifted keys, escape sequences, key decoding
+        $0334 virtual addr editor_control_vector
+        $0336 virtual addr editor_shift_vector
+        $0338 virtual addr editor_escape_vector
+        $033a virtual addr editor_key_vector
+        $033c-$034a virtual byte
+        $034a virtual byte[10] keyboard_buffer
+        $0354-$0380 virtual byte
+        ; reads the next character of the BASIC program
+        $0380 virtual byte[31] chrget
+        $039f-$0400 virtual byte
+        $0400 virtual byte[1000] screen_ram
+        $07e8-$07f8 virtual byte
+        $07f8 virtual byte[8] sprite_pointers
+        ; BASIC's stack for FOR, GOSUB and DO
+        $0800-$0a00 virtual byte
+        ; where a reset goes once the KERNAL is set up: BASIC's warm start
+        $0a00 virtual addr system_vector
+        $0a02-$0b00 virtual byte
+        $0b00 virtual byte[192] tape_buffer
+        $0bc0-$1000 virtual byte
+        $1000 virtual byte[10] function_key_lengths
+        $100a virtual byte[246] function_key_texts
+        $1100-$1210 virtual byte
+        ; the end of the BASIC program
+        $1210 virtual word basic_end
+        $1212-$1300 virtual byte
+
+        """,
+        "c128_zeropage.flo": """
+        $0000 virtual byte cpu_port_direction
+        ; the 8502's port: cassette and the caps lock key
+        $0001 virtual byte cpu_port
+        $0002-$002d virtual byte
+        $002d virtual word basic_start
+        $002f virtual word basic_variables
+        $0031 virtual word basic_arrays
+        $0033 virtual word basic_arrays_end
+        $0035 virtual word basic_strings
+        $0037-$003b virtual byte
+        $003b virtual word basic_line_number
+        ; where CHRGET reads the BASIC program
+        $003d virtual word basic_text_pointer
+        $003f-$0090 virtual byte
+        $0090 virtual byte io_status
+        $0091 virtual byte stop_key
+        $0092-$00a0 virtual byte
+        ; counts 1/60 seconds, high byte first
+        $00a0 virtual byte[3] jiffy_clock
+        $00a3-$00b7 virtual byte
+        $00b7 virtual byte file_name_length
+        $00b8 virtual byte logical_file
+        $00b9 virtual byte secondary_address
+        $00ba virtual byte device_number
+        $00bb virtual addr file_name
+        $00bd-$00c6 virtual byte
+        ; the banks setbnk sets: for load and save, and of the file name
+        $00c6 virtual byte load_save_bank
+        $00c7 virtual byte file_name_bank
+        $00c8-$00d0 virtual byte
+        $00d0 virtual byte keyboard_buffer_length
+        $00d1 virtual byte function_key_length
+        $00d2 virtual byte
+        $00d3 virtual byte shift_flags
+        $00d4 virtual byte current_key
+        $00d5 virtual byte last_key
+        $00d6 virtual byte
+        ; bit 7 set: the screen editor uses the 80 column screen
+        $00d7 virtual byte screen_mode
+        $00d8-$00e0 virtual byte
+        $00e0 virtual word screen_line
+        $00e2 virtual word color_line
+        $00e4 virtual byte window_bottom
+        $00e5 virtual byte window_top
+        $00e6 virtual byte window_left
+        $00e7 virtual byte window_right
+        $00e8-$00eb virtual byte
+        $00eb virtual byte cursor_row
+        $00ec virtual byte cursor_column
+        $00ed-$00f1 virtual byte
+        $00f1 virtual byte text_color
+        $00f2 virtual byte
+        $00f3 virtual byte reverse_flag
+        $00f4 virtual byte quote_flag
+        $00f5 virtual byte insert_count
+        $00f6 virtual byte
+        $00f7 virtual byte locks
+        $00f8 virtual byte scroll_flags
+        $00f9-$0100 virtual byte
+
+        """,
+        "c64.flo": """
+        ; The C64 as a program sees it with $01 = $37: zero page, system memory and the default
+        ; screen, BASIC ROM, I/O and KERNAL ROM. A program that banks something out includes
+        ; only the pieces it sees instead.
+        ; Built into Deflower; include it with 'include c64.flo'.
+
+        include c64_zeropage.flo
+        include c64_system.flo
+        include c64_basic.flo
+        include c64_io.flo
+        include c64_kernal.flo
+
+        """,
+        "c64_basic.flo": """
+        $a000 virtual addr basic_cold_start_vector
+        $a002 virtual addr basic_warm_start_vector
+        $a004-$c000 virtual byte
+        ; prints READY. and waits for the next command
+        $a474 banked basic_ready
+        ; prints the zero-terminated string at A/Y (low/high)
+        $ab1e banked basic_print_string
+        ; prints the unsigned number in X/A (low/high)
+        $bdcd banked basic_print_number
+
+        """,
+        "c64_io.flo": """
+        ; x and y of sprites 0-7
+        $d000 virtual byte[16] vic_sprite_coords
+        $d010 virtual byte vic_sprite_x_high_bits
+        $d011 virtual byte vic_control_1
+        $d012 virtual byte vic_raster
+        $d013 virtual byte vic_light_pen_x
+        $d014 virtual byte vic_light_pen_y
+        $d015 virtual byte vic_sprite_enable
+        $d016 virtual byte vic_control_2
+        $d017 virtual byte vic_sprite_double_height
+        $d018 virtual byte vic_memory_setup
+        $d019 virtual byte vic_irq_status
+        $d01a virtual byte vic_irq_enable
+        $d01b virtual byte vic_sprite_priority
+        $d01c virtual byte vic_sprite_multicolor
+        $d01d virtual byte vic_sprite_double_width
+        $d01e virtual byte vic_sprite_collision
+        $d01f virtual byte vic_background_collision
+        $d020 virtual byte border_color
+        $d021 virtual byte background_color
+        $d022 virtual byte background_color_1
+        $d023 virtual byte background_color_2
+        $d024 virtual byte background_color_3
+        $d025 virtual byte sprite_multicolor_1
+        $d026 virtual byte sprite_multicolor_2
+        $d027 virtual byte[8] vic_sprite_colors
+        $d02f-$d400 virtual byte
+        $d400 virtual word voice1_frequency
+        $d402 virtual word voice1_pulse_width
+        $d404 virtual byte voice1_control
+        $d405 virtual byte voice1_attack_decay
+        $d406 virtual byte voice1_sustain_release
+        $d407 virtual word voice2_frequency
+        $d409 virtual word voice2_pulse_width
+        $d40b virtual byte voice2_control
+        $d40c virtual byte voice2_attack_decay
+        $d40d virtual byte voice2_sustain_release
+        $d40e virtual word voice3_frequency
+        $d410 virtual word voice3_pulse_width
+        $d412 virtual byte voice3_control
+        $d413 virtual byte voice3_attack_decay
+        $d414 virtual byte voice3_sustain_release
+        $d415 virtual word filter_cutoff
+        $d417 virtual byte filter_control
+        $d418 virtual byte sid_vol_filter
+        $d419 virtual byte paddle_x
+        $d41a virtual byte paddle_y
+        $d41b virtual byte voice3_oscillator
+        $d41c virtual byte voice3_envelope
+        $d41d-$d800 virtual byte
+        $d800 virtual byte[1000] color_ram
+        $dbe8-$dc00 virtual byte
+        ; keyboard columns, joystick port 2
+        $dc00 virtual byte cia1_port_a
+        ; keyboard rows, joystick port 1
+        $dc01 virtual byte cia1_port_b
+        $dc02 virtual byte cia1_direction_a
+        $dc03 virtual byte cia1_direction_b
+        $dc04 virtual word cia1_timer_a
+        $dc06 virtual word cia1_timer_b
+        $dc08 virtual byte cia1_tod_tenths
+        $dc09 virtual byte cia1_tod_seconds
+        $dc0a virtual byte cia1_tod_minutes
+        $dc0b virtual byte cia1_tod_hours
+        $dc0c virtual byte cia1_serial
+        $dc0d virtual byte cia1_irq_control
+        $dc0e virtual byte cia1_timer_a_control
+        $dc0f virtual byte cia1_timer_b_control
+        $dc10-$dd00 virtual byte
+        ; the VIC bank in bits 0-1
+        $dd00 virtual byte cia2_port_a
+        $dd01 virtual byte cia2_port_b
+        $dd02 virtual byte cia2_direction_a
+        $dd03 virtual byte cia2_direction_b
+        $dd04 virtual word cia2_timer_a
+        $dd06 virtual word cia2_timer_b
+        $dd08 virtual byte cia2_tod_tenths
+        $dd09 virtual byte cia2_tod_seconds
+        $dd0a virtual byte cia2_tod_minutes
+        $dd0b virtual byte cia2_tod_hours
+        $dd0c virtual byte cia2_serial
+        $dd0d virtual byte cia2_irq_control
+        $dd0e virtual byte cia2_timer_a_control
+        $dd0f virtual byte cia2_timer_b_control
+        $dd10-$de00 virtual byte
+        $de00 virtual byte[256] io_area_1
+        $df00 virtual byte[256] io_area_2
+
+        """,
+        "c64_kernal.flo": """
+        $e000-$fffa virtual byte
+        $e544 banked kernal_clear_screen
+        ; the KERNAL interrupt handler: cursor, jiffy clock, keyboard
+        $ea31 banked kernal_irq
+        ; restores A, X and Y and returns from the interrupt
+        $ea81 banked kernal_irq_exit
+        $fce2 banked kernal_reset
+        $fe47 banked kernal_nmi
+        $fe66 banked kernal_brk
+        $ff48 banked kernal_irq_entry
+        $ff81 banked cint
+        $ff84 banked ioinit
+        $ff87 banked ramtas
+        $ff8a banked restor
+        $ff8d banked vector
+        $ff90 banked setmsg
+        $ff93 banked second
+        $ff96 banked tksa
+        $ff99 banked memtop
+        $ff9c banked membot
+        $ff9f banked scnkey
+        $ffa2 banked settmo
+        $ffa5 banked acptr
+        $ffa8 banked ciout
+        $ffab banked untlk
+        $ffae banked unlsn
+        $ffb1 banked listen
+        $ffb4 banked talk
+        $ffb7 banked readst
+        $ffba banked setlfs
+        $ffbd banked setnam
+        $ffc0 banked open
+        $ffc3 banked close
+        $ffc6 banked chkin
+        $ffc9 banked chkout
+        $ffcc banked clrchn
+        $ffcf banked chrin
+        $ffd2 banked chrout
+        $ffd5 banked load
+        $ffd8 banked save
+        $ffdb banked settim
+        $ffde banked rdtim
+        $ffe1 banked stop
+        $ffe4 banked getin
+        $ffe7 banked clall
+        $ffea banked udtim
+        $ffed banked screen
+        $fff0 banked plot
+        $fff3 banked iobase
+        $fffa virtual addr nmi_hardware_vector
+        $fffc virtual addr reset_hardware_vector
+        $fffe virtual addr irq_hardware_vector
+
+        """,
+        "c64_system.flo": """
+        $0100 virtual byte[256] stack
+        $0200 virtual byte[89] basic_input_buffer
+        $0259-$0277 virtual byte
+        $0277 virtual byte[10] keyboard_buffer
+        $0281-$0286 virtual byte
+        $0286 virtual byte text_color
+        $0287-$0288 virtual byte
+        ; the high byte of the screen address the KERNAL prints to
+        $0288 virtual byte screen_page
+        $0289-$0300 virtual byte
+        $0300 virtual addr basic_error_vector
+        $0302 virtual addr basic_main_vector
+        $0304-$0314 virtual byte
+        $0314 virtual addr irq_vector
+        $0316 virtual addr brk_vector
+        $0318 virtual addr nmi_vector
+        $031a virtual addr open_vector
+        $031c virtual addr close_vector
+        $031e virtual addr chkin_vector
+        $0320 virtual addr chkout_vector
+        $0322 virtual addr clrchn_vector
+        $0324 virtual addr chrin_vector
+        $0326 virtual addr chrout_vector
+        $0328 virtual addr stop_vector
+        $032a virtual addr getin_vector
+        $032c virtual addr clall_vector
+        $032e virtual addr user_vector
+        $0330 virtual addr load_vector
+        $0332 virtual addr save_vector
+        $0334-$033c virtual byte
+        $033c virtual byte[192] tape_buffer
+        $03fc-$0400 virtual byte
+        $0400 virtual byte[1000] screen_ram
+        $07e8-$07f8 virtual byte
+        $07f8 virtual byte[8] sprite_pointers
+
+        """,
+        "c64_zeropage.flo": """
+        $0000 virtual byte cpu_port_direction
+        ; which ROMs and I/O are banked in
+        $0001 virtual byte cpu_port
+        $0002-$002b virtual byte
+        $002b virtual word basic_start
+        $002d virtual word basic_variables
+        $002f virtual word basic_arrays
+        $0031 virtual word basic_arrays_end
+        $0033 virtual word basic_strings
+        $0035-$0037 virtual byte
+        $0037 virtual word basic_memory_end
+        $0039 virtual word basic_line_number
+        $003b-$0073 virtual byte
+        ; reads the next character of the BASIC program
+        $0073 virtual byte[24] chrget
+        $008b-$0090 virtual byte
+        $0090 virtual byte io_status
+        $0091 virtual byte stop_key
+        $0092-$00a0 virtual byte
+        ; counts 1/60 seconds, high byte first
+        $00a0 virtual byte[3] jiffy_clock
+        $00a3-$00c5 virtual byte
+        $00c5 virtual byte last_key
+        $00c6 virtual byte keyboard_buffer_length
+        $00c7-$00d1 virtual byte
+        $00d1 virtual word screen_line
+        $00d3 virtual byte cursor_column
+        $00d4-$00d6 virtual byte
+        $00d6 virtual byte cursor_row
+        $00d7-$00f3 virtual byte
+        $00f3 virtual word color_line
+        $00f5-$0100 virtual byte
+
+        """,
+    ]

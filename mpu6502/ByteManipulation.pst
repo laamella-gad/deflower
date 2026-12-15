@@ -1,0 +1,27 @@
+unit ByteManipulation
+
+{ Small conversions between bytes, signed bytes and words. }
+
+{ The low byte of `v`. }
+export function toByte(v: Integer): Integer
+    return v and $FF
+
+{ The low byte of `v` read as a signed byte, -128 to 127. }
+export function toSignedByte(v: Integer): Integer
+    let low := v and $FF
+    return if low >= $80 then low - $100 else low
+
+{ The word with these low and high bytes. }
+export function word(lo, hi: Integer): Integer
+    return (toByte(hi) shl 8) + toByte(lo)
+
+test "to signed byte, positive"
+    assert toSignedByte(10) = 10
+
+test "to signed byte, negative"
+    assert toSignedByte(-10) = -10
+    assert toSignedByte($FFFF) = -1
+
+test "word"
+    assert word($34, hi: $12) = $1234
+    assert word($134, hi: $212) = $1234

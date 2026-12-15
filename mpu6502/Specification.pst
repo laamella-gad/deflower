@@ -1,0 +1,470 @@
+unit Specification
+
+{ The 6502's instructions: per opcode its mnemonic, addressing mode, cycles and whether it is
+  illegal, and the instructions by number. Also the flags, registers and vectors. }
+
+uses Files, Strings
+
+type
+    export AddressingMode = (
+        { No operand. }
+        None,
+        { (n, x) }
+        IndX,
+        { (n), y }
+        IndY,
+        { The instruction jams the CPU. }
+        Jam,
+        { n }
+        ZeroPage,
+        { n, x }
+        ZeroPageX,
+        { n, y }
+        ZeroPageY,
+        { #n }
+        Immediate,
+        { nn }
+        Absolute,
+        { nn, x }
+        AbsoluteX,
+        { nn, y }
+        AbsoluteY,
+        { n, for relative jumps }
+        Relative,
+        { (nn) }
+        Indirect,
+        { The data is in the accumulator. }
+        Accumulator,
+    )
+
+    export Opcode = (
+        BRK, ORA, SLO, NOP, ASL, PHP, ANC, BPL, CLC, JSR, AND, RLA, BIT, ROL, PLP, BMI, SEC, RTI, EOR, SRE, PHA, LSR,
+        ALR, JMP, BVC, CLI, RTS, ADC, RRA, ROR, PLA, ARR, BVS, SEI, STA, SAX, STY, STX, DEY, TXA, XAA, BCC, AHX, TYA,
+        TXS, TAS, SHY, SHX, LDY, LDA, LDX, LAX, TAY, TAX, BCS, CLV, TSX, LAS, CPY, CMP, DCP, DEC, INY, DEX, AXS, BNE,
+        CLD, CPX, SBC, ISC, INC, INX, BEQ, SED,
+    )
+
+    export Instruction = record
+        export nr: Integer
+        { E.g. "LDA_IMM" or "NOP_ZP_04". }
+        export name: String
+        export cycles: Integer
+        export opcode: Opcode
+        export illegal: Boolean
+        export addressingMode: AddressingMode
+        export specialCycles: Boolean
+
+    OpcodeRow = record
+        name: String
+        mode: AddressingMode
+        illegal: Boolean
+        cycles: Integer
+        specialCycles: Boolean
+
+    export Flag = (Negative, Overflow, Break, Decimal, Interrupt, Zero, Carry)
+
+    export Register = (A, X, Y)
+
+const
+    TotalBytes = [1, 2, 2, 1, 2, 2, 2, 2, 3, 3, 3, 2, 3, 1]
+    ModeNames = [
+        "none", "ind_x", "ind_y", "jam", "zero_page", "zero_page_x", "zero_page_y", "immediate", "absolute",
+        "absolute_x", "absolute_y", "relative", "indirect", "accumulator",
+    ]
+    NameAbbreviations = [
+        "", "IZX", "IZY", "", "ZP", "ZPX", "ZPY", "IMM", "ABS", "ABX", "ABY", "", "IND", "",
+    ]
+    OpcodeRows = [
+        OpcodeRow(name: "BRK", mode: AddressingMode.None, illegal: false, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "ORA", mode: AddressingMode.IndX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "SLO", mode: AddressingMode.IndX, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.ZeroPage, illegal: true, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "ORA", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "ASL", mode: AddressingMode.ZeroPage, illegal: false, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "SLO", mode: AddressingMode.ZeroPage, illegal: true, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "PHP", mode: AddressingMode.None, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "ORA", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ASL", mode: AddressingMode.Accumulator, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ANC", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.Absolute, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "ORA", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "ASL", mode: AddressingMode.Absolute, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "SLO", mode: AddressingMode.Absolute, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "BPL", mode: AddressingMode.Relative, illegal: false, cycles: 2, specialCycles: true),
+        OpcodeRow(name: "ORA", mode: AddressingMode.IndY, illegal: false, cycles: 5, specialCycles: true),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "SLO", mode: AddressingMode.IndY, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "ORA", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "ASL", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "SLO", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "CLC", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ORA", mode: AddressingMode.AbsoluteY, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "NOP", mode: AddressingMode.None, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "SLO", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "ORA", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "ASL", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "SLO", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "JSR", mode: AddressingMode.Absolute, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "AND", mode: AddressingMode.IndX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "RLA", mode: AddressingMode.IndX, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "BIT", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "AND", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "ROL", mode: AddressingMode.ZeroPage, illegal: false, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "RLA", mode: AddressingMode.ZeroPage, illegal: true, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "PLP", mode: AddressingMode.None, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "AND", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ROL", mode: AddressingMode.Accumulator, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ANC", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "BIT", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "AND", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "ROL", mode: AddressingMode.Absolute, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "RLA", mode: AddressingMode.Absolute, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "BMI", mode: AddressingMode.Relative, illegal: false, cycles: 2, specialCycles: true),
+        OpcodeRow(name: "AND", mode: AddressingMode.IndY, illegal: false, cycles: 5, specialCycles: true),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "RLA", mode: AddressingMode.IndY, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "AND", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "ROL", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "RLA", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "SEC", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "AND", mode: AddressingMode.AbsoluteY, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "NOP", mode: AddressingMode.None, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "RLA", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "AND", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "ROL", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "RLA", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "RTI", mode: AddressingMode.None, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "EOR", mode: AddressingMode.IndX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "SRE", mode: AddressingMode.IndX, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.ZeroPage, illegal: true, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "EOR", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "LSR", mode: AddressingMode.ZeroPage, illegal: false, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "SRE", mode: AddressingMode.ZeroPage, illegal: true, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "PHA", mode: AddressingMode.None, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "EOR", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "LSR", mode: AddressingMode.Accumulator, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ALR", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "JMP", mode: AddressingMode.Absolute, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "EOR", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "LSR", mode: AddressingMode.Absolute, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "SRE", mode: AddressingMode.Absolute, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "BVC", mode: AddressingMode.Relative, illegal: false, cycles: 2, specialCycles: true),
+        OpcodeRow(name: "EOR", mode: AddressingMode.IndY, illegal: false, cycles: 5, specialCycles: true),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "SRE", mode: AddressingMode.IndY, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "EOR", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "LSR", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "SRE", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "CLI", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "EOR", mode: AddressingMode.AbsoluteY, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "NOP", mode: AddressingMode.None, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "SRE", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "EOR", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "LSR", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "SRE", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "RTS", mode: AddressingMode.None, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "ADC", mode: AddressingMode.IndX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "RRA", mode: AddressingMode.IndX, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.ZeroPage, illegal: true, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "ADC", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "ROR", mode: AddressingMode.ZeroPage, illegal: false, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "RRA", mode: AddressingMode.ZeroPage, illegal: true, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "PLA", mode: AddressingMode.None, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "ADC", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ROR", mode: AddressingMode.Accumulator, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ARR", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "JMP", mode: AddressingMode.Indirect, illegal: false, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "ADC", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "ROR", mode: AddressingMode.Absolute, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "RRA", mode: AddressingMode.Absolute, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "BVS", mode: AddressingMode.Relative, illegal: false, cycles: 2, specialCycles: true),
+        OpcodeRow(name: "ADC", mode: AddressingMode.IndY, illegal: false, cycles: 5, specialCycles: true),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "RRA", mode: AddressingMode.IndY, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "ADC", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "ROR", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "RRA", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "SEI", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ADC", mode: AddressingMode.AbsoluteY, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "NOP", mode: AddressingMode.None, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "RRA", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "ADC", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "ROR", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "RRA", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "STA", mode: AddressingMode.IndX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "SAX", mode: AddressingMode.IndX, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "STY", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "STA", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "STX", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "SAX", mode: AddressingMode.ZeroPage, illegal: true, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "DEY", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "TXA", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "XAA", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "STY", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "STA", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "STX", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "SAX", mode: AddressingMode.Absolute, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "BCC", mode: AddressingMode.Relative, illegal: false, cycles: 2, specialCycles: true),
+        OpcodeRow(name: "STA", mode: AddressingMode.IndY, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "AHX", mode: AddressingMode.IndY, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "STY", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "STA", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "STX", mode: AddressingMode.ZeroPageY, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "SAX", mode: AddressingMode.ZeroPageY, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "TYA", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "STA", mode: AddressingMode.AbsoluteY, illegal: false, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "TXS", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "TAS", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "SHY", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "STA", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "SHX", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "AHX", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "LDY", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "LDA", mode: AddressingMode.IndX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "LDX", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "LAX", mode: AddressingMode.IndX, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "LDY", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "LDA", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "LDX", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "LAX", mode: AddressingMode.ZeroPage, illegal: true, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "TAY", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "LDA", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "TAX", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "LAX", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "LDY", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "LDA", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "LDX", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "LAX", mode: AddressingMode.Absolute, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "BCS", mode: AddressingMode.Relative, illegal: false, cycles: 2, specialCycles: true),
+        OpcodeRow(name: "LDA", mode: AddressingMode.IndY, illegal: false, cycles: 5, specialCycles: true),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "LAX", mode: AddressingMode.IndY, illegal: true, cycles: 5, specialCycles: true),
+        OpcodeRow(name: "LDY", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "LDA", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "LDX", mode: AddressingMode.ZeroPageY, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "LAX", mode: AddressingMode.ZeroPageY, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "CLV", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "LDA", mode: AddressingMode.AbsoluteY, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "TSX", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "LAS", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "LDY", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "LDA", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "LDX", mode: AddressingMode.AbsoluteY, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "LAX", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "CPY", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "CMP", mode: AddressingMode.IndX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "DCP", mode: AddressingMode.IndX, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "CPY", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "CMP", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "DEC", mode: AddressingMode.ZeroPage, illegal: false, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "DCP", mode: AddressingMode.ZeroPage, illegal: true, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "INY", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "CMP", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "DEX", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "AXS", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "CPY", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "CMP", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "DEC", mode: AddressingMode.Absolute, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "DCP", mode: AddressingMode.Absolute, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "BNE", mode: AddressingMode.Relative, illegal: false, cycles: 2, specialCycles: true),
+        OpcodeRow(name: "CMP", mode: AddressingMode.IndY, illegal: false, cycles: 5, specialCycles: true),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "DCP", mode: AddressingMode.IndY, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "CMP", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "DEC", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "DCP", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "CLD", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "CMP", mode: AddressingMode.AbsoluteY, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "NOP", mode: AddressingMode.None, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "DCP", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "CMP", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "DEC", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "DCP", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "CPX", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "SBC", mode: AddressingMode.IndX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ISC", mode: AddressingMode.IndX, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "CPX", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "SBC", mode: AddressingMode.ZeroPage, illegal: false, cycles: 3, specialCycles: false),
+        OpcodeRow(name: "INC", mode: AddressingMode.ZeroPage, illegal: false, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "ISC", mode: AddressingMode.ZeroPage, illegal: true, cycles: 5, specialCycles: false),
+        OpcodeRow(name: "INX", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "SBC", mode: AddressingMode.Immediate, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "SBC", mode: AddressingMode.Immediate, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "CPX", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "SBC", mode: AddressingMode.Absolute, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "INC", mode: AddressingMode.Absolute, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "ISC", mode: AddressingMode.Absolute, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "BEQ", mode: AddressingMode.Relative, illegal: false, cycles: 2, specialCycles: true),
+        OpcodeRow(name: "SBC", mode: AddressingMode.IndY, illegal: false, cycles: 5, specialCycles: true),
+        OpcodeRow(name: "JAM", mode: AddressingMode.Jam, illegal: true, cycles: 0, specialCycles: false),
+        OpcodeRow(name: "ISC", mode: AddressingMode.IndY, illegal: true, cycles: 8, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "SBC", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 4, specialCycles: false),
+        OpcodeRow(name: "INC", mode: AddressingMode.ZeroPageX, illegal: false, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "ISC", mode: AddressingMode.ZeroPageX, illegal: true, cycles: 6, specialCycles: false),
+        OpcodeRow(name: "SED", mode: AddressingMode.None, illegal: false, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "SBC", mode: AddressingMode.AbsoluteY, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "NOP", mode: AddressingMode.None, illegal: true, cycles: 2, specialCycles: false),
+        OpcodeRow(name: "ISC", mode: AddressingMode.AbsoluteY, illegal: true, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "NOP", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "SBC", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 4, specialCycles: true),
+        OpcodeRow(name: "INC", mode: AddressingMode.AbsoluteX, illegal: false, cycles: 7, specialCycles: false),
+        OpcodeRow(name: "ISC", mode: AddressingMode.AbsoluteX, illegal: true, cycles: 7, specialCycles: false),
+    ]
+
+    { Per opcode its mnemonic in upper case, "JAM" for the ones that jam. }
+    export OpcodeName = opcodeNames()
+    export Illegal = illegals()
+    { Per opcode its addressing mode. }
+    export AddressingModes = modes()
+    export CpuCycles = cycles()
+    export SpecialCycles = specialCycles()
+
+    { Every instruction, by number. The jamming opcodes have none. }
+    export Instructions = instructionList()
+    { The instruction for each opcode, `None` for the ones that jam. }
+    export InstructionByNr = byNr()
+
+    { The flags' bits in the status register, in the order of `Flag`. }
+    FlagMasks = [$80, $40, $10, $08, $04, $02, $01]
+
+    export NmiVector = $FFFA
+    export ResetVector = $FFFC
+    export IrqVector = $FFFE
+    export BrkVector = $FFFE
+
+{ Functions, as a comprehension in a constant doesn't work yet (Pasthon's issue 157). }
+function opcodeNames(): List[String]
+    return for row in OpcodeRows do row.name
+
+function illegals(): List[Boolean]
+    return for row in OpcodeRows do row.illegal
+
+function modes(): List[AddressingMode]
+    return for row in OpcodeRows do row.mode
+
+function cycles(): List[Integer]
+    return for row in OpcodeRows do row.cycles
+
+function specialCycles(): List[Boolean]
+    return for row in OpcodeRows do row.specialCycles
+
+function opcodeNamed(name: String): Opcode
+    for opcode in Opcode do
+        if "{opcode}" = name then
+            return opcode
+    return Opcode.BRK
+
+function instructionList(): List[Instruction]
+    var list: List[Instruction] := []
+    for nr := 0 to 255 do
+        let row := OpcodeRows[nr]
+        if row.mode <> AddressingMode.Jam then
+            var name := row.name
+            let abbreviation := NameAbbreviations[Integer(row.mode)]
+            if abbreviation <> "" then
+                name := "{name}_{abbreviation}"
+            if row.illegal then
+                name := "{name}_{hexText(nr, digits: 2)}"
+            add(
+                var list,
+                Instruction(
+                    nr: nr,
+                    name: name,
+                    cycles: row.cycles,
+                    opcode: opcodeNamed(row.name),
+                    illegal: row.illegal,
+                    addressingMode: row.mode,
+                    specialCycles: row.specialCycles,
+                ),
+            )
+    return list
+
+function byNr(): List[Option[Instruction]]
+    var list: List[Option[Instruction]] := for i := 0 to 255 do None
+    for instruction in instructionList() do
+        list[instruction.nr] := Some(instruction)
+    return list
+
+{ The size of an instruction in this mode, opcode included. }
+export function totalBytes(mode: AddressingMode): Integer
+    return TotalBytes[Integer(mode)]
+
+{ The mode's name in lower case, words joined by "_", e.g. "zero_page_x". }
+export function name(mode: AddressingMode): String
+    return ModeNames[Integer(mode)]
+
+{ The flag's bit in the status register. }
+export function mask(flag: Flag): Integer
+    return FlagMasks[Integer(flag)]
+
+{ The instruction for an opcode in an addressing mode. Where there are several, the last one
+  in `Instructions`. }
+export function find(opcode: Opcode, mode: AddressingMode): Option[Instruction]
+    var found: Option[Instruction] := None
+    for instruction in Instructions do
+        if instruction.opcode = opcode and instruction.addressingMode = mode then
+            found := Some(instruction)
+    return found
+
+{ The opcode's instructions by addressing mode, the last one where there are several. }
+export function find(opcode: Opcode): Map[AddressingMode, Instruction]
+    var found: Map[AddressingMode, Instruction] := [:]
+    for instruction in Instructions do
+        if instruction.opcode = opcode then
+            found[instruction.addressingMode] := instruction
+    return found
+
+{ Checks the table against mpu6502/opcodes.txt (tests run from the project root), which the Java mpu6502 printed: per opcode its name,
+  addressing mode, illegal, cycles and special cycles, then the instruction's name, opcode,
+  addressing mode, illegal, cycles and special cycles, or "-" where there is none. }
+test "every opcode decodes like the Java table"
+    var count := 0
+    for line in lines(readAll(open("mpu6502/opcodes.txt").get()).get()) do
+        let f := for part in split(line, separator: " ") do if part <> "" then part else continue
+        let nr := parseInteger(f[0], base: 16).get()
+        assert OpcodeName[nr] = f[1]
+        assert "{AddressingModes[nr]}" = f[2]
+        assert "{Illegal[nr]}" = f[3]
+        assert "{CpuCycles[nr]}" = f[4]
+        assert "{SpecialCycles[nr]}" = f[5]
+        if f[6] = "-" then
+            assert InstructionByNr[nr].isNone()
+        else
+            let i := InstructionByNr[nr].get()
+            assert i.nr = nr and i.name = f[6] and "{i.opcode}" = f[7]
+            assert "{i.addressingMode}" = f[8] and "{i.illegal}" = f[9]
+            assert "{i.cycles}" = f[10] and "{i.specialCycles}" = f[11]
+        inc(var count)
+    assert count = 256
+
+test "total bytes"
+    assert AddressingMode.None.totalBytes() = 1
+    assert AddressingMode.Relative.totalBytes() = 2
+    assert AddressingMode.Indirect.totalBytes() = 3
+
+test "find"
+    assert find(Opcode.LDA, AddressingMode.Immediate).get().nr = $A9
+    assert find(Opcode.JMP, AddressingMode.Immediate).isNone()
+    assert length(find(Opcode.JMP)) = 2

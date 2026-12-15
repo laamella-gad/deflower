@@ -1,0 +1,609 @@
+unit Initializer
+
+{ Starts a disassembly: makes a .flo skeleton for a .vsf, .prg or .bin file. The facts come
+  as comments, then the `deflower` line, the code entries found, the memory that still holds
+  VICE's power-on pattern or only zeroes, and the includes that match the banking. }
+
+uses (
+    ByteManipulation from "../mpu6502", Disk, Files, Hex, IO, Loaders, Paths, Results, Snapshots,
+    Specification from "../mpu6502", Strings, Subjects
+)
+
+type
+    Entry = record
+        address: Integer
+        label: String
+
+    { A BASIC program whose first line SYSes to machine code. }
+    BasicStub = record
+        finish: Integer
+        sys: Integer
+
+    { What is found so far. }
+    Skeleton = record
+        lines: List[String] := []
+        entries: List[Entry] := []
+        rangeLines: List[String] := []
+        { The ranges in `rangeLines` that hold the power-on pattern or zeroes. }
+        untouched: List[MemoryRange] := []
+        { The bytes, or -1 for memory the file doesn't load. }
+        memory: List[Integer]
+        { A C128 program or snapshot: `basic` is then the low BASIC ROM ($4000-$7fff) and
+          `basicHigh` the high one ($8000-$bfff). }
+        c128: Boolean
+        { Which ROMs the CPU sees, and the I/O area. }
+        basic: Boolean := true
+        basicHigh: Boolean := true
+        kernal: Boolean := true
+        io: Boolean := true
+        characterRom: Boolean := false
+
+const
+    { The KERNAL vectors at $0314-$0333, in order, and their defaults on both machines. }
+    VectorNames = [
+        "irq", "brk", "nmi", "open", "close", "chkin", "chkout", "clrchn", "chrin", "chrout", "stop", "getin", "clall",
+        "user", "load", "save",
+    ]
+    VectorDefaults = [
+        $EA31, $FE66, $FE47, $F34A, $F291, $F20E, $F250, $F333, $F157, $F1CA, $F6ED, $F13E, $F32F, $FE66, $F4A5, $F5ED,
+    ]
+    C128VectorDefaults = [
+        $FA65, $B003, $FA40, $EFBD, $F188, $F106, $F14C, $F226, $EF06, $EF79, $F66E, $EEEB, $F222, $B006, $F26C, $F54E,
+    ]
+    { CHRGET as the KERNAL copies it to RAM; -1 is its text pointer. }
+    Chrget = $73
+    ChrgetDefault = [
+        $E6, $7A, $D0, $02, $E6, $7B, $AD, -1, -1, $C9, $3A, $B0, $0A, $C9, $20, $F0, $EF, $38, $E9, $30, $38, $E9, $D0,
+        $60,
+    ]
+    C128Chrget = $380
+    C128ChrgetDefault = [
+        $E6, $3D, $D0, $02, $E6, $3E, $8D, $01, $FF, $A0, $00, $B1, $3D, $8D, $03, $FF, $C9, $3A, $B0, $0A, $C9, $20,
+        $F0, $E8, $38, $E9, $30, $38, $E9, $D0, $60,
+    ]
+    VicModes = [
+        "text",
+        "multicolor text",
+        "bitmap",
+        "multicolor bitmap",
+        "extended color text",
+        "invalid",
+        "invalid",
+        "invalid",
+    ]
+    { The power-on pattern is only recognised in runs at least this long. }
+    MinPowerOnRun = 64
+    { Zeroes inside a power-on run are a range of their own from this long on, longer than
+      any period of the pattern. }
+    MinZeroRun = 256
+    { What is left of a run beside the zeroes in it is a range from this long on. }
+    MinRange = 16
+    { A power-on run holds at least this share (1/n) of both $00 and $ff. }
+    MinShare = 8
+
+procedure comment(var s: Skeleton, text: String)
+    add(var s.lines, "; {text}")
+
+function inOrOut(visible: Boolean): String
+    return if visible then "in" else "out"
+
+{ The word at the address, or -1 when a byte of it isn't loaded. }
+function wordAt(s: Skeleton, address: Integer): Integer
+    if address + 1 >= MemorySize or s.memory[address] < 0 or s.memory[address + 1] < 0 then
+        return -1
+    return word(s.memory[address], s.memory[address + 1])
+
+function isRam(s: Skeleton, address: Integer): Boolean
+    if s.c128 then
+        return case address of
+            $0000..$3FFF: true
+            $4000..$7FFF: not s.basic
+            $8000..$BFFF: not s.basicHigh
+            $D000..$DFFF: not s.io and not s.kernal
+            { The MMU. }
+            $FF00..$FF04: false
+            else: not s.kernal
+    return case address of
+        $A000..$BFFF: not s.basic
+        $D000..$DFFF: not s.io and not s.characterRom
+        $E000..$FFFF: not s.kernal
+        else: true
+
+function contains(range: MemoryRange, address: Integer): Boolean
+    return address >= range.start and address < range.finish
+
+function anyContains(ranges: List[MemoryRange], address: Integer): Boolean
+    for range in ranges do
+        if range.contains(address) then
+            return true
+    return false
+
+{ What is at the address, as the CPU sees it. }
+function place(s: Skeleton, address: Integer): String
+    if not s.isRam(address) then
+        return "ROM"
+    return if s.untouched.anyContains(address) then "RAM, untouched" else "RAM"
+
+{ Adds a code entry, unless the address is in ROM, the zero page, the hardware vectors or
+  memory the program never touched, like a vector left pointing into RAM under the KERNAL. }
+procedure addEntry(var s: Skeleton, address: Integer, label: String)
+    if address < $100 or address >= $FFFA or s.place(address) <> "RAM" then
+        return
+    for entry in s.entries do
+        if entry.address = address then
+            return
+    add(var s.entries, Entry(address: address, label: label))
+
+{ BASIC programs. }
+
+{ The number after the first SYS token between the addresses, or -1. }
+function sysAddress(s: Skeleton, start, finish: Integer): Integer
+    let stop := min(finish, MemorySize)
+    while start < stop and s.memory[start] <> $9E do
+        inc(var start)
+    var number := -1
+    for address := start + 1 to stop - 1 do
+        let c := s.memory[address]
+        if c >= Integer('0') and c <= Integer('9') then
+            number := min(max(number, 0) * 10 + c - Integer('0'), MemorySize)
+        else if c <> Integer(' ') and c <> Integer('(') or number >= 0 then
+            break
+    return if number < MemorySize then number else -1
+
+{ The BASIC program at the address, or `None` when its first line has no SYS. }
+function basicStub(s: Skeleton, start: Integer): Option[BasicStub]
+    var sys := -1
+    for count := 1 to 100 do
+        let link := s.wordAt(start)
+        if link = 0 and sys >= 0 then
+            return Some(BasicStub(finish: start + 2, sys: sys))
+        if link <= start then
+            return None
+        if count = 1 then
+            sys := s.sysAddress(start + 4, link)
+            if sys < 0 then
+                return None
+        start := link
+    return None
+
+{ Facts about a program file. }
+function readProgram(var s: Skeleton, path: String, image: ImageFile): Result[Done, String]
+    let block := try imageBlock(path, image)
+    let load := block.address
+    let finish := load + length(block.data)
+    s.memory := try readMemoryImage(path, image)
+    comment(var s, "{image.name}: loads at {asHexWord(load)}-{asHexWord(finish)}")
+    if finish > MemorySize then
+        comment(var s, "the load runs past $ffff")
+    if s.c128 and finish > $4000 and load < $C000 then
+        { The program runs with BASIC banked out (MMU configuration $0e). }
+        s.basic := false
+        s.basicHigh := false
+        comment(var s, "loads over the BASIC ROM: BASIC banked out")
+    if load = $1C01 and not s.c128 then
+        comment(
+            var s,
+            "$1c01 is where C128 BASIC programs start: --init with c128 for a C128 program",
+        )
+    if s.basicStub(load) is Some(stub) then
+        comment(var s, "BASIC stub: SYS {stub.sys}")
+        add(var s.rangeLines, "{asHexWord(load)}-{asHexWord(stub.finish)} byte basic_stub")
+        add(var s.entries, Entry(address: stub.sys, label: "start"))
+    return Ok(Done)
+
+{ Facts about a snapshot. }
+
+procedure addStack(var s: Skeleton, sp: Integer)
+    if sp = $FF then
+        comment(var s, "the stack is empty")
+        return
+    let top := $100 + sp + 1
+    let bytes := for a := top to min($200, top + 16) - 1 do hexDigits(s.memory[a], digits: 2)
+    let more := if sp < $EF then " ..." else ""
+    comment(var s, "stack {asHexWord(top)}-$0200: {join(bytes, separator: " ")}{more}")
+    if sp <= $FD then
+        let address := asHexWord((s.wordAt(top) + 1) and $FFFF)
+        comment(var s, "top of stack as a jsr return address: {address}")
+    if sp <= $FC then
+        let address := asHexWord(s.wordAt(top + 1))
+        comment(var s, "top of stack as an interrupt's return address: {address}")
+
+{ The KERNAL's RAM vectors, with `ramVectors`, and the hardware vectors while the KERNAL is
+  banked out. }
+procedure addVectors(var s: Skeleton, ramVectors: Boolean)
+    if ramVectors then
+        let defaults := if s.c128 then C128VectorDefaults else VectorDefaults
+        var changed: List[String] := []
+        for i := 0 to length(VectorNames) - 1 do
+            let name := VectorNames[i]
+            let vector := $314 + 2 * i
+            let target := s.wordAt(vector)
+            let line := "{upperCase(name)} {asHexWord(vector)} -> {asHexWord(target)} ({s.place(target)})"
+            if i < 3 then
+                comment(var s, line)
+                addEntry(var s, target, name)
+            else if target <> defaults[i] then
+                add(var changed, line)
+                addEntry(var s, target, "{name}_handler")
+        if length(changed) > 0 then
+            comment(var s, "changed KERNAL vectors: {join(changed, separator: ", ")}")
+    if not s.kernal then
+        let names := ["NMI", "reset", "IRQ"]
+        let labels := ["hardware_nmi", "reset", "hardware_irq"]
+        var hardware: List[String] := []
+        for i := 0 to 2 do
+            let target := s.wordAt($FFFA + 2 * i)
+            add(var hardware, "{names[i]} {asHexWord(target)} ({s.place(target)})")
+            addEntry(var s, target, labels[i])
+        comment(var s, "hardware vectors in RAM at $fffa: {join(hardware, separator: ", ")}")
+
+procedure addVideo(var s: Skeleton, snapshot: Snapshot)
+    if snapshot.vic() is Some(vic) and snapshot.cia("CIA2") is Some(cia) then
+        let r := vic.registers
+        let bankNumber := 3 - ((cia.portA or not cia.directionA) and 3)
+        let bank := bankNumber * $4000
+        let mode := (((r[$11] shr 4) and 2) or ((r[$16] shr 4) and 1) or ((r[$11] shr 4) and 4))
+        let screen := bank + (r[$18] shr 4) * $400
+        let charset := (r[$18] and $E) * $400
+        var graphics := ""
+        if (r[$11] and $20) <> 0 then
+            graphics := "bitmap {asHexWord(bank + (r[$18] and 8) * $400)}"
+        else
+            let rom := (bankNumber and 1) = 0 and (charset = $1000 or charset = $1800)
+            graphics := "charset {asHexWord(bank + charset)}{if rom then " (ROM)" else ""}"
+        let off := if (r[$11] and $10) = 0 then ", display off" else ""
+        let bankText := "VIC bank {bankNumber} ({asHexWord(bank)}-{asHexWord(bank + $3FFF)})"
+        comment(
+            var s,
+            "{bankText}, {VicModes[mode]}, screen {asHexWord(screen)}, {graphics}{off}",
+        )
+        if r[$15] <> 0 then
+            let pointers := screen + $3F8
+            var sprites: List[String] := []
+            for i := 0 to 7 do
+                if (r[$15] and (1 shl i)) <> 0 then
+                    add(
+                        var sprites,
+                        "{i} {asHexWord(bank + s.memory[pointers + i] * $40)}",
+                    )
+            let list := join(sprites, separator: ", ")
+            comment(var s, "sprites on, pointers at {asHexWord(pointers)}: {list}")
+    else
+        comment(var s, "video unknown: {snapshot.unread(["VIC-II", "CIA2"])} isn't read")
+
+procedure addInterrupts(var s: Skeleton, snapshot: Snapshot)
+    var sources: List[String] := []
+    if snapshot.vic() is Some(vic) then
+        let r := vic.registers
+        let line := r[$12] or ((r[$11] and $80) shl 1)
+        let names := [
+            "raster at line ${hexDigits(line, digits: 3)}",
+            "sprite-background collision",
+            "sprite-sprite collision",
+            "light pen",
+        ]
+        for i := 0 to 3 do
+            if (r[$1A] and (1 shl i)) <> 0 then
+                add(var sources, "VIC {names[i]}")
+    let names := ["timer A", "timer B", "TOD alarm", "serial port", "FLAG line"]
+    for name in ["CIA1", "CIA2"] do
+        if snapshot.cia(name) is Some(cia) then
+            let interrupt := if name = "CIA1" then "IRQ" else "NMI"
+            for i := 0 to 4 do
+                if (cia.interruptMask and (1 shl i)) <> 0 then
+                    add(var sources, "{name} {names[i]} ({interrupt})")
+    var masked := ""
+    if snapshot.cpu() is Some(cpu) and (cpu.status and 4) <> 0 then
+        masked := ", IRQs masked by the I flag"
+    let unread := snapshot.unread(["VIC-II", "CIA1", "CIA2"])
+    let unknown := if unread = "" then "" else ", unknown for {unread}"
+    let list := if length(sources) = 0 then "none" else join(sources, separator: ", ")
+    comment(var s, "interrupt sources: {list}{masked}{unknown}")
+
+procedure addBasicProgram(var s: Skeleton)
+    let start := s.wordAt(if s.c128 then $2D else $2B)
+    { On the C128, BASIC 7.0's end of text. }
+    let finish := s.wordAt(if s.c128 then $1210 else $2D)
+    var sys := ""
+    if s.basicStub(start) is Some(stub) then
+        sys := ", SYS {stub.sys} ({asHexWord(stub.sys)})"
+    comment(var s, "BASIC program {asHexWord(start)}-{asHexWord(finish)}{sys}")
+
+procedure addChrgetPatch(var s: Skeleton)
+    let address := if s.c128 then C128Chrget else Chrget
+    let default := if s.c128 then C128ChrgetDefault else ChrgetDefault
+    var patched := false
+    for i := 0 to length(default) - 1 do
+        if default[i] >= 0 and s.memory[address + i] <> default[i] then
+            patched := true
+    if not patched then
+        return
+    if s.memory[address] = $4C then
+        let target := s.wordAt(address + 1)
+        comment(var s, "CHRGET at {asHexWord(address)} patched: jmp {asHexWord(target)}")
+        addEntry(var s, target, "chrget_patch")
+    else
+        comment(var s, "CHRGET at {asHexWord(address)} differs from the KERNAL's")
+
+{ The power-on pattern. }
+
+function isExact(s: Skeleton, address: Integer): Boolean
+    return s.memory[address] = 0 or s.memory[address] = $FF
+
+function bitsSet(value: Integer): Integer
+    var count := 0
+    for i := 0 to 7 do
+        inc(var count, (value shr i) and 1)
+    return count
+
+{ $00 or $ff, or one bit off from it next to one that is: VICE flips a bit now and then, but
+  a run of values with one bit set, like a screen of spaces, isn't the pattern. }
+function inPattern(s: Skeleton, address: Integer): Boolean
+    if s.isExact(address) then
+        return true
+    let bits := bitsSet(s.memory[address])
+    if bits <> 1 and bits <> 7 then
+        return false
+    return (address > 0 and s.isExact(address - 1) or address < $FFFF and s.isExact(address + 1))
+
+{ Any byte between two exact ones, in a run already long enough: VICE sets a byte at random
+  now and then, which shouldn't split a long run of the pattern. }
+function isNoise(s: Skeleton, start, address: Integer): Boolean
+    if address - start < MinPowerOnRun or address >= $FFFF then
+        return false
+    return s.isExact(address - 1) and s.isExact(address + 1)
+
+{ Whether the run holds enough of both $00 and $ff to be the power-on pattern: mostly zeroes
+  with a few other bytes is more likely sparse data, like a sprite. }
+function isBalanced(s: Skeleton, start, finish: Integer): Boolean
+    var zeroes := 0
+    var ones := 0
+    for address := start to finish - 1 do
+        if s.memory[address] = 0 then
+            inc(var zeroes)
+        else if s.memory[address] = $FF then
+            inc(var ones)
+    let least := (finish - start) div MinShare
+    return zeroes >= least and ones >= least
+
+procedure addRange(var s: Skeleton, start, finish: Integer, kind: String)
+    if finish - start >= MinRange then
+        add(var s.untouched, MemoryRange(start: start, finish: finish))
+        let name := "{kind}_{hexDigits(start, digits: 4)}"
+        add(var s.rangeLines, "{asHexWord(start)}-{asHexWord(finish)} virtual byte {name}")
+
+{ The end of the zeroes from the address on. }
+function endOfZeroes(s: Skeleton, address, finish: Integer): Integer
+    while address < finish and s.memory[address] = 0 do
+        inc(var address)
+    return address
+
+{ Adds the runs of only zeroes in the run as unused. }
+procedure addZeroes(var s: Skeleton, start, finish: Integer)
+    while start < finish do
+        let stop := s.endOfZeroes(start, finish)
+        if stop - start >= MinPowerOnRun then
+            addRange(var s, start, stop, kind: "unused")
+        start := stop + 1
+
+{ Adds the run as untouched, apart from the long runs of zeroes in it. }
+procedure addPattern(var s: Skeleton, start, finish: Integer)
+    var untouched := start
+    var address := start
+    while address < finish do
+        let stop := s.endOfZeroes(address, finish)
+        let wholeRun := address = start and stop = finish
+        if wholeRun or stop - address >= MinZeroRun then
+            addRange(var s, untouched, address, kind: "untouched")
+            addRange(var s, address, stop, kind: "unused")
+            untouched := stop
+        address := stop + 1
+    addRange(var s, untouched, finish, kind: "untouched")
+
+procedure findPattern(var s: Skeleton, start, stop: Integer)
+    while start < stop do
+        if not s.inPattern(start) then
+            inc(var start)
+            continue
+        var first := start
+        var finish := start
+        while finish < stop and (s.inPattern(finish) or s.isNoise(first, finish)) do
+            inc(var finish)
+        start := finish + 1
+        { A byte one bit off at an edge may as well be the neighbour's data. }
+        while first < finish and not s.isExact(first) do
+            inc(var first)
+        while finish > first and not s.isExact(finish - 1) do
+            dec(var finish)
+        if finish - first >= MinPowerOnRun then
+            if s.isBalanced(first, finish) then
+                addPattern(var s, first, finish)
+            else
+                addZeroes(var s, first, finish)
+
+{ Adds a line for each range that still holds VICE's power-on pattern or only zeroes. The
+  system's memory is left out, like the I/O area while it is banked in and the hardware
+  vectors while the KERNAL is out. Ranges end where a visible ROM starts, so they don't cover
+  its labels. }
+procedure addUntouched(var s: Skeleton)
+    if not s.c128 then
+        var bounds := [$400]
+        if s.basic then
+            bounds := concat(bounds, [$A000, $C000])
+        let covered := s.io or s.characterRom
+        if covered then
+            bounds := concat(bounds, [$D000, $E000])
+        else if s.kernal then
+            add(var bounds, $E000)
+        add(var bounds, if s.kernal then MemorySize else $FFFA)
+        for i := 0 to length(bounds) - 2 do
+            if not (bounds[i] = $D000 and covered) then
+                findPattern(var s, bounds[i], bounds[i + 1])
+        return
+    { Below $1300 is the system's. }
+    let bounds := [$1300, $4000, $8000, $C000, $D000, $E000, $FF00, $FF05, $FFFA]
+    var start := -1
+    for first in bounds do
+        let ram := s.isRam(first) and first <> $FFFA
+        if ram and start = -1 then
+            start := first
+        else if not ram and start <> -1 then
+            findPattern(var s, start, first)
+            start := -1
+
+{ The registers and the stack. The PC is a code entry when it is in the memory read. }
+procedure addCpu(var s: Skeleton, snapshot: Snapshot, pcSeen: Boolean)
+    if snapshot.cpu() is Some(c) then
+        let registers := "A {asHexByte(c.a)} X {asHexByte(c.x)} Y {asHexByte(c.y)}"
+        comment(
+            var s,
+            "CPU: PC {asHexWord(c.pc)} {registers} SP {asHexByte(c.sp)} P {asHexByte(c.status)}",
+        )
+        if not s.isRam(c.pc) then
+            comment(var s, "the PC is in ROM")
+        else if pcSeen then
+            addEntry(var s, c.pc, "snapshot_pc")
+        addStack(var s, c.sp)
+    else
+        comment(var s, "CPU state unknown: {snapshot.unread(["MAINCPU"])} isn't read")
+
+{ An x128 snapshot: the bank as the CPU sees it, and the MMU configuration instead of the
+  C64's $01. }
+function readC128Snapshot(
+    var s: Skeleton,
+    snapshot: Snapshot,
+    name: String,
+    bank: Integer,
+): Result[Done, String]
+    s.c128 := true
+    let memory := try snapshot.c128Memory()
+    let shared := memory.sharedRam()
+    let configuration := memory.mmu[0]
+    let cpuBank := (configuration shr 6) and 1
+    comment(var s, "{name}: VICE snapshot of a C128, RAM bank {bank}")
+    let visible := bank = 0
+    s.io := visible and (configuration and $1) = 0
+    s.basic := visible and (configuration and $2) = 0
+    s.basicHigh := visible and (configuration and $C) = 0
+    s.kernal := visible and (configuration and $30) = 0
+    let mmu := "MMU configuration {asHexByte(configuration)}"
+    if visible then
+        let basic := "BASIC low ROM {inOrOut(s.basic)}, BASIC high ROM {inOrOut(s.basicHigh)}"
+        let rest := "KERNAL {inOrOut(s.kernal)}, I/O {inOrOut(s.io)}"
+        comment(var s, "{mmu}: RAM bank {cpuBank}, {basic}, {rest}")
+    else
+        comment(var s, "{mmu}: the CPU is in RAM bank {cpuBank}; this bank is read as all RAM")
+    let ranges := for r in shared do "{asHexWord(r.start)}-{asHexWord(r.finish)}"
+    let sharedText := if length(ranges) = 0 then "none" else join(ranges, separator: " and ")
+    comment(
+        var s,
+        "RAM shared by the banks (RAM configuration {asHexByte(memory.mmu[6])}): {sharedText}, from bank 0",
+    )
+    addUntouched(var s)
+    var pcSeen := cpuBank = bank
+    if snapshot.cpu() is Some(cpu) then
+        pcSeen := pcSeen or shared.anyContains(cpu.pc)
+    addCpu(var s, snapshot, pcSeen)
+    { The RAM vectors are bank 0's, pointing into its ROMs. }
+    addVectors(var s, ramVectors: visible)
+    addVideo(var s, snapshot)
+    addInterrupts(var s, snapshot)
+    if visible then
+        addBasicProgram(var s)
+        addChrgetPatch(var s)
+    return Ok(Done)
+
+function readC64Snapshot(
+    var s: Skeleton,
+    snapshot: Snapshot,
+    name: String,
+): Result[Done, String]
+    let memory := try snapshot.c64Memory()
+    comment(var s, "{name}: VICE snapshot of a {snapshot.machine}")
+    let port := (memory.cpuData or not memory.cpuDirection) and 7
+    let loram := (port and 1) <> 0
+    let hiram := (port and 2) <> 0
+    let charen := (port and 4) <> 0
+    s.basic := loram and hiram
+    s.kernal := hiram
+    s.io := (loram or hiram) and charen
+    s.characterRom := (loram or hiram) and not charen
+    let io := if s.characterRom then "character ROM in" else "I/O {inOrOut(s.io)}"
+    let roms := "BASIC {inOrOut(s.basic)}, KERNAL {inOrOut(s.kernal)}"
+    comment(var s, "$01 = {asHexByte(memory.cpuData)}: {roms}, {io}")
+    addUntouched(var s)
+    addCpu(var s, snapshot, pcSeen: true)
+    addVectors(var s, ramVectors: true)
+    addVideo(var s, snapshot)
+    addInterrupts(var s, snapshot)
+    addBasicProgram(var s)
+    addChrgetPatch(var s)
+    return Ok(Done)
+
+{ The skeleton. }
+
+{ The file with its options, as a deflower line takes them. }
+function imageText(image: ImageFile): String
+    { A .bin's part is offsets, the others' addresses. }
+    let digits := if endsWith(image.name, suffix: ".bin") then 1 else 4
+    var text := image.name
+    if image.first <> -1 then
+        text := "{text} ${hexDigits(image.first, digits: digits)}"
+        if image.last <> -1 then
+            text := "{text}-${hexDigits(image.last, digits: digits)}"
+    return if image.address = -1 then text else "{text} at {asHexWord(image.address)}"
+
+function includes(s: Skeleton): List[String]
+    let machine := if s.c128 then "c128" else "c64"
+    let basic := s.basic and (s.basicHigh or not s.c128)
+    if basic and s.kernal and s.io then
+        return ["include {machine}.flo"]
+    var pieces := ["zeropage"]
+    { Not for a C128's bank 1: above the shared RAM, the system's memory is bank 0's. }
+    if not s.c128 or s.basic or s.basicHigh or s.kernal or s.io then
+        add(var pieces, "system")
+    if basic then
+        add(var pieces, "basic")
+    if s.io then
+        add(var pieces, "io")
+    if s.kernal then
+        add(var pieces, "kernal")
+    return for piece in pieces do "include {machine}_{piece}.flo"
+
+{ The skeleton for the file, loaded with the options of `image`, one line per element.
+  `c128` is for a C128 program; a snapshot says which machine it is of. }
+export function skeleton(
+    path: String,
+    image: ImageFile,
+    c128: Boolean,
+): Result[List[String], String]
+    var s := Skeleton(memory: try readMemoryImage(path, image), c128: c128)
+    if image.isSnapshot() then
+        let snapshot := try readSnapshot(path)
+        let ram := try snapshot.ram(image.bank())
+        s.memory := for b in ram do Integer(b)
+        if snapshot.isC128() then
+            _ := try readC128Snapshot(var s, snapshot, name: image.name, bank: image.bank())
+        else
+            s.c128 := false
+            _ := try readC64Snapshot(var s, snapshot, name: image.name)
+    else
+        _ := try readProgram(var s, path, image)
+    add(var s.lines, "deflower {imageText(image)}")
+    let entries := for e in s.entries do "{asHexWord(e.address)} code {e.label}"
+    return Ok(concat(concat(s.lines, entries), concat(s.rangeLines, s.includes())))
+
+{ Writes the skeleton as `<name>.flo` next to the file. False when that exists already. }
+export function writeSkeleton(
+    path: String,
+    image: ImageFile,
+    c128: Boolean,
+): Result[Boolean, String]
+    let target := withExtension(path, ext: ".flo")
+    if isFile(target) then
+        writelnErr("{target} already exists, not overwriting it.")
+        return Ok(false)
+    let lines := try skeleton(path, image, c128)
+    writeln("Writing {target}")
+    _ := try writeText(target, text: join(for line in lines do "{line}\n"))
+    return Ok(true)

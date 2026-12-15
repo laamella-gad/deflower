@@ -1,0 +1,415 @@
+unit Assemblers
+
+{ Turns a list of assemblables (instructions, data, labels, origins) into segments of bytes.
+  Values are 32-bit and wrap like a Java int. }
+
+uses Segments, Specification
+
+type
+    { A value, looked up when it is asked for, so it can refer to symbols defined later. }
+    export Constant = record
+        export value: Integer
+
+    export Symbol = record
+        export name: String
+
+    { `ReturnAddress` is the address minus one, as an `rts` takes it. }
+    export UnaryOperator = (LowByte, HighByte, Negative, ReturnAddress)
+
+    export Unary = record
+        export operation: UnaryOperator
+        export operand: Value
+
+    export Binary = record
+        export subtract: Boolean
+        export left: Value
+        export right: Value
+
+    export Value = Constant | Symbol | Unary | Binary
+
+    export Org = record
+        export address: Integer
+
+    { Starts a block whose contents get addresses from `address` on, but produce no bytes,
+      until the matching `EndVirtual`. After it, the address continues where it was. }
+    export Virtual = record
+        export address: Integer
+
+    export EndVirtual = record
+
+    { A name for the value of an expression, like `name = value` in source text. }
+    export Define = record
+        export name: String
+        export value: Value
+
+    { A label that expressions can refer to by name, see `symbol`. }
+    export Label = record
+        export name: Option[String]
+
+    { An instruction. With a `zeroPageOpcode` it uses that one when its operand turns out to be
+      below $100. A `relative` one's operand is a branch target, assembled as an offset. }
+    export Operation = record
+        export opcode: Integer
+        export zeroPageOpcode: Option[Integer] := None
+        export relative: Boolean := false
+        export operand: Option[Value] := None
+
+    { Values of `width` bytes (1 to 4), little endian, checked against the range of that width,
+      signed or unsigned. `None` reserves its bytes without a value. }
+    export Values = record
+        export width: Integer
+        export signed: Boolean
+        export values: List[Option[Value]]
+
+    export Fill = record
+        export amountOfBytes: Integer
+
+    export Bytes = record
+        export bytes: List[Integer]
+
+    export Words = record
+        export words: List[Integer]
+
+    export AssemblableKind = (Org | Virtual | EndVirtual | Define | Label | Operation | Values | Fill | Bytes | Words)
+
+    export Assemblable = record
+        export kind: AssemblableKind
+        { The line of the source text this came from, or 0 when it was built in code. }
+        export sourceLine: Integer := 0
+        export address: Option[Integer] := None
+
+    export Assembler = record
+        assemblables: List[Assemblable]
+        { The place in `assemblables` of each label and define. }
+        symbols: Map[String, Integer]
+
+const
+    { An instruction's size can depend on a value that depends on the size of instructions
+      before it, so addresses are resolved again until they settle. }
+    MaxPasses = 20
+
+{ `value` as a signed 32-bit integer. }
+export function wrapped(value: Integer): Integer
+    return ((value + $80000000) and $FFFFFFFF) - $80000000
+
+{ A prefix for error messages that says where this came from. }
+function where(assemblable: Assemblable): String
+    return if assemblable.sourceLine > 0 then "line {assemblable.sourceLine}: " else ""
+
+{ Building assemblables. }
+
+{ A value that is known from the start. }
+export function constant(value: Integer): Value
+    return Constant(value: value)
+
+{ The value of a symbol, looked up when it is asked for, so that it can be added later. }
+export function symbol(name: String): Value
+    return Symbol(name: name)
+
+export function label(): Assemblable
+    return Assemblable(kind: Label(name: None))
+
+export function label(name: String): Assemblable
+    return Assemblable(kind: Label(name: Some(name)))
+
+export function define(name: String, value: Value): Assemblable
+    return Assemblable(kind: Define(name: name, value: value))
+
+export function org(address: Integer): Assemblable
+    return Assemblable(kind: Org(address: address))
+
+export function instruction(opcode: Integer, operand: Value): Assemblable
+    return Assemblable(kind: Operation(opcode: opcode, operand: Some(operand)))
+
+export function instruction(opcode: Integer, operand: Integer): Assemblable
+    return instruction(opcode, operand: constant(operand))
+
+export function instruction(opcode: Integer): Assemblable
+    return Assemblable(kind: Operation(opcode: opcode))
+
+{ An instruction that uses its zero page opcode when the operand turns out to be below $100,
+  and its absolute opcode otherwise. }
+export function instruction(absoluteOpcode: Integer, zeroPageOpcode: Integer, operand: Value): Assemblable
+    return Assemblable(
+        kind: Operation(opcode: absoluteOpcode, zeroPageOpcode: Some(zeroPageOpcode), operand: Some(operand)),
+    )
+
+{ A branch to the target address, assembled as the offset from the next instruction. }
+export function branch(opcode: Integer, target: Value): Assemblable
+    return Assemblable(kind: Operation(opcode: opcode, relative: true, operand: Some(target)))
+
+export function bytes(bytes: List[Integer]): Assemblable
+    return Assemblable(kind: Bytes(bytes: bytes))
+
+export function words(words: List[Integer]): Assemblable
+    return Assemblable(kind: Words(words: words))
+
+export function values(width: Integer, signed: Boolean, values: List[Option[Value]]): Result[Assemblable, String]
+    if width < 1 or width > 4 then
+        return Err("A value is 1 to 4 bytes wide, not {width}")
+    return Ok(Assemblable(kind: Values(width: width, signed: signed, values: values)))
+
+export function virtual(address: Integer): Assemblable
+    return Assemblable(kind: Virtual(address: address))
+
+export function endVirtual(): Assemblable
+    return Assemblable(kind: EndVirtual)
+
+export function fill(amountOfBytes: Integer): Assemblable
+    return Assemblable(kind: Fill(amountOfBytes: amountOfBytes))
+
+{ `assemblable` from this line of the source text. }
+export function at(assemblable: Assemblable, sourceLine: Integer): Assemblable
+    assemblable.sourceLine := sourceLine
+    return assemblable
+
+{ The assembler. }
+
+export function assembler(): Assembler
+    return Assembler(assemblables: [], symbols: [:])
+
+{ Adds an assemblable. A named label or a define becomes a symbol. The result is its place in
+  the list. }
+export function add(var a: Assembler, assemblable: Assemblable): Result[Integer, String]
+    var name: Option[String] := None
+    case assemblable.kind of
+        Label(l): name := l.name
+        Define(d): name := Some(d.name)
+        else: pass
+    if name is Some(n) then
+        if n in a.symbols then
+            return Err("{where(assemblable)}Symbol {n} is already defined.")
+        a.symbols[n] := length(a.assemblables)
+    add(var a.assemblables, assemblable)
+    return Ok(length(a.assemblables) - 1)
+
+{ The result is the number added. }
+export function add(var a: Assembler, assemblables: List[Assemblable]): Result[Integer, String]
+    for assemblable in assemblables do
+        _ := try add(var a, assemblable)
+    return Ok(length(assemblables))
+
+export function isDefined(a: Assembler, name: String): Boolean
+    return name in a.symbols
+
+{ The address of an assemblable, or for a define its value, as far as it is known now. }
+function addressOf(a: Assembler, assemblable: Assemblable): Option[Integer]
+    if assemblable.kind is Define(d) then
+        return evaluate(a, d.value)
+    return assemblable.address
+
+{ The address of the label, or the value of the define, with this name. }
+export function symbolValue(a: Assembler, name: String): Option[Integer]
+    return addressOf(a, a.assemblables[try get(a.symbols, name)])
+
+{ The value as far as it is known now. }
+export function evaluate(a: Assembler, value: Value): Option[Integer]
+    case value of
+        Constant(c):
+            return Some(c.value)
+        Symbol(s):
+            return symbolValue(a, s.name)
+        Unary(u):
+            let operand := try evaluate(a, u.operand)
+            let result := case u.operation of
+                LowByte: operand and $FF
+                HighByte: (operand shr 8) and $FF
+                Negative: wrapped(-operand)
+                ReturnAddress: (operand - 1) and $FFFF
+            return Some(result)
+        Binary(b):
+            let left := try evaluate(a, b.left)
+            let right := try evaluate(a, b.right)
+            return Some(wrapped(if b.subtract then left - right else left + right))
+
+{ The opcode this assembles to. While the operand is still unknown, that is the absolute
+  one. }
+function selectedOpcode(a: Assembler, operation: Operation): Integer
+    if operation.zeroPageOpcode is Some(zeroPage) and operation.operand is Some(operand) then
+        if evaluate(a, operand) is Some(value) and value >= 0 and value <= $FF then
+            return zeroPage
+    return operation.opcode
+
+export function byteSize(a: Assembler, assemblable: Assemblable): Integer
+    return case assemblable.kind of
+        Operation(o): totalBytes(AddressingModes[selectedOpcode(a, o)])
+        Values(v): v.width * length(v.values)
+        Fill(f): f.amountOfBytes
+        Bytes(b): length(b.bytes)
+        Words(w): 2 * length(w.words)
+        else: 0
+
+{ Gives every assemblable its address. Says whether any changed. }
+function resolveAddresses(var a: Assembler): Result[Boolean, String]
+    var changed := false
+    var pc: Option[Integer] := None
+    { The address to continue at after each open virtual block. }
+    var outerPcs: List[Option[Integer]] := []
+    for i := 0 to length(a.assemblables) - 1 do
+        let assemblable := a.assemblables[i]
+        case assemblable.kind of
+            Org(o):
+                pc := Some(o.address)
+            Virtual(v):
+                add(var outerPcs, pc)
+                pc := Some(v.address)
+            EndVirtual:
+                if length(outerPcs) = 0 then
+                    return Err("{where(assemblable)}End of a virtual block that wasn't started.")
+                pc := outerPcs[length(outerPcs) - 1]
+                removeLast(var outerPcs)
+            Define(_):
+                pass
+            else:
+                if pc is Some(address) then
+                    if assemblable.address <> pc then
+                        changed := true
+                        a.assemblables[i].address := pc
+                    pc := Some(wrapped(address + byteSize(a, assemblable)))
+                else
+                    return Err("{where(assemblable)}Cannot assemble without an org(...).")
+    if length(outerPcs) > 0 then
+        return Err("A virtual block isn't ended.")
+    return Ok(changed)
+
+procedure addLittleEndian(var data: List[Byte], value: Integer, width: Integer)
+    for i := 0 to width - 1 do
+        add(var data, Byte((value shr (i * 8)) and $FF))
+
+function assembleOperation(
+    a: Assembler,
+    assemblable: Assemblable,
+    operation: Operation,
+    var data: List[Byte],
+): Result[Integer, String]
+    let opcode := selectedOpcode(a, operation)
+    let size := totalBytes(AddressingModes[opcode])
+    add(var data, Byte(opcode))
+    if size = 1 then
+        return Ok(1)
+    var operand := 0
+    if operation.operand is Some(value) and evaluate(a, value) is Some(known) then
+        operand := known
+    else
+        return Err("{where(assemblable)}the operand of {OpcodeName[opcode]} is undefined")
+    if operation.relative then
+        operand := wrapped(operand - (assemblable.address.get() + 2))
+        if operand < -128 or operand > 127 then
+            return Err("{where(assemblable)}branch target is {operand} bytes away, out of range")
+    else
+        let least := if size = 2 then -128 else 0
+        let most := if size = 2 then $FF else $FFFF
+        if operand < least or operand > most then
+            return Err("{where(assemblable)}operand {operand} is out of range")
+    addLittleEndian(var data, operand, width: size - 1)
+    return Ok(size)
+
+function assembleValues(
+    a: Assembler,
+    assemblable: Assemblable,
+    values: Values,
+    var data: List[Byte],
+): Result[Integer, String]
+    let bits := values.width * 8
+    let least := if values.signed then -(1 shl (bits - 1)) else 0
+    let most := (if values.signed then 1 shl (bits - 1) else 1 shl bits) - 1
+    for value in values.values do
+        var number := 0
+        if value is Some(expression) then
+            if evaluate(a, expression) is Some(known) then
+                { An int32 can't hold the top half of the unsigned range. }
+                number := if bits = 32 and not values.signed then known and $FFFFFFFF else known
+            else
+                return Err("{where(assemblable)}a value is undefined")
+            if number < least or number > most then
+                return Err("{where(assemblable)}value {number} is out of range {least}..{most}")
+        addLittleEndian(var data, number, width: values.width)
+    return Ok(values.width * length(values.values))
+
+{ The result is the number of bytes added. }
+function assembleTo(a: Assembler, assemblable: Assemblable, var data: List[Byte]): Result[Integer, String]
+    let before := length(data)
+    case assemblable.kind of
+        Operation(o): _ := try assembleOperation(a, assemblable, o, var data)
+        Values(v): _ := try assembleValues(a, assemblable, v, var data)
+        Fill(f):
+            for i := 1 to f.amountOfBytes do
+                add(var data, 0)
+        Bytes(b):
+            for x in b.bytes do
+                add(var data, Byte(x and $FF))
+        Words(w):
+            for x in w.words do
+                addLittleEndian(var data, x, width: 2)
+        else: pass
+    return Ok(length(data) - before)
+
+function generateMachineCode(a: Assembler): Result[List[Segment], String]
+    var segments: List[Segment] := []
+    var virtualDepth := 0
+    var start: Option[Integer] := None
+    var data: List[Byte] := []
+    for assemblable in a.assemblables do
+        case assemblable.kind of
+            Org(o):
+                if start is Some(loadAddress) then
+                    add(var segments, Segment(loadAddress: loadAddress, data: data))
+                start := Some(o.address)
+                data := []
+            Virtual(_):
+                inc(var virtualDepth)
+            EndVirtual:
+                dec(var virtualDepth)
+            else:
+                if virtualDepth = 0 and start.isSome() then
+                    _ := try assembleTo(a, assemblable, var data)
+    if start is Some(loadAddress) then
+        add(var segments, Segment(loadAddress: loadAddress, data: data))
+    return Ok(segments)
+
+{ Resolves the addresses and assembles the segments, one per org. Afterwards
+  `symbolValue` gives the addresses of the labels. }
+export function assemble(var a: Assembler): Result[List[Segment], String]
+    var passes := 0
+    while try resolveAddresses(var a) do
+        inc(var passes)
+        if passes = MaxPasses then
+            return Err("Addresses don't settle after {MaxPasses} passes.")
+    return generateMachineCode(a)
+
+test "assemblables built in code"
+    var a := assembler()
+    _ := add(
+        var a,
+        [
+            org($1000),
+            instruction($A9, operand: 15),
+            instruction($8D, operand: symbol("testByte")),
+            instruction(2),
+            label("testByte"),
+            bytes([0]),
+        ],
+    )
+    let segments := assemble(var a).get()
+    assert length(segments) = 1
+    assert segments[0].loadAddress = $1000
+    assert segments[0].data = [$A9, $0F, $8D, $06, $10, $02, $00]
+    assert symbolValue(a, "testByte") = Some($1006)
+
+test "without an org"
+    var a := assembler()
+    _ := add(var a, bytes([1]))
+    assert assemble(var a) = Err("Cannot assemble without an org(...).")
+
+test "undefined values"
+    var a := assembler()
+    _ := add(var a, [org($1000), instruction($AD, operand: symbol("nowhere"))])
+    assert assemble(var a) = Err("the operand of LDA is undefined")
+    var other := assembler()
+    _ := add(var other, [org($1000), values(1, signed: false, values: [Some(symbol("nowhere"))]).get()])
+    assert assemble(var other) = Err("a value is undefined")
+
+test "a symbol is defined once"
+    var a := assembler()
+    _ := add(var a, label("x"))
+    assert add(var a, at(label("x"), sourceLine: 3)) = Err("line 3: Symbol x is already defined.")

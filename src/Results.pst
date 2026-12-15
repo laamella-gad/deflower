@@ -1,0 +1,5 @@
+unit Results
+
+type
+    { What a routine gives that can fail, but has nothing to tell when it doesn't. }
+    export Done = record

@@ -1,0 +1,71 @@
+unit Command
+
+{ The command line. `--help` and README.md describe its arguments. }
+
+uses BuiltIns, Files, Initializer, IO, Look, Runner, Strings, Watchers
+
+const
+    Usage = """
+        Usage: deflower [--verify] [--watch] <file.flo>
+               deflower --init <file> [<part>] [at <address>] [c128]
+               deflower --dump <file> [<options>] <start>-<end>
+               deflower --find <file> [<options>] <address or bytes> [in <start>-<end>]
+               deflower --strings <file> [<options>] [<start>-<end>] [min <n>]
+               deflower --help
+        """
+
+{ Writes the skeleton; false when there is a .flo file already. }
+function initialize(path: String, arguments: List[String]): Result[Boolean, String]
+    var rest := arguments
+    let c128 := length(rest) > 0 and rest[length(rest) - 1] = "c128"
+    if c128 then
+        removeLast(var rest)
+    let taken := try takeImage(path, rest, alone: true)
+    if length(taken.rest) > 0 then
+        return Err("Wrong arguments for --init: {join(arguments, separator: " ")}")
+    return writeSkeleton(path, taken.image, c128)
+
+{ Runs the command line and returns the exit code. `--watch` only returns when
+  interrupted. }
+export function command(args: List[String]): Integer
+    let count := length(args)
+    if count = 1 and (args[0] = "--help" or args[0] = "-h") then
+        write(HelpText)
+        return 0
+    if count >= 2 and args[0] in ["--init", "--dump", "--find", "--strings"] then
+        let rest := for i := 2 to count - 1 do args[i]
+        if args[0] = "--init" then
+            case initialize(args[1], rest) of
+                Ok(written):
+                    return if written then 0 else 1
+                Err(e):
+                    writelnErr(e)
+                    return 2
+        case look(args[0], path: args[1], arguments: rest) of
+            Ok(lines):
+                for line in lines do
+                    writeln(line)
+                return 0
+            Err(e):
+                writelnErr(e)
+                return 2
+    var verifying := false
+    var watching := false
+    var paths: List[String] := []
+    for arg in args do
+        case arg of
+            "--verify": verifying := true
+            "--watch": watching := true
+            else: add(var paths, arg)
+    if length(paths) <> 1 or startsWith(paths[0], prefix: "-") then
+        writeErr(Usage)
+        return 2
+    let path := paths[0]
+    if not isFile(path) then
+        writelnErr("No such file: {path}")
+        return 2
+    if watching then
+        watch(path, verifying)
+    var files: List[String] := []
+    let outcome := run(path, verifying, keepOnError: false, files: var files)
+    return if outcome = Outcome.Fine then 0 else 1

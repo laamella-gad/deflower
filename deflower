@@ -1,9 +1,11 @@
 #!/bin/sh
 # Runs deflower, e.g. ./deflower --verify tests/resources/squirm/squirm.flo
-# Builds bin/deflower first when it is missing or a source is newer.
+# Builds bin/deflower first when it is missing or a source is newer. PST is the Pasthon compiler.
 dir=$(cd "$(dirname "$0")" && pwd)
 bin="$dir/bin/deflower"
-if [ ! -x "$bin" ] || [ -n "$(find "$dir/src" "$dir/mpu6502/src" "$dir/deflower.nimble" "$dir/config.nims" -newer "$bin" -type f | head -n 1)" ]; then
-    nim c -d:release --hints:off --warnings:off -o:"$bin" "$dir/src/deflower.nim" >&2 || exit 2
+if [ ! -x "$bin" ] || [ -n "$(find "$dir/Deflower.pst" "$dir/src" "$dir/mpu6502" -name '*.pst' -newer "$bin" | head -n 1)" ]; then
+    pst=${PST:-$(command -v pst || echo "$dir/../turbo_pasthon/build/pst")}
+    mkdir -p "$dir/bin"
+    (cd "$dir" && "$pst" build Deflower.pst --unchecked -o "$bin") >&2 || exit 2
 fi
 exec "$bin" "$@"

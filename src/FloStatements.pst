@@ -1,0 +1,316 @@
+unit FloStatements
+
+{ The statements of a .flo file, one per line, from the parse tree of the parser that
+  Lindeboom generates from flo/flo.ldb (`tools/flo.sh`). README.md describes the format. }
+
+uses (
+    FloParser from "flo", FloTree from "flo", LindeboomDiagnostics from "flo/lindeboomRuntime",
+    LindeboomParser from "flo/lindeboomRuntime", Strings, Subjects
+)
+
+type
+    { The size of a data type. }
+    export Size = record
+        export amount: Integer := 1
+        { Whether an amount was given. }
+        export counted: Boolean := false
+        export terminator: Integer := -1
+        export lengthByte: Boolean := false
+
+    { A data type, or `code`. }
+    export TypeSpec = record
+        export code: Boolean
+        export dataType: DataType
+        export size: Size
+
+    export RawParameter = record
+        export spec: TypeSpec
+        export name: String
+
+    export CommentLine = record
+        export text: String
+
+    export DeflowerLine = record
+        export image: ImageFile
+
+    export LoadLine = record
+        export image: ImageFile
+
+    export IncludeLine = record
+        export file: String
+
+    export AnnotationLine = record
+        export address: Integer
+        export addressEnd: Integer := -1
+        export virtual: Boolean := false
+        export banked: Boolean := false
+        export selfMod: Boolean := false
+        export spec: Option[TypeSpec] := None
+        export name: String := ""
+        export parameters: Option[List[RawParameter]] := None
+        export noReturn: Boolean := false
+        export exportFile: String := ""
+        export opensBlock: Boolean := false
+
+    export BlockEnd = record
+
+    export StatementContent = (CommentLine | DeflowerLine | LoadLine | IncludeLine | AnnotationLine | BlockEnd)
+
+    export Statement = record
+        export line: Integer
+        export content: StatementContent
+
+    { A message for a line. }
+    Problem = record
+        pos: SourcePos
+        message: String
+
+const
+    DataTypes = dataTypes()
+    { The parts a message can expect, in the order of a line. }
+    PartOrder = [
+        "an address", "deflower", "load", "include", "'}'", "a range", "at", "'-'", "virtual", "banked", "selfmod",
+        "a type", "a size", "a label", "parameters", "noreturn", "export", "a file name", "'\{'", "a number", "until",
+        "lengthbyte", "'*'", "'+'", "']'", "','", "')'", "a comment", "the end of the line",
+    ]
+    LargestNumber = $FFFFFFFF
+    LargestSize = $7FFFFFFF
+
+function dataTypes(): Map[String, DataType]
+    var types: Map[String, DataType] := [:]
+    for dataType in DataType do
+        if dataType <> DataType.Unknown then
+            types[name(dataType)] := dataType
+    return types
+
+{ Building a statement from the parse tree of a line. }
+
+function number(n: FloNode): Result[Integer, String]
+    let text := text(n)
+    let digits := replace(text, target: "$", replacement: "")
+    let value := parseInteger(digits, base: if digits = text then 10 else 16)
+    if value is Ok(v) and v <= LargestNumber then
+        return Ok(v)
+    return Err("the number {text} is too large")
+
+{ A count like 40*21+3: `*` binds tighter than `+`. }
+function count(n: FloNode): Result[Size, String]
+    var sum := 0
+    var product := 1
+    for son in n.sons do
+        if son.kind = FloNodeKind.Number then
+            product := product * try number(son)
+            if product > LargestSize then
+                return Err("the size is too large")
+        else if isToken(son, FloTokenKind.Plus) then
+            sum := sum + product
+            product := 1
+    return Ok(Size(amount: sum + product, counted: true))
+
+function typeSpec(dataType: FloNode): Result[TypeSpec, String]
+    let name := text(dataType.sons[0])
+    var size := Size()
+    for son in dataType.sons do
+        case son.kind of
+            Until: size := Size(terminator: try number(terminator(son)))
+            LengthByte: size := Size(lengthByte: true)
+            Count: size := try count(son)
+            else: continue
+    return Ok(TypeSpec(
+        code: name = "code",
+        dataType: getOr(DataTypes, name, default: DataType.Unknown),
+        size: size,
+    ))
+
+function labelText(n: FloNode): String
+    return if label(n) is Some(name) then text(name) else ""
+
+{ Sizes the part a file loads by a type, as a data line. }
+procedure sizePart(var image: ImageFile, spec: TypeSpec)
+    if spec.code then
+        image.problem := "a part of a file is sized by a data type, not code"
+    else if spec.size.terminator <> -1 or spec.size.lengthByte then
+        image.problem := "a part of a file is sized by a count, not until or lengthbyte"
+    else if image.last = -1 then
+        image.last := image.first + spec.size.amount * sizeInBytes(spec.dataType)
+    else if spec.size.counted then
+        image.problem := "a part of a file has an end or a size, not both"
+
+function image(n: FloNode): Result[ImageFile, String]
+    var image := ImageFile(name: text(file(n)))
+    if part(n) is Some(place) then
+        image.first := try number(start(place))
+        if end(place) is Some(finish) then
+            image.last := try number(finish)
+        if size(n) is Some(dataType) then
+            sizePart(var image, try typeSpec(dataType))
+    if address(n) is Some(at) then
+        image.address := try number(at)
+    return Ok(image)
+
+function annotationLine(n: FloNode): Result[AnnotationLine, String]
+    let place := at(n)
+    var line := AnnotationLine(address: try number(start(place)))
+    if end(place) is Some(finish) then
+        line.addressEnd := try number(finish)
+    line.virtual := has(n, FloTokenKind.Virtual)
+    line.banked := has(n, FloTokenKind.Banked)
+    line.selfMod := has(n, FloTokenKind.Selfmod)
+    line.noReturn := has(n, FloTokenKind.Noreturn)
+    line.opensBlock := has(n, FloTokenKind.LBrace)
+    if typePart(n) is Some(dataType) then
+        line.spec := Some(try typeSpec(dataType))
+    line.name := labelText(n)
+    if exportFile(n) is Some(file) then
+        line.exportFile := text(file)
+    for son in n.sons do
+        if son.kind = FloNodeKind.Parameters then
+            var list: List[RawParameter] := []
+            for parameter in son.sons do
+                if parameter.kind = FloNodeKind.Parameter then
+                    let spec := try typeSpec(parameter.sons[0])
+                    add(var list, RawParameter(spec: spec, name: labelText(parameter)))
+            line.parameters := Some(list)
+    return Ok(line)
+
+{ The statement of a statement node, or `None` for a blank line. }
+function build(n: FloNode): Result[Option[StatementContent], String]
+    var content: StatementContent := BlockEnd
+    case n.kind of
+        Blank:
+            if tokenSon(n, FloTokenKind.COMMENT) is Some(comment) then
+                let text := slice(text(comment), 1, byteLength(text(comment)))
+                let start := if startsWith(text, prefix: " ") then 1 else 0
+                content := CommentLine(text: slice(text, start, byteLength(text)))
+            else
+                return Ok(None)
+        Deflower: content := DeflowerLine(image: try image(n.sons[1]))
+        Load: content := LoadLine(image: try image(n.sons[1]))
+        Include: content := IncludeLine(file: text(file(n)))
+        EndBlock: content := BlockEnd
+        else: content := try annotationLine(n.sons[0])
+    return Ok(Some(content))
+
+{ Messages. }
+
+{ What a token kind is called in a message, or "" when it isn't worth mentioning there.
+  Parameters and noreturn only are on a code line. }
+function partName(kind: FloTokenKind, expected: List[FloTokenKind], codeLine: Boolean): String
+    let lineStart := FloTokenKind.Deflower in expected
+    let place := Integer(kind)
+    if place >= Integer(FloTokenKind.Screencode) and place <= Integer(FloTokenKind.Code) then
+        return "a type"
+    return case kind of
+        EOF: ""
+        LBracket: "a size"
+        LParen: if codeLine then "parameters" else ""
+        Noreturn: if codeLine then "noreturn" else ""
+        HEX, INT: if lineStart then "an address" else if FloTokenKind.At in expected then "a range" else "a number"
+        ID: if expected = [FloTokenKind.ID] then "a file name" else "a label"
+        { A blank or comment line is no fix for a line that starts wrong. }
+        COMMENT: if lineStart then "" else "a comment"
+        NL: if lineStart then "" else "the end of the line"
+        { The words of the load line can be labels too. }
+        Load, At: if FloTokenKind.ID in expected then "a label" else lowerCase("{kind}")
+        Deflower, Include, Virtual, Banked, Selfmod, Export, Until, Lengthbyte: lowerCase("{kind}")
+        else: FloNames.tokens[Integer(kind)]
+
+{ "expected a type, a label or the end of the line, found 'x'". }
+function describe(e: SyntaxError, lines: List[String]): String
+    if not e.hasToken then
+        var text := replace(e.text, target: "\n", replacement: "\\n")
+        text := replace(text, target: "\r", replacement: "\\r")
+        return "unexpected '{replace(text, target: "\t", replacement: "\\t")}'"
+    let expected := for kind in e.expected do FloTokenKind(kind)
+    let before := join(for c in take(chars(lines[e.pos.line - 1]), e.pos.column - 1) do "{c}")
+    let codeLine := "code" in split(replace(before, target: "\t", replacement: " "), separator: " ")
+    var names: Set[String] := []
+    for kind in expected do
+        add(var names, partName(kind, expected, codeLine))
+    let parts := for part in PartOrder do if part in names then part else continue
+    let last := length(parts) - 1
+    let list := (
+        if last = 0 then parts[0] else "{join(for i := 0 to last - 1 do parts[i], separator: ", ")} or {parts[last]}"
+    )
+    let found := case FloTokenKind(e.found) of
+        NL: "the end of the line"
+        EOF: "the end of the file"
+        else: "'{e.text}'"
+    return "expected {list}, found {found}"
+
+{ The first message of each line, in order, as "line N: ...". }
+function firstPerLine(problems: List[Problem]): List[String]
+    sort(var problems, key: x => x.pos)
+    var messages: List[String] := []
+    var lastLine := 0
+    for problem in problems do
+        if problem.pos.line <> lastLine then
+            add(var messages, "line {problem.pos.line}: {problem.message}")
+            lastLine := problem.pos.line
+    return messages
+
+{ The statements of a .flo text, or the first problem of each line that has one. }
+export function parseFlo(text: String): Result[List[Statement], List[String]]
+    { Every line ends with a newline; the last one may lack it. }
+    let ended := text = "" or endsWith(text, suffix: "\n") or endsWith(text, suffix: "\r")
+    let source := if ended then text else "{text}\n"
+    let lines := split(source, separator: "\n")
+    let parsed := parseFile(source)
+    var problems: List[Problem] := []
+    for d in parsed.diagnostics.items do
+        if d.severity = Severity.Error then
+            let message := if d.syntax is Some(e) then describe(e, lines) else d.message
+            add(var problems, Problem(pos: d.pos, message: message))
+    if length(problems) > 0 then
+        return Err(firstPerLine(problems))
+    var statements: List[Statement] := []
+    for n in parsed.tree.sons do
+        if n.kind <> FloNodeKind.Token then
+            case build(n) of
+                Ok(found):
+                    if found is Some(content) then
+                        add(var statements, Statement(line: pos(n).line, content: content))
+                Err(message):
+                    add(var problems, Problem(pos: pos(n), message: message))
+    if length(problems) > 0 then
+        return Err(firstPerLine(problems))
+    return Ok(statements)
+
+test "an annotation line"
+    let text := "; note\n$c000-$c010 virtual word[2*3+1] load export a.bin\n"
+    let statements := parseFlo(text).get()
+    assert length(statements) = 2
+    assert statements[1].line = 2
+    if statements[0].content is CommentLine(c) then
+        assert c.text = "note"
+    else
+        assert false
+    if statements[1].content is AnnotationLine(line) then
+        assert line.address = $C000 and line.addressEnd = $C010 and line.virtual
+        assert line.name = "load" and line.exportFile = "a.bin"
+        assert line.spec.get().size.amount = 7
+    else
+        assert false
+
+test "one message per line"
+    case parseFlo("$c000 byte[3 *] x\n$c000 a b\n~~\n$c000 code (byte x y)") of
+        Ok(_): assert false
+        Err(messages):
+            assert messages = [
+                "line 1: expected a number, found ']'",
+                "line 2: expected export, '\{' or the end of the line, found 'b'",
+                "line 3: unexpected '~'",
+                "line 4: expected ',' or ')', found 'y'",
+            ]
+
+test "a number has a limit"
+    if parseFlo("$123456789 code x") is Err(messages) then
+        assert messages = ["line 1: the number $123456789 is too large"]
+    else
+        assert false
+
+{ A .flo file's last line needn't end with a newline. }
+test "the last line without a newline"
+    for lastLine in ["$c004 byte data", "; a comment"] do
+        let text := "deflower test.prg\n$c000 code start\n{lastLine}"
+        assert parseFlo(text) = parseFlo("{text}\n")

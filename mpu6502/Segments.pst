@@ -1,0 +1,20 @@
+unit Segments
+
+{ A run of assembled bytes and the address they load at. }
+
+uses Strings
+
+type
+    export Segment = record
+        export loadAddress: Integer
+        export data: List[Byte]
+
+{ "$1000 A9 0F ". }
+export function toString(segment: Segment): String
+    var text := "${hexText(segment.loadAddress, digits: 4)} "
+    for b in segment.data do
+        text := "{text}{hexText(Integer(b), digits: 2)} "
+    return text
+
+test "as text"
+    assert toString(Segment(loadAddress: $1000, data: [$A9, $0F])) = "$1000 A9 0F "

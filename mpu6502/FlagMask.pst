@@ -1,0 +1,16 @@
+unit FlagMask
+
+{ The flags' bits in the status register, as the Java `FlagMask` has them: use them
+  qualified, `FlagMask.Carry`. }
+
+const
+    export Negative = $80
+    export Overflow = $40
+    export Break = $10
+    export Decimal = $08
+    export Interrupt = $04
+    export Zero = $02
+    export Carry = $01
+
+test "the masks are those of Specification"
+    assert Negative = $80 and Carry = 1

@@ -1,0 +1,97 @@
+unit MemoryMap
+
+{ What covers each part of memory, for out/<binary>.map: one line per code run, array and
+  gap. }
+
+uses Hex, Subjects
+
+type
+    { Loaded memory no area covers, the end exclusive. }
+    export Gap = record
+        export start: Integer
+        export finish: Integer
+
+{ Whether loaded memory has no area. An included virtual area dropped as unused still covers
+  its memory. }
+function isGap(subject: Subject, address: Integer): Boolean
+    let location := subject.memory[address]
+    return location.loaded and location.area.isNone() and not location.droppedVirtual
+
+export function rangeText(start, finish: Integer): String
+    return "{asHexWord(start)}-{asHexWord(finish)}"
+
+function startsRoutine(subject: Subject, address: Integer): Boolean
+    return if subject.memory[address].label is Some(label) then not label.local else false
+
+{ Whether an instruction that doesn't start a routine starts at the address. }
+function continuesCode(subject: Subject, address: Integer): Boolean
+    return subject.instructionAt(address).isSome() and not subject.startsRoutine(address)
+
+{ Whether the element `count` places after `first` starts at the address. }
+function continuesArray(
+    subject: Subject,
+    first: Area,
+    count: Integer,
+    address: Integer,
+): Boolean
+    if subject.areaStartingAt(address) is Some(next) then
+        return (
+            next.virtual = first.virtual
+            and next.exported = first.exported
+            and first.isInSameArray(Some(next), first.indexInArray + count)
+        )
+    return false
+
+function arrayText(area: Area, count: Integer): String
+    let virtual := if area.virtual then "virtual " else ""
+    let typeName := if area.dataType = DataType.Unknown then "untyped" else name(area.dataType)
+    let size := if count > 1 then "[{count}]" else ""
+    let exported := if area.exported is Some(region) then " export {region.fileName}" else ""
+    return "{virtual}{typeName}{size}{exported}"
+
+function labelText(name: String): String
+    return if name = "" then "" else " {name}"
+
+export function mapLines(subject: Subject): List[String]
+    var lines: List[String] := []
+    var address := 0
+    while address < MemorySize do
+        let start := address
+        if subject.peek(address) is Some(first) then
+            address := first.address + first.size
+            if first.isInstruction() then
+                while subject.continuesCode(address) do
+                    inc(var address, subject.peek(address).get().size)
+                add(
+                    var lines,
+                    "{rangeText(start, address)} code{labelText(subject.labelName(start))}",
+                )
+            else
+                var count := 1
+                while subject.continuesArray(first, count, address: address) do
+                    inc(var count)
+                    inc(var address, first.size)
+                let label := labelText(subject.labelFor(first, first.address))
+                add(
+                    var lines,
+                    "{rangeText(first.address, address)} {arrayText(first, count)}{label}",
+                )
+        else
+            let gap := subject.isGap(address)
+            while (address < MemorySize and subject.peek(address).isNone() and subject.isGap(address) = gap) do
+                inc(var address)
+            if gap then
+                add(var lines, "{rangeText(start, address)} gap")
+    return lines
+
+export function gaps(subject: Subject): List[Gap]
+    var found: List[Gap] := []
+    var address := 0
+    while address < MemorySize do
+        let start := address
+        while address < MemorySize and subject.isGap(address) do
+            inc(var address)
+        if address > start then
+            add(var found, Gap(start: start, finish: address))
+        inc(var address)
+    return found

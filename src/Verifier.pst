@@ -1,0 +1,65 @@
+unit Verifier
+
+{ Checks a written .asm against the image it came from: reassembles it and reports the
+  differing bytes and the gaps. }
+
+uses Disk, Hex, MemoryMap, Paths, Segments from "../mpu6502", SourceParser from "../mpu6502", Strings, Subjects
+
+type
+    export Report = record
+        export lines: List[String]
+        { Every emitted byte equals the image and there are no gaps. }
+        export fine: Boolean
+
+const
+    ShownDifferences = 10
+
+{ `name` is what the report calls the file. }
+export function verify(subject: Subject, asmFile: String, name: String): Report
+    var segments: List[Segment] := []
+    case readText(asmFile) of
+        Err(e):
+            return Report(lines: ["Verify {name}: doesn't reassemble: {e}"], fine: false)
+        Ok(source):
+            case assemble(source, files: filesIn(dirName(asmFile))) of
+                Ok(s): segments := s
+                Err(e):
+                    return Report(
+                        lines: ["Verify {name}: doesn't reassemble: {e}"],
+                        fine: false,
+                    )
+    var emitted := 0
+    var differences: List[String] := []
+    for segment in segments do
+        for i := 0 to length(segment.data) - 1 do
+            let address := segment.loadAddress + i
+            let got := Integer(segment.data[i])
+            inc(var emitted)
+            if not subject.isLoaded(address) then
+                add(
+                    var differences,
+                    "differ {asHexWord(address)} expected nothing got {asHexByte(got)}",
+                )
+            else if subject.byteAt(address) <> got then
+                let expected := asHexByte(subject.byteAt(address))
+                add(
+                    var differences,
+                    "differ {asHexWord(address)} expected {expected} got {asHexByte(got)}",
+                )
+    var virtual := 0
+    for address := 0 to MemorySize - 1 do
+        if subject.isVirtualAt(address) or subject.memory[address].droppedVirtual then
+            inc(var virtual)
+    let gaps := gaps(subject)
+    let count := length(differences)
+    let gapText := if length(gaps) = 1 then "1 gap" else "{length(gaps)} gaps"
+    var lines := [
+        "Verify {name}: {emitted} bytes emitted, {count} differ, {virtual} virtual, {gapText}",
+    ]
+    for i := 0 to min(count, ShownDifferences) - 1 do
+        add(var lines, differences[i])
+    if count > ShownDifferences then
+        add(var lines, "... {count - ShownDifferences} more differ")
+    for gap in gaps do
+        add(var lines, "gap {rangeText(gap.start, gap.finish)}")
+    return Report(lines: lines, fine: count = 0 and length(gaps) = 0)

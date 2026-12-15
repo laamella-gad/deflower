@@ -1,0 +1,856 @@
+unit SourceParser
+
+{ Assembles source text, in a subset of 64tass's syntax:
+
+  - One statement per line. A `;` starts a comment.
+  - `*=address` starts a segment at the address.
+  - A label is a name followed by `:`, or a name at the start of the line that isn't a
+    mnemonic. An instruction or directive can follow it on the same line.
+  - `name = value` defines a name for a value.
+  - Instructions: every opcode in every addressing mode, the illegal ones too. Zero page is
+    used when the operand is below $100, unless it is prefixed with `@w`.
+  - Values: `$hex`, `%binary`, decimal, `'c'` and names, combined with `+` and `-`, and
+    prefixed with `<` (low byte), `>` (high byte) or `-`.
+  - Directives: `.byte`, `.word`, `.addr`, `.long`, `.dword`, their signed counterparts
+    `.char`, `.sint`, `.lint`, `.dint`, and `.rta` (an address minus one), where `?`
+    reserves a value; `.fill count[, value]`; `.text`, `.null` (adds a 0) and `.ptext` (adds
+    the length in front), with strings encoded by `.enc "none"` or `.enc "screen"`
+    (Commodore screen codes); `.virtual address` ... `.endv`; and
+    `.binary "file"[, offset[, length]]`. }
+
+uses Assemblers, Segments, Specification, Strings
+
+type
+    { Gives the contents of a file that `.binary` names, or `None` when there is none. }
+    export BinaryFiles = function(String): Option[List[Byte]]
+
+    { What a step of the parser gives that has nothing to tell. }
+    Done = record
+
+    SourceParser = record
+        assembler: Assembler
+        files: BinaryFiles
+        { The line each name was first used on. }
+        references: Map[String, Integer]
+        encoding: String := "none"
+        lineNumber: Integer := 0
+        line: List[Char]
+        position: Integer := 0
+
+    ModeOpcodes = Map[AddressingMode, Integer]
+
+const
+    { 64tass's other names for illegal opcodes. }
+    Aliases = [
+        "isb": "isc",
+        "ins": "isc",
+        "asr": "alr",
+        "sbx": "axs",
+        "sha": "ahx",
+        "shs": "tas",
+        "ane": "xaa",
+        "lds": "las",
+        "dcm": "dcp",
+        "lse": "sre",
+    ]
+    OpcodesByName = opcodesByName()
+    AssembledOpcodes = assembledOpcodes()
+
+{ Some mnemonics have several opcodes in one mode (`sbc #` is $e9 and $eb, and `nop` has
+  many): the legal one is used, else the lowest. }
+function opcodesByName(): Map[String, ModeOpcodes]
+    var all: Map[String, ModeOpcodes] := [:]
+    for opcode := 0 to 255 do
+        let name := lowerCase(OpcodeName[opcode])
+        if not (name in all) then
+            all[name] := [:]
+        let mode := sourceMode(opcode)
+        if get(all[name], mode) is Some(known) then
+            if Illegal[known] and not Illegal[opcode] then
+                all[name][mode] := opcode
+        else
+            all[name][mode] := opcode
+    return all
+
+function assembledOpcodes(): List[Integer]
+    return for opcode := 0 to 255 do OpcodesByName[lowerCase(OpcodeName[opcode])][sourceMode(opcode)]
+
+{ A jam is written without an operand. }
+function sourceMode(opcode: Integer): AddressingMode
+    let mode := AddressingModes[opcode]
+    return if mode = AddressingMode.Jam then AddressingMode.None else mode
+
+{ The opcode that the mnemonic and mode of `opcode` assemble to: `opcode` itself, unless
+  another one does the same and wins, as $e9 does over $eb for `sbc #`. }
+export function assembledOpcode(opcode: Integer): Integer
+    return AssembledOpcodes[opcode]
+
+function opcodesOf(mnemonic: String): Option[ModeOpcodes]
+    let name := lowerCase(mnemonic)
+    return get(OpcodesByName, getOr(Aliases, name, default: name))
+
+function opcodeFor(mnemonic: String, mode: AddressingMode): Option[Integer]
+    return get(try opcodesOf(mnemonic), mode)
+
+{ White space as Java has it, which the messages of the first version came from. }
+function isSpace(c: Char): Boolean
+    return case Integer(c) of
+        $09..$0D, $1C..$20, $1680, $2000..$2006, $2008..$200A, $2028, $2029, $205F, $3000: true
+        else: false
+
+function digitValue(c: Char): Integer
+    return case c of
+        '0'..'9': Integer(c) - Integer('0')
+        'a'..'z': Integer(c) - Integer('a') + 10
+        'A'..'Z': Integer(c) - Integer('A') + 10
+        else: 99
+
+function isBlank(line: List[Char], start: Integer): Boolean
+    for i := start to length(line) - 1 do
+        if not isSpace(line[i]) then
+            return false
+    return true
+
+{ The line up to the first `;` outside a string or character literal. }
+function withoutComment(text: String): List[Char]
+    let line := collect(chars(text))
+    var kept: List[Char] := []
+    var inString := false
+    var literalEnd := -1
+    for i := 0 to length(line) - 1 do
+        let c := line[i]
+        if i > literalEnd then
+            if c = '"' then
+                inString := not inString
+            else if not inString and c = '\'' and i + 2 < length(line) and line[i + 2] = '\'' then
+                literalEnd := i + 2
+            else if not inString and c = ';' then
+                return kept
+        add(var kept, c)
+    return kept
+
+{ Reading a line. }
+
+function failure(p: SourceParser, message: String): String
+    return "line {p.lineNumber}: {message}"
+
+function rest(p: SourceParser, start: Integer): String
+    return join(for i := start to length(p.line) - 1 do "{p.line[i]}")
+
+function atEnd(p: SourceParser): Boolean
+    return p.position >= length(p.line)
+
+function peek(p: SourceParser): Char
+    return if p.atEnd() then '\0' else p.line[p.position]
+
+{ Whether `c` comes next; moves past it. }
+function accept(var p: SourceParser, c: Char): Boolean
+    if p.peek() <> c then
+        return false
+    inc(var p.position)
+    return true
+
+procedure skipSpaces(var p: SourceParser)
+    while not p.atEnd() and isSpace(p.peek()) do
+        inc(var p.position)
+
+function acceptAfterSpaces(var p: SourceParser, c: Char): Boolean
+    skipSpaces(var p)
+    return accept(var p, c)
+
+function expect(var p: SourceParser, c: Char): Result[Done, String]
+    if not accept(var p, c) then
+        return Err(p.failure("expected '{c}' at '{p.rest(p.position)}'"))
+    return Ok(Done)
+
+function expectEnd(var p: SourceParser): Result[Done, String]
+    skipSpaces(var p)
+    if not p.atEnd() then
+        return Err(p.failure("unexpected '{p.rest(p.position)}'"))
+    return Ok(Done)
+
+function identifier(var p: SourceParser): Result[String, String]
+    let start := p.position
+    var name: List[String] := []
+    while not p.atEnd() and (isLetterOrDigit(p.peek()) or p.peek() = '_') do
+        add(var name, "{p.peek()}")
+        inc(var p.position)
+    if length(name) = 0 or isDigit(p.line[start]) then
+        return Err(p.failure("expected a name at '{p.rest(start)}'"))
+    return Ok(join(name))
+
+{ The parser checks that a name is new, so this doesn't fail. }
+procedure add(var p: SourceParser, kind: AssemblableKind)
+    _ := add(var p.assembler, Assemblable(kind: kind, sourceLine: p.lineNumber))
+
+function checkNew(p: SourceParser, name: String): Result[Done, String]
+    if p.assembler.isDefined(name) then
+        return Err(p.failure("{name} is already defined"))
+    return Ok(Done)
+
+{ Values. }
+
+{ The byte for a character in a string. "screen" maps `@A-Z[\]^_` to $00-$1F, the space to
+  `?` to themselves, and `` `a-z\{|}~ `` to $40-$5E. }
+function encoded(p: SourceParser, c: Char): Result[Integer, String]
+    let code := Integer(c)
+    if p.encoding = "screen" then
+        case code of
+            $20..$3F: return Ok(code)
+            $40..$5F: return Ok(code - $40)
+            $60..$7E: return Ok(code - $20)
+            else: return Err(p.failure("character {c} has no screen code"))
+    if code > $FF then
+        return Err(p.failure("character {c} doesn't fit in a byte"))
+    return Ok(code)
+
+function number(var p: SourceParser, base: Integer): Result[Integer, String]
+    let start := p.position
+    var value := 0
+    var tooLong := false
+    while not p.atEnd() and digitValue(p.peek()) < base do
+        let digit := digitValue(p.peek())
+        { Java's Long.parseLong fails on it before the 32-bit check. }
+        if value > ($7FFF_FFFF_FFFF_FFFF - digit) div base then
+            tooLong := true
+        else
+            value := value * base + digit
+        inc(var p.position)
+    if p.position = start then
+        return Err(p.failure("expected a number at '{p.rest(start)}'"))
+    let digits := join(for i := start to p.position - 1 do "{p.line[i]}")
+    if tooLong then
+        let radix := if base = 10 then "" else " under radix {base}"
+        return Err("For input string: \"{digits}\"{radix}")
+    if value > $FFFFFFFF then
+        return Err(p.failure("number {digits} is larger than 32 bits"))
+    return Ok(wrapped(value))
+
+function term(var p: SourceParser): Result[Value, String]
+    skipSpaces(var p)
+    let c := p.peek()
+    if accept(var p, '<') then
+        return Ok(Unary(operation: UnaryOperator.LowByte, operand: try term(var p)))
+    if accept(var p, '>') then
+        return Ok(Unary(operation: UnaryOperator.HighByte, operand: try term(var p)))
+    if accept(var p, '-') then
+        return Ok(Unary(operation: UnaryOperator.Negative, operand: try term(var p)))
+    if accept(var p, '$') then
+        return Ok(Constant(value: try number(var p, 16)))
+    if accept(var p, '%') then
+        return Ok(Constant(value: try number(var p, 2)))
+    if isDigit(c) then
+        return Ok(Constant(value: try number(var p, 10)))
+    if c = '\'' and p.position + 2 < length(p.line) and p.line[p.position + 2] = '\'' then
+        inc(var p.position, 3)
+        return Ok(Constant(value: try encoded(p, p.line[p.position - 2])))
+    if isLetter(c) or c = '_' then
+        let name := try identifier(var p)
+        if not (name in p.references) then
+            p.references[name] := p.lineNumber
+        return Ok(Symbol(name: name))
+    return Err(p.failure("expected a value at '{p.rest(p.position)}'"))
+
+function expression(var p: SourceParser): Result[Value, String]
+    var value := try term(var p)
+    while true do
+        skipSpaces(var p)
+        let subtract := p.peek() = '-'
+        if not subtract and p.peek() <> '+' then
+            break
+        inc(var p.position)
+        value := Binary(subtract: subtract, left: value, right: try term(var p))
+    return Ok(value)
+
+{ A value that must be known while parsing, like an address for `*=`. }
+function constant(var p: SourceParser): Result[Integer, String]
+    let value := try expression(var p)
+    if evaluate(p.assembler, value) is Some(known) then
+        return Ok(known)
+    return Err(p.failure("the value must be known here"))
+
+function quoted(var p: SourceParser): Result[String, String]
+    _ := try expect(var p, '"')
+    var text: List[String] := []
+    while true do
+        if p.atEnd() then
+            return Err(p.failure("string isn't closed"))
+        let c := p.peek()
+        inc(var p.position)
+        if c = '"' and not accept(var p, '"') then
+            break
+        add(var text, "{c}")
+    return Ok(join(text))
+
+{ Instructions. }
+
+function opcode(p: SourceParser, mnemonic: String, mode: AddressingMode): Result[Integer, String]
+    if opcodeFor(mnemonic, mode) is Some(code) then
+        return Ok(code)
+    return Err(p.failure("{mnemonic} has no {name(mode)} addressing mode"))
+
+function expectIndex(var p: SourceParser, register: String): Result[Done, String]
+    skipSpaces(var p)
+    let index := try identifier(var p)
+    if lowerCase(index) <> register then
+        return Err(p.failure("expected index register {register}, not {index}"))
+    return Ok(Done)
+
+function bareInstruction(var p: SourceParser, mnemonic: String): Result[Done, String]
+    for mode in [AddressingMode.None, AddressingMode.Accumulator] do
+        if opcodeFor(mnemonic, mode) is Some(code) then
+            add(var p, Operation(opcode: code))
+            return Ok(Done)
+    return Err(p.failure("{mnemonic} needs an operand"))
+
+function indirectInstruction(var p: SourceParser, mnemonic: String): Result[Done, String]
+    let operand := try expression(var p)
+    var mode := AddressingMode.Indirect
+    if acceptAfterSpaces(var p, ',') then
+        _ := try expectIndex(var p, "x")
+        skipSpaces(var p)
+        _ := try expect(var p, ')')
+        mode := AddressingMode.IndX
+    else
+        _ := try expect(var p, ')')
+        if acceptAfterSpaces(var p, ',') then
+            _ := try expectIndex(var p, "y")
+            mode := AddressingMode.IndY
+    _ := try expectEnd(var p)
+    let code := try p.opcode(mnemonic, mode)
+    add(var p, Operation(opcode: code, operand: Some(operand)))
+    return Ok(Done)
+
+function instruction(var p: SourceParser, mnemonic: String): Result[Done, String]
+    if opcodesOf(mnemonic).isNone() then
+        return Err(p.failure("unknown mnemonic {mnemonic}"))
+    skipSpaces(var p)
+    if p.atEnd() then
+        return bareInstruction(var p, mnemonic)
+    if accept(var p, '#') then
+        let code := try p.opcode(mnemonic, AddressingMode.Immediate)
+        let operand := try expression(var p)
+        add(var p, Operation(opcode: code, operand: Some(operand)))
+        return expectEnd(var p)
+    if accept(var p, '(') then
+        return indirectInstruction(var p, mnemonic)
+    if p.peek() = 'a' and isBlank(p.line, p.position + 1) then
+        if opcodeFor(mnemonic, AddressingMode.Accumulator) is Some(code) then
+            add(var p, Operation(opcode: code))
+            return Ok(Done)
+    let after := p.position + 2
+    let forceAbsolute := (
+        after < length(p.line)
+        and p.peek() = '@'
+        and p.line[after - 1] = 'w'
+        and isSpace(p.line[after])
+    )
+    if forceAbsolute then
+        p.position := after
+    let operand := try expression(var p)
+    var index := ""
+    if acceptAfterSpaces(var p, ',') then
+        skipSpaces(var p)
+        index := lowerCase(try identifier(var p))
+    _ := try expectEnd(var p)
+    var absolute := AddressingMode.Absolute
+    var zeroPage := AddressingMode.ZeroPage
+    case index of
+        "":
+            if opcodeFor(mnemonic, AddressingMode.Relative) is Some(code) then
+                add(var p, Operation(opcode: code, relative: true, operand: Some(operand)))
+                return Ok(Done)
+        "x":
+            absolute := AddressingMode.AbsoluteX
+            zeroPage := AddressingMode.ZeroPageX
+        "y":
+            absolute := AddressingMode.AbsoluteY
+            zeroPage := AddressingMode.ZeroPageY
+        else:
+            return Err(p.failure("index register must be x or y, not {index}"))
+    var zeroPageOpcode: Option[Integer] := None
+    if not forceAbsolute then
+        zeroPageOpcode := opcodeFor(mnemonic, zeroPage)
+    if opcodeFor(mnemonic, absolute) is Some(code) then
+        add(
+            var p,
+            Operation(opcode: code, zeroPageOpcode: zeroPageOpcode, operand: Some(operand)),
+        )
+    else if zeroPageOpcode is Some(code) then
+        add(var p, Operation(opcode: code, operand: Some(operand)))
+    else
+        return Err(p.failure("{mnemonic} has no {name(absolute)} addressing mode"))
+    return Ok(Done)
+
+{ Directives. }
+
+function values(
+    var p: SourceParser,
+    width: Integer,
+    signed: Boolean := false,
+    returnAddresses: Boolean := false,
+): Result[Done, String]
+    var list: List[Option[Value]] := []
+    while true do
+        if acceptAfterSpaces(var p, '?') then
+            add(var list, None)
+        else
+            let value := try expression(var p)
+            if returnAddresses then
+                let unary: Value := Unary(
+                    operation: UnaryOperator.ReturnAddress,
+                    operand: value,
+                )
+                add(var list, Some(unary))
+            else
+                add(var list, Some(value))
+        if not acceptAfterSpaces(var p, ',') then
+            break
+    add(var p, Values(width: width, signed: signed, values: list))
+    return Ok(Done)
+
+function fill(var p: SourceParser): Result[Done, String]
+    let count := try constant(var p)
+    if acceptAfterSpaces(var p, ',') then
+        let value := try expression(var p)
+        var list: List[Option[Value]] := []
+        for i := 1 to count do
+            add(var list, Some(value))
+        add(var p, Values(width: 1, signed: false, values: list))
+    else
+        add(var p, Fill(amountOfBytes: count))
+    return Ok(Done)
+
+function literal(value: Integer): Option[Value]
+    let constant: Value := Constant(value: value)
+    return Some(constant)
+
+function text(var p: SourceParser, name: String): Result[Done, String]
+    var list: List[Option[Value]] := []
+    while true do
+        skipSpaces(var p)
+        if p.peek() = '"' then
+            for c in try quoted(var p) do
+                let code := try encoded(p, c)
+                if name = "null" and code = 0 then
+                    return Err(p.failure(".null text can't hold a 0"))
+                add(var list, literal(code))
+        else
+            add(var list, Some(try expression(var p)))
+        if not acceptAfterSpaces(var p, ',') then
+            break
+    if name = "null" then
+        add(var list, literal(0))
+    else if name = "ptext" then
+        if length(list) > $FF then
+            return Err(p.failure(".ptext text is longer than 255"))
+        insert(var list, 0, x: literal(length(list)))
+    add(var p, Values(width: 1, signed: false, values: list))
+    return Ok(Done)
+
+function binary(var p: SourceParser): Result[Done, String]
+    let name := try quoted(var p)
+    var offset := 0
+    var size: Option[Integer] := None
+    if acceptAfterSpaces(var p, ',') then
+        offset := try constant(var p)
+        if acceptAfterSpaces(var p, ',') then
+            size := Some(try constant(var p))
+    if p.files(name) is Some(contents) then
+        let total := length(contents)
+        let count := size.getOr(total - offset)
+        if offset < 0 or count < 0 or offset + count > total then
+            return Err(p.failure(
+                "{name} has {total} bytes, too few for offset {offset} and length {count}",
+            ))
+        add(var p, Bytes(bytes: for i := offset to offset + count - 1 do Integer(contents[i])))
+        return Ok(Done)
+    return Err(p.failure("can't read {name}"))
+
+function parseDirective(var p: SourceParser): Result[Done, String]
+    _ := try expect(var p, '.')
+    let name := lowerCase(try identifier(var p))
+    skipSpaces(var p)
+    case name of
+        "byte": _ := try values(var p, 1)
+        "char": _ := try values(var p, 1, signed: true)
+        "word", "addr": _ := try values(var p, 2)
+        "sint": _ := try values(var p, 2, signed: true)
+        "rta": _ := try values(var p, 2, returnAddresses: true)
+        "long": _ := try values(var p, 3)
+        "lint": _ := try values(var p, 3, signed: true)
+        "dword": _ := try values(var p, 4)
+        "dint": _ := try values(var p, 4, signed: true)
+        "fill": _ := try fill(var p)
+        "text", "null", "ptext": _ := try text(var p, name)
+        "enc":
+            p.encoding := try quoted(var p)
+            if p.encoding <> "none" and p.encoding <> "screen" then
+                return Err(p.failure(
+                    "unknown encoding {p.encoding}, only none and screen are known",
+                ))
+        "virtual":
+            let start := try constant(var p)
+            add(var p, Virtual(address: start))
+        "endv", "endvirtual": add(var p, EndVirtual)
+        "binary": _ := try binary(var p)
+        else: return Err(p.failure("unknown directive .{name}"))
+    return expectEnd(var p)
+
+{ What can follow a label on its line. }
+function statement(var p: SourceParser): Result[Done, String]
+    skipSpaces(var p)
+    if p.atEnd() then
+        return Ok(Done)
+    if p.peek() = '.' then
+        return parseDirective(var p)
+    let mnemonic := try identifier(var p)
+    return instruction(var p, mnemonic)
+
+function parseLine(var p: SourceParser, text: String): Result[Done, String]
+    p.line := withoutComment(text)
+    p.position := 0
+    if isBlank(p.line, 0) then
+        return Ok(Done)
+    let atLineStart := not isSpace(p.line[0])
+    if acceptAfterSpaces(var p, '*') then
+        skipSpaces(var p)
+        _ := try expect(var p, '=')
+        let start := try constant(var p)
+        add(var p, Org(address: start))
+        return expectEnd(var p)
+    if p.peek() = '.' then
+        return parseDirective(var p)
+    let name := try identifier(var p)
+    if acceptAfterSpaces(var p, '=') then
+        _ := try p.checkNew(name)
+        let value := try expression(var p)
+        add(var p, Define(name: name, value: value))
+        return expectEnd(var p)
+    let colon := accept(var p, ':')
+    if colon or atLineStart and opcodesOf(name).isNone() then
+        _ := try p.checkNew(name)
+        add(var p, Label(name: Some(name)))
+        return statement(var p)
+    return instruction(var p, name)
+
+function noFiles(name: String): Option[List[Byte]]
+    return None
+
+{ Assembles source text into segments, one per `*=`. `files` gives the contents of a file that
+  `.binary` names. The errors are the Java version's messages. }
+export function assemble(source: String, files: BinaryFiles := noFiles): Result[List[Segment], String]
+    var p := SourceParser(assembler: assembler(), files: files, references: [:], line: [])
+    for line in lines(source) do
+        inc(var p.lineNumber)
+        _ := try parseLine(var p, line)
+    for name, line in p.references do
+        if not p.assembler.isDefined(name) then
+            return Err("line {line}: {name} is not defined")
+    return assemble(var p.assembler)
+
+function hexBytes(source: String): String
+    return case assemble(source) of
+        Err(e): e
+        Ok(segments): join(
+            (for s in segments do "{hexText(s.loadAddress)}:{join(for b in s.data do hexText(Integer(b), digits: 2))}"),
+            separator: " ",
+        )
+
+test "instructions pick their addressing mode"
+    let source := """
+        *=$c000
+        start:  lda #<start
+                sta $12
+                sta @w $12
+                sta table,x
+                lda ($fb), y
+                jmp ($0314)
+                asl a
+                lsr
+                sbc #1
+                bne start
+        table   .byte 1, >start, 'A'
+        """
+    assert hexBytes(source) = "C000:A90085128D12009D15C0B1FB6C14030A4AE901D0EB01C041"
+
+test "data directives"
+    let source := """
+        *=$1000
+            .word -1 + 2, ?
+            .rta $c001
+            .sint -2
+            .dword $ffffffff
+            .enc "screen"
+            .null "ab"
+            .ptext "@A"
+            .fill 2
+            .virtual $10
+        zp: .byte ?
+            .endv
+            lda zp
+        *=$2000
+            .fill 2, zp
+        """
+    assert hexBytes(source) = "1000:0100000000C0FEFFFFFFFFFF4142000200010000A510 2000:1010"
+
+test "errors name their line"
+    assert hexBytes("*=0\n foo") = "line 2: unknown mnemonic foo"
+    assert hexBytes("*=0\n lda nowhere") = "line 2: nowhere is not defined"
+    assert hexBytes("*=0\n .byte 256") = "line 2: value 256 is out of range 0..255"
+    assert hexBytes("a = 1\na = 2") = "line 2: a is already defined"
+    assert hexBytes(" lda #1") = "line 1: Cannot assemble without an org(...)."
+    assert hexBytes("*=0\n .byte $123456789") = "line 2: number 123456789 is larger than 32 bits"
+
+{ Ported from the Nim version's tests. }
+
+function dataFile(name: String): Option[List[Byte]]
+    return if name = "data.bin" then Some([1, 2, 3, 4]) else None
+
+function assembleOne(source: String): List[Integer]
+    let segments := assemble(source, files: dataFile).get()
+    assert length(segments) = 1
+    return for b in segments[0].data do Integer(b)
+
+function errorOf(source: String): String
+    return case assemble(source, files: dataFile) of
+        Ok(_): "no error"
+        Err(e): e
+
+{ The opcode the assembler picks for the mnemonic and addressing mode of this one: the legal
+  one, else the lowest. }
+function canonical(opcode: Integer): Integer
+    var found := -1
+    for other := 0 to 255 do
+        let same := OpcodeName[other] = OpcodeName[opcode] and sourceMode(other) = sourceMode(opcode)
+        if same and (found = -1 or Illegal[found] and not Illegal[other]) then
+            found := other
+    return found
+
+test "addressing modes"
+    let source := """
+        *=$c000
+                nop
+                asl
+                asl a
+                lda #$10
+                lda $10
+                lda $1234
+                lda $10, x
+                lda $1234, x
+                ldx $10, y
+                lda $10, y
+                lda ($10, x)
+                lda ($10), y
+                jmp ($1234)
+        """
+    assert assembleOne(source) = [
+        $EA, $0A, $0A, $A9, $10, $A5, $10, $AD, $34, $12, $B5, $10, $BD, $34, $12, $B6, $10, $B9, $10, $00, $A1, $10,
+        $B1, $10, $6C, $34, $12,
+    ]
+
+test "absolute operand below zero page with prefix"
+    assert assembleOne("*=$c000\n        lda @w $0010\n        sta $10\n") = [$AD, $10, $00, $85, $10]
+
+test "forward reference to zero page shrinks"
+    let source := """
+        *=$c000
+        start:  lda counter
+                jmp start
+        .virtual $10
+        counter:        .byte   ?
+        .endv
+        """
+    assert assembleOne(source) = [$A5, $10, $4C, $00, $C0]
+
+test "branches"
+    let source := """
+        *=$c000
+        back:   bne forward
+                beq back
+        forward:
+                rts
+        """
+    assert assembleOne(source) = [$D0, $02, $F0, $FC, $60]
+
+test "branch out of range"
+    let source := """
+        *=$c000
+                bne far
+                .fill 200
+        far:    rts
+        """
+    assert errorOf(source) = "line 2: branch target is 200 bytes away, out of range"
+
+test "illegal opcodes and aliases"
+    let source := """
+        *=$c000
+                sbc #1
+                isc $10
+                isb $10
+                asr #$0f
+                jam
+                nop #1
+        """
+    assert assembleOne(source) = [$E9, $01, $E7, $10, $E7, $10, $4B, $0F, $02, $80, $01]
+
+test "the opcode a duplicate assembles to"
+    assert assembledOpcode($E9) = $E9
+    assert assembledOpcode($EB) = $E9
+    assert assembledOpcode($1A) = $EA
+    assert assembledOpcode($0A) = $0A
+    assert assembledOpcode($12) = $02
+    for opcode := 0 to 255 do
+        assert assembledOpcode(opcode) = canonical(opcode)
+
+{ Every opcode that is the one chosen for its mnemonic and addressing mode assembles back to
+  itself. }
+test "every opcode"
+    for opcode := 0 to 255 do
+        let operand := case AddressingModes[opcode] of
+            None, Jam, Accumulator: ""
+            IndX: "($12, x)"
+            IndY: "($12), y"
+            ZeroPage: "$12"
+            ZeroPageX: "$12, x"
+            ZeroPageY: "$12, y"
+            Immediate: "#$12"
+            Absolute: "$1234"
+            AbsoluteX: "$1234, x"
+            AbsoluteY: "$1234, y"
+            Relative: "here"
+            Indirect: "($1234)"
+        let source := "*=$1000\nhere:\t{lowerCase(OpcodeName[opcode])} {operand}"
+        assert assembleOne(source)[0] = canonical(opcode)
+
+test "data directives, ported"
+    let source := """
+        *=$c000
+        start:  .byte   1, $ff
+                .char   -2, 127
+                .word   $1234
+                .addr   start
+                .sint   -32768
+                .long   $123456
+                .lint   -1
+                .dword  $44332211, $4e08bfb4
+                .dint   -2
+                .fill   2
+                .fill   3, 7
+        """
+    assert assembleOne(source) = [
+        1, $FF, $FE, $7F, $34, $12, $00, $C0, $00, $80, $56, $34, $12, $FF, $FF, $FF, $11, $22, $33, $44, $B4, $BF, $08,
+        $4E, $FE, $FF, $FF, $FF, 0, 0, 7, 7, 7,
+    ]
+
+test "unsigned dword above the int32 range"
+    assert assembleOne("*=$c000\n .dword $fffffffe") = [$FE, $FF, $FF, $FF]
+
+test "return addresses"
+    let source := """
+        *=$c000
+        start:  .rta    start, $1235, ?
+                .rta    0
+        """
+    assert assembleOne(source) = [$FF, $BF, $34, $12, $00, $00, $FF, $FF]
+
+test "value out of range"
+    assert errorOf("*=$c000\n        .byte 256\n") = "line 2: value 256 is out of range 0..255"
+
+test "expressions"
+    let source := """
+        table = $c000
+        *=$c000
+                lda table + $3
+                lda #>table
+                lda #<table + 2
+                lda #'A'
+                .word table - -14
+                .byte %1111, $40 + 2 ; a comment
+        """
+    assert assembleOne(source) = [
+        $AD, $03, $C0, $A9, $C0, $A9, $02, $A9, $41, $0E, $C0, $0F, $42,
+    ]
+
+test "text"
+    let source := """
+        *=$c000
+                .text   "AB", $0d, ";"
+        .enc    "screen"
+                .text   "AB @a]"
+        .enc    "none"
+                .null   "HI"
+                .ptext  "ABC"
+                .text   "q", '"'
+        """
+    assert assembleOne(source) = [
+        $41, $42, $0D, $3B, $01, $02, $20, $00, $41, $1D, $48, $49, 0, 3, $41, $42, $43, $71, $22,
+    ]
+
+test "binary"
+    let source := """
+        *=$c000
+                .binary "data.bin"
+                .binary "data.bin", 2
+                .binary "data.bin", 1, 1
+        """
+    assert assembleOne(source) = [1, 2, 3, 4, 3, 4, 2]
+
+test "segments and virtual blocks"
+    let source := """
+        .virtual $0057
+        pointer:        .word   ?
+        .endv
+
+        *=$1000
+                lda pointer
+        .virtual $d020
+        border: .byte   ?
+        .endv
+                sta border
+        *=$2000
+        label   .byte   1
+        after = label + 1
+                .word   after
+        """
+    let segments := assemble(source).get()
+    assert length(segments) = 2
+    assert segments[0].loadAddress = $1000 and segments[0].data = [$A5, $57, $8D, $20, $D0]
+    assert segments[1].loadAddress = $2000 and segments[1].data = [1, $01, $20]
+
+test "line ends"
+    assert assembleOne("*=$c000\r\n nop\r\n rts\r\n") = [$EA, $60]
+
+test "errors"
+    assert errorOf("*=$c000\n        nop\n        jmp nowhere\n") = "line 3: nowhere is not defined"
+    assert errorOf("*=$c000\n        foo $10\n") = "line 2: unknown mnemonic foo"
+    assert errorOf("*=$c000\ntwice:  nop\ntwice:  nop\n") = "line 3: twice is already defined"
+    assert errorOf("*=$c000\n        jmp #1\n") = "line 2: jmp has no immediate addressing mode"
+    assert errorOf("        .binary \"missing.bin\"\n") = "line 1: can't read missing.bin"
+    assert errorOf("*=$c000\n        .foo\n") = "line 2: unknown directive .foo"
+
+test "more errors"
+    assert errorOf("        nop") = "line 1: Cannot assemble without an org(...)."
+    assert errorOf("*=$c000\n.virtual $10") = "A virtual block isn't ended."
+    assert errorOf("*=$c000\n.endv") = "line 2: End of a virtual block that wasn't started."
+    assert errorOf("*=$c000\n lda $10000") = "line 2: operand 65536 is out of range"
+    assert errorOf("*=$c000\n lda #256") = "line 2: operand 256 is out of range"
+    assert errorOf("*=$c000\n lda $10, z") = "line 2: index register must be x or y, not z"
+    assert errorOf("*=$c000\n lda ($10, y)") = "line 2: expected index register x, not y"
+    assert errorOf("*=$c000\n jmp") = "line 2: jmp needs an operand"
+    assert errorOf("*=$c000\n .byte $123456789") = "line 2: number 123456789 is larger than 32 bits"
+    assert errorOf("*=$c000\n .byte $ffffffffffffffffff") = "For input string: \"ffffffffffffffffff\" under radix 16"
+    assert errorOf("*=$c000\n .byte 99999999999999999999") = "For input string: \"99999999999999999999\""
+    assert errorOf("*=$c000\n .byte \"a") = "line 2: expected a value at '\"a'"
+    assert errorOf("*=$c000\n .text \"a") = "line 2: string isn't closed"
+    assert errorOf("*=$c000\n .enc \"petscii\"") = "line 2: unknown encoding petscii, only none and screen are known"
+    assert errorOf("*=$c000\n .enc \"screen\"\n .text \"é\"") = "line 3: character é has no screen code"
+    assert errorOf("*=$c000\n .text \"€\"") = "line 2: character € doesn't fit in a byte"
+    assert errorOf("*=$c000\n .null \"a\", 0, \"@\"") = "no error"
+    assert errorOf("*=$c000\n .enc \"screen\"\n .null \"@\"") = "line 3: .null text can't hold a 0"
+    assert errorOf("*=$c000\n .binary \"data.bin\", 3, 2") = "line 2: data.bin has 4 bytes, too few for offset 3 and length 2"
+    assert errorOf("*=$c000\n .byte x") = "line 2: x is not defined"
+    assert errorOf("*=$c000\n .byte +") = "line 2: expected a value at '+'"
+    assert errorOf("*=$c000\n *= x\nx = 1") = "line 2: the value must be known here"
+    assert errorOf("*=$c000\n lda #1 2") = "line 2: unexpected '2'"
+    assert errorOf("*=$c000\n 1abc") = "line 2: expected a name at '1abc'"

@@ -1,0 +1,6 @@
+unit RunStates
+
+{ What a step of the processor left it in. }
+
+type
+    export RunState = (Running, Jammed, UnimplementedOpcode)

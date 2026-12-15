@@ -1,0 +1,26 @@
+unit Buses
+
+{ The processor's link to the outside world. `read` and `write` are emulated bus
+  operations, which may have effects (an I/O register); `peek` is for tooling and has none. }
+
+type
+    export Bus = trait
+        function read(var this, address: Integer): Integer
+        procedure write(var this, address: Integer, value: Integer)
+        function peek(this, address: Integer): Integer
+
+{ The little-endian word at `address`, read with two bus reads. The second byte wraps
+  around to $0000 after $FFFF. }
+export function readWord[B: Bus](var bus: B, address: Integer): Integer
+    let lo := read(var bus, address)
+    let hi := read(var bus, (address + 1) and $FFFF)
+    return lo or (hi shl 8)
+
+{ Writes `data` as a little-endian word at `address`. }
+export procedure writeWord[B: Bus](var bus: B, address: Integer, data: Integer)
+    write(var bus, address, value: data and $FF)
+    write(var bus, (address + 1) and $FFFF, value: (data shr 8) and $FF)
+
+{ The little-endian word at `address`, peeked. }
+export function peekWord[B: Bus](bus: B, address: Integer): Integer
+    return peek(bus, address) or (peek(bus, (address + 1) and $FFFF) shl 8)

@@ -1,0 +1,38 @@
+unit Hex
+
+{ Numbers as the output and the messages write them: lower case hex. }
+
+uses Strings
+
+const
+    Digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+
+{ `value`, which isn't negative, with at least this many digits. }
+export function hexDigits(value: Integer, digits: Integer): String
+    requires value >= 0
+    var text := ""
+    while value > 0 or charCount(text) < digits do
+        text := "{Digits[value and $F]}{text}"
+        value := value shr 4
+    return text
+
+export function hex(value: Integer): String
+    return hexDigits(value, digits: 1)
+
+export function asHexByte(value: Integer): String
+    return "${hexDigits(value, digits: 2)}"
+
+{ An address or another 16-bit value. The end of a range can be $10000. }
+export function asHexWord(value: Integer): String
+    return "${hexDigits(value, digits: 4)}"
+
+export function asHexLong(value: Integer): String
+    return "${hexDigits(value, digits: 6)}"
+
+export function asHexDword(value: Integer): String
+    return "${hexDigits(value, digits: 8)}"
+
+test "hex"
+    assert hex(0) = "0" and hex($1F) = "1f"
+    assert asHexWord($A0) = "$00a0" and asHexWord($10000) = "$10000"
+    assert asHexDword($80000000) = "$80000000"

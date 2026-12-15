@@ -1,0 +1,429 @@
+unit Look
+
+{ The tools that look at a .vsf, .prg or .bin file without a .flo file: `--dump`, `--find`
+  and `--strings`. }
+
+uses FloReader, Hex, Loaders, Paths, Snapshots, Strings, Subjects
+
+type
+    { A character set: the character of a byte, or `None` for a control code or graphic. }
+    Decoder = function(Integer): Option[Char]
+
+    { The memory to look at, as `readMemoryImage` gives it, and the range in it. }
+    Search = record
+        memory: List[Integer]
+        start: Integer
+        finish: Integer
+
+    { A file with its options, and the arguments after them. }
+    export ImageArguments = record
+        export image: ImageFile
+        export rest: List[String]
+
+const
+    BytesPerLine = 16
+    { The lower/upper character set from screen code $00 to $3f. }
+    ScreenCodes = collect(chars(
+        "@abcdefghijklmnopqrstuvwxyz[£]↑← !\"#$%&'()*+,-./0123456789:;<=>?",
+    ))
+    { The fewest characters of a text, besides spaces, unless `min` says otherwise. }
+    MinCharacters = 6
+    { The bytes shown of a hit. }
+    Context = 8
+    { The most bytes between the tables of low and high bytes. }
+    MaxTableDistance = 256
+    TypeNames = [
+        "screencode", "ascii", "byte", "word", "long", "dword", "addr", "rta", "sbyte", "sword", "slong", "sdword",
+        "code",
+    ]
+
+{ Numbers and ranges. }
+
+{ A number as in a .flo file: decimal, or hex after a `$`. }
+function number(text: String): Result[Integer, String]
+    let isHex := startsWith(text, prefix: "$")
+    let digits := if isHex then slice(text, 1, byteLength(text)) else text
+    let problem := "For input string: \"{digits}\"{if isHex then " under radix 16" else ""}"
+    let valid := all(chars(digits), if isHex then isHexDigit else isDigit)
+    if digits <> "" and valid then
+        if parseInteger(digits, base: if isHex then 16 else 10) is Ok(value) then
+            if value <= $7FFFFFFF then
+                return Ok(value)
+    return Err(problem)
+
+function isNumber(text: String): Boolean
+    if startsWith(text, prefix: "$") then
+        return byteLength(text) > 1 and all(chars(slice(text, 1, byteLength(text))), isHexDigit)
+    return text <> "" and all(chars(text), isDigit)
+
+{ The bytes in a range as in a .flo file, the end exclusive: $c540-$c560 or 49472-49504. ""
+  is all of memory. }
+function search(memory: List[Integer], range: String): Result[Search, String]
+    if range = "" then
+        return Ok(Search(memory: memory, start: 0, finish: MemorySize))
+    let parts := split(range, separator: "-")
+    if length(parts) <> 2 or not isNumber(parts[0]) or not isNumber(parts[1]) then
+        return Err("Not a range: {range}, expected e.g. $c540-$c560")
+    let start := try number(parts[0])
+    let finish := try number(parts[1])
+    if start >= finish or finish > MemorySize then
+        return Err("Not a range inside $0000-$10000: {range}")
+    return Ok(Search(memory: memory, start: start, finish: finish))
+
+{ Characters. }
+
+function letter(index: Integer): Option[Char]
+    return Some(Char(Integer('A') + index))
+
+{ A PETSCII byte as the lower/upper character set shows it. }
+function petscii(value: Integer): Option[Char]
+    return case value of
+        $20..$3F: Some(ScreenCodes[value])
+        $40..$5F: Some(ScreenCodes[value - $40])
+        $61..$7A, $C1..$DA: letter((value and $1F) - 1)
+        $A0, $E0: Some(' ')
+        else: None
+
+{ A screen code, not reversed, as the lower/upper character set shows it. }
+function screenCode(value: Integer): Option[Char]
+    return case value of
+        $00..$3F: Some(ScreenCodes[value])
+        $41..$5A: letter(value - $41)
+        $60: Some(' ')
+        else: None
+
+{ --dump. }
+
+function trimmedEnd(text: String): String
+    var finish := byteLength(text)
+    while finish > 0 and endsWith(slice(text, 0, finish), suffix: " ") do
+        dec(var finish)
+    return slice(text, 0, finish)
+
+function byteText(value: Integer): String
+    return if value < 0 then ".." else hexDigits(value, digits: 2)
+
+{ 16 bytes a line from the start of the range, then the bytes as PETSCII and as screen
+  codes, reversed ones too. }
+function dump(s: Search): List[String]
+    var lines: List[String] := []
+    for i := 0 to (s.finish - s.start - 1) div BytesPerLine do
+        let line := s.start + i * BytesPerLine
+        var bytes: List[String] := []
+        var left: List[Char] := []
+        var right: List[Char] := []
+        for address := line to line + BytesPerLine - 1 do
+            if address >= s.finish then
+                add(var bytes, "  ")
+                add(var left, ' ')
+                continue
+            let value := s.memory[address]
+            add(var bytes, byteText(value))
+            if value < 0 then
+                add(var left, ' ')
+                add(var right, ' ')
+            else
+                add(var left, petscii(value).getOr('.'))
+                add(var right, screenCode(value and $7F).getOr('.'))
+        let hex := "{hexDigits(line, digits: 4)}: {join(bytes, separator: " ")}"
+        add(var lines, trimmedEnd("{hex}  {text(left)}  {text(right)}"))
+    return lines
+
+function text(characters: List[Char]): String
+    return join(for c in characters do "{c}")
+
+function vicModule(path: String): Result[VicII, String]
+    let snapshot := try readSnapshot(path)
+    if snapshot.vic() is Some(vic) then
+        return Ok(vic)
+    return Err("{path} has no VIC-II module, or one of another version than 1.3")
+
+{ The 64 VIC registers of a snapshot, 16 a line. }
+function dumpRegisters(path: String): Result[List[String], String]
+    let vic := try vicModule(path)
+    var lines: List[String] := []
+    for line := 0 to 3 do
+        let values := for i := 0 to 15 do byteText(vic.registers[line * 16 + i])
+        let address := hexDigits($D000 + line * 16, digits: 4)
+        add(var lines, "{address}: {join(values, separator: " ")}")
+    return Ok(lines)
+
+{ The colour RAM of a snapshot: a line of 40 digits, the low nibbles, for each screen row. }
+function dumpColourRam(path: String): Result[List[String], String]
+    let vic := try vicModule(path)
+    if length(vic.colourRam) = 0 then
+        return Err("{path} has no colour RAM in its VIC-II module")
+    var lines: List[String] := []
+    for row := 0 to 24 do
+        let values := for i := 0 to 39 do hex(Integer(vic.colourRam[row * 40 + i]) and $F)
+        add(var lines, "{hexDigits($D800 + row * 40, digits: 4)}: {join(values)}")
+    return Ok(lines)
+
+{ --find. }
+
+function findNumber(text: String): Result[Integer, String]
+    if number(text) is Ok(value) then
+        return Ok(value)
+    return Err("Not a number: {text}, expected e.g. $c540 or $a9 $00")
+
+{ Whether a pattern's only number is an address: above $ff, or hex with 3 or 4 digits. }
+function isAddress(text: String): Result[Boolean, String]
+    if startsWith(text, prefix: "$") then
+        let size := byteLength(text)
+        return Ok((size = 4 or size = 5) and isNumber(text))
+    return Ok(try findNumber(text) > $FF)
+
+function byteValue(text: String): Result[Integer, String]
+    let value := try findNumber(text)
+    if value > $FF then
+        return Err("Not a byte: {text}, an address is searched for on its own")
+    return Ok(value)
+
+function matches(s: Search, at: Integer, bytes: List[Integer]): Boolean
+    if at + length(bytes) > s.finish then
+        return false
+    for i := 0 to length(bytes) - 1 do
+        if s.memory[at + i] <> bytes[i] then
+            return false
+    return true
+
+{ The address and kind of a hit, which is padded to 6, then the bytes from it on. }
+function hit(s: Search, at: Integer, kind: String): String
+    let bytes := for a := at to min(at + Context, MemorySize) - 1 do byteText(s.memory[a])
+    return "{asHexWord(at)} {kind}{repeated(" ", 6 - charCount(kind))} {join(bytes, separator: " ")}"
+
+function wordBytes(value: Integer): List[Integer]
+    return [value and $FF, value shr 8]
+
+{ Whether the bytes at `low` and `distance` further look like an entry of the same two
+  tables: the high byte is within 1 of `high`. }
+function sameTable(s: Search, low: Integer, distance: Integer, high: Integer): Boolean
+    let at := low + distance
+    if low < s.start or at >= s.finish or s.memory[low] < 0 or s.memory[at] < 0 then
+        return false
+    return max(s.memory[at], high) - min(s.memory[at], high) <= 1
+
+{ The low and the high byte at the same index in two tables 2 to 256 bytes apart (1 is a
+  plain word). A neighbouring pair has to look like an entry of the same tables, or any low
+  byte with the high byte somewhere after it would match. A table of high bytes often repeats
+  a byte, which matches at each distance, so one line lists the high bytes of a low byte,
+  runs as ranges. }
+function splitTables(s: Search, address: Integer): List[String]
+    let high := address shr 8
+    var lines: List[String] := []
+    for low := s.start to s.finish - 1 do
+        if s.memory[low] <> (address and $FF) then
+            continue
+        var highs: List[String] := []
+        var runStart := -1
+        for distance := 2 to MaxTableDistance + 1 do
+            let at := low + distance
+            let match := (
+                distance <= MaxTableDistance
+                and at < s.finish
+                and s.memory[at] = high
+                and (s.sameTable(low - 1, distance, high) or s.sameTable(low + 1, distance, high))
+            )
+            if match and runStart < 0 then
+                runStart := at
+            else if not match and runStart >= 0 then
+                let finish := if runStart = at - 1 then "" else "-{asHexWord(at)}"
+                add(var highs, "{asHexWord(runStart)}{finish}")
+                runStart := -1
+        if length(highs) > 0 then
+            let places := join(highs, separator: ", ")
+            add(var lines, "{asHexWord(low)} lo/hi  high byte at {places}")
+    return lines
+
+{ An address is found as a word (`addr`), as the address minus one (`rta`), and in tables of
+  low and high bytes (`lo/hi`); any other pattern as its bytes. }
+function find(s: Search, pattern: List[String]): Result[List[String], String]
+    var hits: List[String] := []
+    if length(pattern) = 1 and try isAddress(pattern[0]) then
+        let address := try findNumber(pattern[0])
+        if address > $FFFF then
+            return Err("Not an address: {pattern[0]}")
+        let returnAddress := wordBytes((address - 1) and $FFFF)
+        for at := s.start to s.finish - 1 do
+            if s.matches(at, wordBytes(address)) then
+                add(var hits, s.hit(at, "addr"))
+            if s.matches(at, returnAddress) then
+                add(var hits, s.hit(at, "rta"))
+        hits := concat(hits, s.splitTables(address))
+        sort(var hits)
+        return Ok(hits)
+    var bytes: List[Integer] := []
+    for text in pattern do
+        add(var bytes, try byteValue(text))
+    for at := s.start to s.finish - 1 do
+        if s.matches(at, bytes) then
+            add(var hits, s.hit(at, "bytes"))
+    return Ok(hits)
+
+{ --strings. }
+
+{ The character at the address, or `None` when it isn't text: unloaded, not a character, or
+  `@`, which is the zero byte in screen codes. }
+function character(s: Search, address: Integer, decode: Decoder): Option[Char]
+    if s.memory[address] < 0 then
+        return None
+    let character := decode(s.memory[address])
+    return if character = Some('@') then None else character
+
+{ Whether the letters share one case, apart from a capital at the start of a word. Bytes of
+  code and tables mix the cases at random. }
+function oneCase(text: List[Char]): Boolean
+    var lower := false
+    var upper := false
+    for i := 0 to length(text) - 1 do
+        if isLower(text[i]) then
+            lower := true
+        else if isUpper(text[i]) and i > 0 and isLetter(text[i - 1]) then
+            upper := true
+    return not (lower and upper)
+
+{ The line for the stretch, or `None` when it isn't text: too short, too few letters or
+  different characters, or mixed cases. Followed by $00 or $ff it prints as `[until $xx]`,
+  preceded by its length as `[lengthbyte]`. }
+function textLine(
+    s: Search,
+    start: Integer,
+    stop: Integer,
+    minimum: Integer,
+    kind: String,
+    decode: Decoder,
+): Option[String]
+    var finish := stop
+    while start < finish and s.character(start, decode) = Some(' ') do
+        inc(var start)
+    while finish > start and s.character(finish - 1, decode) = Some(' ') do
+        dec(var finish)
+    let characters := for a := start to finish - 1 do s.character(a, decode).getOr(' ')
+    var count := 0
+    var letters := 0
+    var different: Set[Char] := []
+    for c in characters do
+        if c <> ' ' then
+            inc(var count)
+            add(var different, c)
+        if isLetter(c) then
+            inc(var letters)
+    if count < minimum or letters * 2 < count or length(different) * 2 < count then
+        return None
+    if not oneCase(characters) then
+        return None
+    let quoted := "\"{text(characters)}\""
+    if finish = stop and finish < s.finish then
+        let next := s.memory[finish]
+        if next = $00 or next = $FF then
+            return Some("{asHexWord(start)} {kind}[until {asHexByte(next)}]  {quoted}")
+    if start > s.start and s.memory[start - 1] = finish - start then
+        return Some("{asHexWord(start - 1)} {kind}[lengthbyte]  {quoted}")
+    return Some("{asHexWord(start)}-{asHexWord(finish)} {kind}  {quoted}")
+
+function findText(s: Search, minimum: Integer, kind: String, decode: Decoder): List[String]
+    var lines: List[String] := []
+    var at := s.start
+    while at < s.finish do
+        let start := at
+        while at < s.finish and s.character(at, decode).isSome() do
+            inc(var at)
+        if at > start then
+            if s.textLine(
+                start,
+                stop: at,
+                minimum: minimum,
+                kind: kind,
+                decode: decode,
+            ) is Some(line) then
+                add(var lines, line)
+        else
+            inc(var at)
+    return lines
+
+{ The arguments. }
+
+function isType(word: String): Boolean
+    return split(word, separator: "[")[0] in TypeNames
+
+function isPlace(word: String): Boolean
+    let first := take(chars(word), 1)
+    return any(first, c => c = '$' or isDigit(c))
+
+function inOtherBank(word: String): Boolean
+    if number(split(word, separator: "-")[0]) is Ok(value) then
+        return value > $FFFF
+    return false
+
+{ Takes the options that come first in the arguments, as on a deflower line: a part, a type
+  sizing it, "at". A place is the part when a type or "at" follows it, when it is in another
+  bank, or with `alone` when nothing else may follow; else it is the tool's own range. }
+export function takeImage(
+    path: String,
+    arguments: List[String],
+    alone: Boolean := false,
+): Result[ImageArguments, String]
+    var taken := 0
+    let count := length(arguments)
+    if count > 0 and isPlace(arguments[0]) then
+        let followed := count > 1 and (arguments[1] = "at" or isType(arguments[1]))
+        if alone and count = 1 or inOtherBank(arguments[0]) or followed then
+            taken := if count > 1 and isType(arguments[1]) then 2 else 1
+    if count >= taken + 2 and arguments[taken] = "at" then
+        inc(var taken, 2)
+    let words := concat([baseName(path)], for i := 0 to taken - 1 do arguments[i])
+    let image := try readImageText(join(words, separator: " "))
+    return Ok(ImageArguments(image: image, rest: for i := taken to count - 1 do arguments[i]))
+
+{ Takes "<keyword> <value>" from the end of the arguments. The result is the value, or "". }
+function takeOption(var arguments: List[String], keyword: String): String
+    let count := length(arguments)
+    if count < 2 or arguments[count - 2] <> keyword then
+        return ""
+    let value := arguments[count - 1]
+    removeLast(var arguments)
+    removeLast(var arguments)
+    return value
+
+{ Runs the tool of the flag, with the arguments after the file. `Err` is for bad arguments
+  or a bad file. }
+export function look(
+    flag: String,
+    path: String,
+    arguments: List[String],
+): Result[List[String], String]
+    let taken := try takeImage(path, arguments)
+    let image := taken.image
+    var rest := taken.rest
+    case flag of
+        "--dump":
+            if length(rest) = 1 then
+                if rest[0] = "vic" and image.isSnapshot() then
+                    return dumpRegisters(path)
+                if rest[0] = "colour" and image.isSnapshot() then
+                    return dumpColourRam(path)
+                _ := try search([], rest[0])
+                return Ok(dump(try search(try readMemoryImage(path, image), rest[0])))
+        "--find":
+            let range := takeOption(var rest, "in")
+            if length(rest) > 0 then
+                _ := try search([], range)
+                return find(try search(try readMemoryImage(path, image), range), rest)
+        "--strings":
+            let given := takeOption(var rest, "min")
+            if length(rest) <= 1 then
+                let minimum := if given = "" then MinCharacters else number(given).getOr(0)
+                if minimum < 1 then
+                    return Err("Not a minimum length: {given}")
+                let range := if length(rest) = 1 then rest[0] else ""
+                _ := try search([], range)
+                let s := try search(try readMemoryImage(path, image), range)
+                var lines := concat(
+                    findText(s, minimum, kind: "ascii", decode: petscii),
+                    findText(s, minimum, kind: "screencode", decode: screenCode),
+                )
+                sort(var lines)
+                return Ok(lines)
+        else:
+            pass
+    return Err("Wrong arguments for {flag}: {join(arguments, separator: " ")}")

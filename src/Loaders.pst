@@ -1,0 +1,135 @@
+unit Loaders
+
+{ Loads the files of a run into a `Subject`: the RAM of a VICE snapshot, a .prg at its load
+  address, a .bin at a given one. Also reads one without a `Subject`, for the tools that
+  look at a file without a .flo file. }
+
+uses (
+    ByteManipulation from "../mpu6502", Disk, Files, Hex, Paths, Results, Snapshots, Specification from "../mpu6502",
+    Strings, Subjects
+)
+
+type
+    { Bytes and where they load. }
+    export Block = record
+        export address: Integer
+        export data: List[Byte]
+
+function kind(image: ImageFile): String
+    return lowerCase(extension(image.name))
+
+export function isSnapshot(image: ImageFile): Boolean
+    return image.kind() = ".vsf"
+
+{ What is wrong with loading the file with its options, or "". `onTop` is for a file loaded
+  on top of the main one. }
+export function imageProblem(image: ImageFile, onTop: Boolean := false): String
+    let kind := image.kind()
+    if image.problem <> "" then
+        return image.problem
+    if not (kind in [".vsf", ".prg", ".bin"]) then
+        return "can't load {image.name}: not a .vsf, .prg or .bin file"
+    if kind = ".vsf" then
+        if onTop then
+            return "can't load a snapshot on top, only on the deflower line"
+        if image.address <> -1 then
+            return "a .vsf loads where it was, without at"
+        let lastByte := max(image.last, image.first + 1) - 1
+        if image.first <> -1 and image.first shr 16 <> lastByte shr 16 then
+            return ("a part of a .vsf is in one bank: ${hex(image.first)}-${hex(max(image.last, 0))} isn't")
+    if kind = ".bin" and image.address = -1 then
+        return "{image.name} needs at <address>: a .bin has no load address"
+    if image.address > $FFFF then
+        return "at ${hex(image.address)} is past $ffff"
+    if image.last <> -1 and image.last <= image.first then
+        return "the part ${hex(image.first)}-${hex(image.last)} is empty"
+    return ""
+
+function readFile(path: String): Result[List[Byte], String]
+    if not isFile(path) then
+        return Err("No such file: {baseName(path)}")
+    return readBytes(path)
+
+function part(data: List[Byte], start, finish: Integer): List[Byte]
+    return for i := start to finish - 1 do data[i]
+
+{ The bytes a .prg or .bin file loads. }
+export function imageBlock(path: String, image: ImageFile): Result[Block, String]
+    let data := try readFile(path)
+    let size := length(data)
+    if image.kind() = ".bin" then
+        let first := max(image.first, 0)
+        let last := if image.last = -1 then size else image.last
+        if first >= size or last > size then
+            return Err(
+                "{image.name} has ${hex(size)} bytes, too few for ${hex(first)}-${hex(last)}",
+            )
+        return Ok(Block(address: image.address, data: part(data, first, last)))
+    if size < 2 then
+        return Err("{image.name} has no load address.")
+    let load := word(Integer(data[0]), Integer(data[1]))
+    let finish := load + size - 2
+    let first := if image.first = -1 then load else image.first
+    let last := if image.last = -1 then finish else image.last
+    if first < load or last > finish then
+        return Err(
+            "{image.name} loads at {asHexWord(load)}-{asHexWord(finish)}, not all of {asHexWord(first)}-{asHexWord(last)}",
+        )
+    return Ok(Block(
+        address: if image.address = -1 then first else image.address,
+        data: part(data, 2 + first - load, 2 + last - load),
+    ))
+
+export function readSnapshot(path: String): Result[Snapshot, String]
+    let snapshot := try parseSnapshot(try readFile(path))
+    if not (snapshot.machine in ["C64", "C64SC", "C128"]) then
+        return Err("Only C64 and C128 snapshots are supported.")
+    return Ok(snapshot)
+
+{ The bank a snapshot's part is in: its address above the low 16 bits. }
+export function bank(image: ImageFile): Integer
+    return max(image.first, 0) shr 16
+
+function snapshotBlock(path: String, image: ImageFile): Result[Block, String]
+    let snapshot := try readSnapshot(path)
+    let ram := try snapshot.ram(image.bank())
+    let first := max(image.first, 0) and $FFFF
+    let last := if image.last = -1 then MemorySize else ((image.last - 1) and $FFFF) + 1
+    return Ok(Block(address: first, data: part(ram, first, last)))
+
+function block(path: String, image: ImageFile): Result[Block, String]
+    if image.isSnapshot() then
+        return snapshotBlock(path, image)
+    return imageBlock(path, image)
+
+{ Loads the file at `path`, which `image` names, into the memory. }
+export function loadImage(
+    var subject: Subject,
+    path: String,
+    image: ImageFile,
+): Result[Done, String]
+    let block := try block(path, image)
+    if store(var subject, block.address, block.data, source: image.name) is Some(problem) then
+        return Err(problem)
+    if not image.isSnapshot() then
+        add(
+            var subject.loadedFiles,
+            LoadedFile(
+                name: image.name,
+                start: block.address,
+                finish: block.address + length(block.data),
+                plain: image.kind() = ".prg" and image.address = -1 and image.first = -1,
+            ),
+        )
+    return Ok(Done)
+
+{ The 64K the file loads, with -1 for memory it doesn't. Bytes past $ffff are dropped. }
+export function readMemoryImage(path: String, image: ImageFile): Result[List[Integer], String]
+    let problem := imageProblem(image)
+    if problem <> "" then
+        return Err(problem)
+    let block := try block(path, image)
+    var memory := for i := 1 to MemorySize do -1
+    for i := 0 to min(length(block.data), MemorySize - block.address) - 1 do
+        memory[block.address + i] := Integer(block.data[i])
+    return Ok(memory)

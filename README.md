@@ -4,12 +4,13 @@ Deflower semi-automatically disassembles 6502 binaries, made for the Commodore 6
 
 ## Building
 
-Deflower is written in [Nim](https://nim-lang.org/) 2.2 and needs nothing else.
+Deflower is written in [Turbo Pasthon](https://github.com/matozoid/turbo_pasthon) and needs nothing else; Pasthon builds Linux x86-64 programs so far. `PST` names the compiler; by default `pst` on the path, else `../turbo_pasthon/build/pst`.
 
-- `nimble build` writes the executable `bin/deflower`.
+- `pst build Deflower.pst --unchecked -o bin/deflower` writes the executable.
 - The `./deflower` script runs it from anywhere, and rebuilds it first when it is missing or a source is newer.
-- `nimble test` runs the tests.
-- `nimble flo` regenerates the `.flo` parser from its grammar, `src/deflower/flo/flo.ldb`, with [lindeboom](../lindeboom) (its sources in `LINDEBOOM_SRC`, else next to this project). The generated parser and lindeboom's runtime are committed in `src/deflower/flo/`, so building needs no lindeboom; a test fails when they are out of date with the grammar.
+- `pst test . -r` runs the unit tests, and `pst run tests/SnippetTests.pst` the snippet tests, on a built `bin/deflower`.
+- `tools/flo.sh` regenerates the `.flo` parser from its grammar, `src/flo/flo.ldb`, with [Lindeboom](../lindeboom)'s Pasthon version (its sources in `LINDEBOOM_SRC`, else next to this project). The generated parser and Lindeboom's runtime are committed in `src/flo/`, so building needs no Lindeboom; a test fails when they are out of date with the grammar.
+- `pst run tools/Embed.pst` regenerates `src/BuiltIns.pst`, which holds `src/help.txt` and the built-in `.flo` files of `src/includes/`, as Pasthon can't embed files; a test fails when it is out of date.
 
 ## Getting started
 
@@ -266,7 +267,7 @@ $d400 virtual {
 
 ### The grammar
 
-The syntax in full, as `src/deflower/flo/flo.ldb` has it (ANTLR 4 notation: `?` optional, `*` any number, `|` or, `name=` names a part, `# name` names an alternative; the upper case rules are the words).
+The syntax in full, as `src/flo/flo.ldb` has it (ANTLR 4 notation: `?` optional, `*` any number, `|` or, `name=` names a part, `# name` names an alternative; the upper case rules are the words).
 
 ```antlr
 grammar Flo;

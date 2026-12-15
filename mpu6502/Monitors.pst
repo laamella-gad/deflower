@@ -1,0 +1,120 @@
+unit Monitors
+
+{ Wraps a processor to play around with it: run it until a breakpoint, and show its state
+  as a line of text. }
+
+uses Buses, Disassemblers, Emulator, FlagMask, OnlyMemoryBuses, RunStates, Strings
+
+type
+    export Breakpoint[B: Bus] = record
+        export id: Integer
+        export predicate: function(Mpu6502[B]): Boolean
+
+    export Monitor[B: Bus] = record
+        export mpu: Mpu6502[B]
+        breakpoints: List[Breakpoint[B]]
+        nextId: Integer
+
+{ A monitor around the processor, which it then holds. }
+export function monitor[B: Bus](mpu: Mpu6502[B]): Monitor[B]
+    return Monitor(mpu: mpu, breakpoints: [], nextId: 1)
+
+{ Steps until the processor stops running or a breakpoint holds after a step. }
+export procedure run[B: Bus](var monitor: Monitor[B])
+    while true do
+        if step(var monitor.mpu) <> RunState.Running then
+            return
+        for breakpoint in monitor.breakpoints do
+            if breakpoint.predicate(monitor.mpu) then
+                return
+
+{ Adds a breakpoint that holds when `predicate` does. The result removes it again. }
+export function addBreakpoint[B: Bus](var monitor: Monitor[B], predicate: function(Mpu6502[B]): Boolean): Integer
+    let id := monitor.nextId
+    inc(var monitor.nextId)
+    add(var monitor.breakpoints, Breakpoint(id: id, predicate: predicate))
+    return id
+
+export procedure removeBreakpoint[B: Bus](var monitor: Monitor[B], id: Integer)
+    monitor.breakpoints := for b in monitor.breakpoints do if b.id <> id then b else continue
+
+{ Breaks when the program counter reaches `breakAddress`. }
+export function addProgramCounterBreakpoint[B: Bus](var monitor: Monitor[B], breakAddress: Integer): Integer
+    return addBreakpoint(var monitor, mpu => mpu.pc = breakAddress)
+
+{ Breaks when the byte at `address` is `breakValue`, peeked. }
+export function addMemoryValueBreakpoint[B: Bus](
+    var monitor: Monitor[B],
+    address: Integer,
+    breakValue: Integer,
+): Integer
+    return addBreakpoint(var monitor, mpu => peek(mpu.bus, address) = breakValue)
+
+function hex(value: Integer): String
+    return hexText(value, digits: 2)
+
+function flagsString(flags: Integer): String
+    let letters := ["N", "V", "1", "B", "D", "I", "Z", "C"]
+    var text := ""
+    for i := 0 to 7 do
+        let on := (flags and ($80 shr i)) <> 0
+        text := "{text}{if on then letters[i] else "."}"
+    return text
+
+{ "0200 A9 0F        LDA #0F        - A:00 X:00 Y:00 SP:FF ..1.....    0": the instruction
+  at the program counter, the registers, the flags and the cycles so far. }
+export function toString[B: Bus](monitor: Monitor[B]): String
+    let mpu := monitor.mpu
+    let opcode := peek(mpu.bus, mpu.pc)
+    let byte1 := peek(mpu.bus, (mpu.pc + 1) and $FFFF)
+    let byte2 := peek(mpu.bus, (mpu.pc + 2) and $FFFF)
+    let bytes := disassembleBytes(opcode, byte1, byte2)
+    let asm := disassembleAsm(opcode, byte1, byte2, addr: mpu.pc)
+    let registers := "A:{hex(mpu.a)} X:{hex(mpu.x)} Y:{hex(mpu.y)} SP:{hex(mpu.sp)}"
+    return "{hexText(mpu.pc, digits: 4)} {bytes:-12} {asm:-14} - {registers} {flagsString(mpu.flags)}    {mpu.cycles}"
+
+function looping(): Monitor[OnlyMemoryBus]
+    { $0200: INX, STX $10, JMP $0200 }
+    var bus := onlyMemoryBus()
+    let code := [$E8, $86, $10, $4C, $00, $02]
+    for i := 0 to length(code) - 1 do
+        write(var bus, $0200 + i, value: code[i])
+    var mpu := mpu6502(bus)
+    mpu.pc := $0200
+    return monitor(mpu)
+
+test "runs to a program counter breakpoint"
+    var m := looping()
+    _ := addProgramCounterBreakpoint(var m, breakAddress: $0203)
+    run(var m)
+    assert m.mpu.pc = $0203 and m.mpu.x = 1
+
+test "runs to a memory value breakpoint"
+    var m := looping()
+    _ := addMemoryValueBreakpoint(var m, $10, breakValue: 5)
+    run(var m)
+    assert m.mpu.x = 5 and m.mpu.pc = $0203
+
+test "removed breakpoints don't break"
+    var m := looping()
+    let first := addMemoryValueBreakpoint(var m, $10, breakValue: 2)
+    _ := addMemoryValueBreakpoint(var m, $10, breakValue: 3)
+    removeBreakpoint(var m, first)
+    run(var m)
+    assert m.mpu.x = 3
+
+test "stops when the processor does"
+    var bus := onlyMemoryBus()
+    write(var bus, $0200, value: $02)
+    var mpu := mpu6502(bus)
+    mpu.pc := $0200
+    var m := monitor(mpu)
+    run(var m)
+    assert m.mpu.pc = $0201
+
+test "as text"
+    var m := looping()
+    m.mpu.flags := FlagMask.Negative or FlagMask.Carry or $20
+    assert toString(m) = "0200 E8           INX            - A:00 X:00 Y:00 SP:FF N.1....C    0"
+    m.mpu.pc := $0201
+    assert toString(m) = "0201 86 10        STX $10        - A:00 X:00 Y:00 SP:FF N.1....C    0"
