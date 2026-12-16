@@ -1,0 +1,38 @@
+>>> Issue 0162: a self-modified immediate is named by a plain label on its
+operand byte. The immediate keeps printing as a number, the label prints
+above the instruction as "name = * + 1", and the store uses it. <<<
+*=$c33a
+		lda #$2f
+		sta $c340
+		sbc #$32
+		rts
+===
+deflower test.prg
+$c33a code fl_load
+; the raster line the receive loop compares with
+$c340 receive_raster_compare
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 8 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 8, text 0, typed data 0, plain bytes 0, auto labels 0
+~~~
+
+*=$c33a
+
+fl_load:
+		lda #$2f
+		sta receive_raster_compare
+; the raster line the receive loop compares with
+; written by: fl_load
+receive_raster_compare = * + 1
+		sbc #$32	; operand set by fl_load
+		rts 
+~~~
+--- test.map
+$c33a-$c342 code fl_load
+--- test.vs
+al C:c33a .fl_load
+al C:c340 .receive_raster_compare
+vvv

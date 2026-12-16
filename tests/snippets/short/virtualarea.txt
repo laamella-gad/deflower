@@ -36,9 +36,11 @@ $d801 virtual byte second_color
 $00fb virtual word ptr
 $c000 code entry
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 14 bytes emitted, 0 differ, 7 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 14 bytes emitted, 0 differ, 7 virtual, 0 gaps
+  code 14, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 
 .virtual $00fb
@@ -76,4 +78,10 @@ $d020-$d021 virtual byte border_color
 $d800-$d801 virtual byte color_ram
 $d801-$d802 virtual byte second_color
 $d802-$d804 virtual byte[2] color_ram + $2
+--- test.vs
+al C:00fb .ptr
+al C:c000 .entry
+al C:d020 .border_color
+al C:d800 .color_ram
+al C:d801 .second_color
 vvv

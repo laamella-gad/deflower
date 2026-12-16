@@ -1,0 +1,38 @@
+>>> A jsr into the banked-in KERNAL returns at once and is listed. With the
+ROMs banked out, the same addresses are RAM: a write there lands in RAM
+and the code under it runs. The program returns to BASIC: without --until a
+normal stop. <<<
+
+*=$c000
+		lda	#$41
+		jsr	$ffd2
+		lda	$a000
+		lda	#$35
+		sta	$01
+		lda	#$60
+		sta	$e000
+		jsr	$e000
+		lda	#$37
+		sta	$01
+		rts
+===
+test.prg --run $c000
+^^^
+; Ran 13 instructions, 52 cycles, from $c000
+; Stopped at $e146: returned to BASIC
+; CPU: PC $e146 A $37 X $00 Y $00 SP $f8 P $20
+; Banking: $01 = $37 (BASIC, I/O, KERNAL)
+; Executed: $c000-$c019, $e000-$e001
+; Written: $0001-$0002, $01f5-$01f7, $e000-$e001
+; ROM called: $ffd2 (1x)
+; ROM read: $a000-$a001
+; I/O read: none
+; I/O written: none
+Writing test_run.bin, for: deflower test_run.bin at $0000
+exit 0
+~~~
+--- test_run.bin
+0000: 2f 37 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+01f0: 00 00 00 00 00 13 c0 45 e1 00 00 00 00 00 00 00
+e000: 60 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+vvv

@@ -1,0 +1,88 @@
+>>> A refers line names the operand of one instruction (issue 0168). On an
+address setup's immediate it names both: a name no label has becomes a
+define for the address the setup builds, so the included jump slot's name
+stays on $c100 for the jsr. On another instruction it names the operand
+with a label, plus the distance, or with a name of its own. <<<
+*=$c000
+start:
+		lda #$00
+		sta $30
+		lda #$c1
+		sta $31
+		jsr $c100
+		lda $c111
+		sta $c180
+		rts
+*=$c100
+		rts
+*=$c110
+		.byte 1, 2, 3, 4
+===
+deflower test.prg
+include names.flo
+$c000 code start
+$30 virtual addr pointer
+$c000 refers copy_start
+$c00b refers table
+$c00e refers buffer_end
+$c110 byte[2] table
+$c112 byte[2] second
+===
+; file: names.flo
+$c100 code jt_dead
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 23 bytes emitted, 0 differ, 2 virtual, 2 gaps
+  code 19, text 0, typed data 4, plain bytes 0, auto labels 0
+gap $c012-$c100 ; after rts at $c011; 238 zeroes; no references
+gap $c101-$c110 ; after rts at $c100; 15 zeroes; no references
+~~~
+copy_start = $c100
+buffer_end = $c180
+
+.virtual $0030
+; written by: start
+pointer:		.addr	?
+.endv
+
+*=$c000
+
+start:
+		lda #<copy_start
+		sta pointer
+		lda #>copy_start
+		sta pointer + $1
+		jsr jt_dead
+		lda table + $1
+		sta buffer_end
+		rts 
+*=$c100
+
+; called by: start
+jt_dead:
+		rts 
+*=$c110
+
+; read by: start
+table:
+		.byte	$01, $02
+second:
+		.byte	$03, $04
+~~~
+--- test.map
+$0030-$0032 virtual addr pointer
+$c000-$c012 code start
+$c012-$c100 gap
+$c100-$c101 code jt_dead
+$c101-$c110 gap
+$c110-$c112 byte[2] table
+$c112-$c114 byte[2] second
+--- test.vs
+al C:0030 .pointer
+al C:c000 .start
+al C:c100 .jt_dead
+al C:c110 .table
+al C:c112 .second
+vvv

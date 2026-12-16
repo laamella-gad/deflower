@@ -23,9 +23,11 @@ $c000 code start
 $c004 long[2] scores
 $c00a slong[2] offsets
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 16 bytes emitted, 0 differ, 3 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 16 bytes emitted, 0 differ, 3 virtual, 0 gaps
+  code 4, text 0, typed data 12, plain bytes 0, auto labels 0
 ~~~
 
 .virtual $0004
@@ -50,4 +52,9 @@ $0004-$0007 virtual long timer
 $c000-$c004 code start
 $c004-$c00a long[2] scores
 $c00a-$c010 slong[2] offsets
+--- test.vs
+al C:0004 .timer
+al C:c000 .start
+al C:c004 .scores
+al C:c00a .offsets
 vvv

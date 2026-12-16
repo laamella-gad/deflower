@@ -1,0 +1,22 @@
+>>> A snapshot runs from its PC, which the report names (issue 0202). <<<
+
+===
+1nvader_snap/1nvader_snap.vsf --limit 10
+^^^
+; Ran 10 instructions, 31 cycles, from $4395
+; Stopped at $4398: instruction limit
+; The last instructions ran in $4395-$439c, reading $d012
+; CPU: PC $4398 A $00 X $01 Y $27 SP $f2 P $26
+; Banking: $01 = $37 (BASIC, I/O, KERNAL)
+; Executed: $4395-$439c
+; Written: none
+; ROM called: none
+; ROM read: none
+; I/O read: $d012 (4x)
+; I/O written: none
+Writing 1nvader_snap_run.bin, for: deflower 1nvader_snap_run.bin at $0000
+exit 0
+~~~
+--- 1nvader_snap_run.bin
+0000: 2f 37 00 aa b1 91 b3 22 00 00 00 4c 00 00 00 04
+vvv

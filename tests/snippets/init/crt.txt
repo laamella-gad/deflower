@@ -1,0 +1,14 @@
+>>> A normal 8K .crt: the cartridge header, the banks, and the CBM80 cold
+start as an entry; the warm start is in the KERNAL (issue 0150). <<<
+cartridge/normal.crt
+^^^
+; normal.crt: normal cartridge "NORMAL TEST"
+; EXROM 0, GAME 1 at power-on: 8K: $8000-$9fff
+; 1 chip in bank 0
+; bank 0: ROM $8000-$8020
+; loads at $8000-$8020
+; CBM80 at $8004: cold start $8009, warm start $fe5e
+deflower normal.crt
+$8009 code cold_start
+include c64.flo
+vvv

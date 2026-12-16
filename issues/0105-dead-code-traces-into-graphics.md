@@ -1,7 +1,6 @@
 ---
 title: A code entry in leftover code traces into graphics without a warning
-status: open
-priority: low
+status: done
 labels: enhancement
 ---
 
@@ -16,3 +15,16 @@ Want: a warning when a trace reaches such memory, naming the entry it came from,
 Related: [0081](0081-flag-unreferenced-code-and-leftovers.md) points out leftovers in gaps; this is the other side, a trace that wanders into data because of one.
 
 Done when: `bigmac` with `$c7fb code` warns about the flow into the sprites at `$3013`.
+
+## Closing note
+
+`flow_analyser.countSteps` counts, for each decoded instruction, the instructions since its flow's last `jsr`, `jmp`,
+`rta` or code line (`Subject.flowSteps`), and the illegal opcodes among them. A `brk`, or a second illegal opcode,
+within 8 instructions warns once per start, at the `jsr`/`jmp`/`rta` or the code line:
+`warning: $c7fb: jsr $3013 (l3013) reaches a second illegal opcode, slo, at $3018 after 2 instructions: data?`
+(bigmac with `$c7fb code` and the sprites untyped). One illegal opcode alone doesn't warn: 2krace's `clear_screen`
+starts with a real `lax #$00`. Over the real programs no new warning appears; the synthetic `duplicateopcodes` and
+C `untranslated` snippets, made of illegal opcodes and a `brk`, now get one each. The graphics look of the bytes and
+the VIC's charset and sprite ranges aren't used: the decoded `brk`s and illegal opcodes were enough here.
+New snippet `short/suspect-flow.txt`.
+

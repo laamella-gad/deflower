@@ -1,0 +1,36 @@
+>>> Code that waits for a key runs into the instruction limit. Without
+--until that is a normal stop; the report shows the loop and the register
+it reads. A raster wait finishes, since $d012 follows the cycles. <<<
+
+*=$c000
+		lda	#$80
+raster:
+		cmp	$d012
+		bne	raster
+		inc	$d020
+key:
+		lda	$dc01
+		cmp	#$ff
+		beq	key
+		rts
+===
+test.prg --run $c000 --limit 3000
+^^^
+; Ran 3000 instructions, 10154 cycles, from $c000
+; Stopped at $c00f: instruction limit
+; The last instructions ran in $c00a-$c011, reading $dc01
+; CPU: PC $c00f A $ff X $00 Y $00 SP $f6 P $23
+; Banking: $01 = $37 (BASIC, I/O, KERNAL)
+; Executed: $c000-$c011
+; Written: none
+; ROM called: none
+; ROM read: none
+; I/O read: $d012 (1153x), $d020 (1x), $dc01 (231x)
+; I/O written: $d020 (2x)
+Writing test_run.bin, for: deflower test_run.bin at $0000
+exit 0
+~~~
+--- test_run.bin
+0000: 2f 37 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+01f0: 00 00 00 00 00 00 00 45 e1 00 00 00 00 00 00 00
+vvv

@@ -1,0 +1,65 @@
+>>> Issue 0158: the label and comment of a code line print even when
+nothing refers to the address, from an included file as from the file
+itself, and the cross-references name the code by them. <<<
+*=$c000
+		jmp $c00a
+		jmp $c00a
+		jmp $c00b
+		.byte $ea
+		rts
+		rts
+===
+deflower test.prg
+include engine.flo
+$c000 code start
+; Unused slot of the file itself.
+$c006 code own_slot
+$c009 byte filler
+===
+; file: engine.flo
+; Unused slot.
+$c003 code unused_slot
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 12 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 11, text 0, typed data 1, plain bytes 0, auto labels 2
+~~~
+
+*=$c000
+
+start:
+		jmp lC00A
+
+; Unused slot.
+unused_slot:
+		jmp lC00A
+
+; Unused slot of the file itself.
+own_slot:
+		jmp lC00B
+
+filler:
+		.byte	$ea
+
+; jumped to by: start, unused_slot
+lC00A:
+		rts 
+
+; jumped to by: own_slot
+lC00B:
+		rts 
+~~~
+--- test.map
+$c000-$c003 code start
+$c003-$c006 code unused_slot
+$c006-$c009 code own_slot
+$c009-$c00a byte filler
+$c00a-$c00c code lC00A
+--- test.vs
+al C:c000 .start
+al C:c003 .unused_slot
+al C:c006 .own_slot
+al C:c009 .filler
+vvv

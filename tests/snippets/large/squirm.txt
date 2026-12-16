@@ -2,9 +2,11 @@
 squirm/squirm.flo
 ^^^
 warning: $3b74: jsr $2441 (l2441) goes into the middle of the instruction at $2440
-Writing out/squirm.asm
-Writing out/squirm.map
-Verify out/squirm.asm: 14153 bytes emitted, 0 differ, 51383 virtual, 0 gaps
+Writing squirm_out/squirm.asm
+Writing squirm_out/squirm.map
+Writing squirm_out/squirm.vs
+Verify squirm_out/squirm.asm: 14153 bytes emitted, 0 differ, 51383 virtual, 0 gaps
+  code 3833, text 53, typed data 6455, plain bytes 3812, auto labels 155
 ~~~
 ; the KERNAL interrupt handler: cursor, jiffy clock, keyboard
 ; jumped to by: skip_irq, countdown_irq
@@ -174,79 +176,80 @@ unused_080e:
 		.byte	$d2, $11, $22, $00, $14, $0b, $7d, $00, $99, $a3, $39, $29, $3b, $22, $cf, $54
 		.byte	$48, $45, $52, $20, $46, $55, $4e, $43, $54, $49, $4f, $4e, $53, $2e, $2e, $2e
 		.byte	$2e, $2e, $cf, $11, $22, $00, $37, $0b, $82, $00, $99, $a3, $39, $29, $3b, $22
-		.byte	$45, $d8, $49, $54, $2e, $2e, $2e, $2e, $2e, $2e, $2e, $2e, $2e, $2e, $2e, $2e
-		.byte	$2e, $2e, $2e, $2e, $d8, $11, $11, $22, $00, $5d, $0b, $87, $00, $99, $a3, $37
-		.byte	$29, $3b, $22, $11, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2
-		.byte	$a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $a2, $22, $00, $83
-		.byte	$0b, $8c, $00, $99, $a3, $37, $29, $3b, $22, $12, $20, $d4, $59, $50, $45, $20
-		.byte	$49, $4e, $20, $43, $48, $4f, $49, $43, $45, $20, $52, $45, $51, $55, $49, $52
-		.byte	$45, $44, $20, $22, $00, $a8, $0b, $91, $00, $99, $a3, $37, $29, $3b, $22, $b7
-		.byte	$b7, $b7, $b7, $b7, $b7, $b7, $b7, $b7, $b7, $b7, $b7, $b7, $b7, $b7, $b7, $b7
-		.byte	$b7, $b7, $b7, $b7, $b7, $b7, $b7, $b7, $22, $00, $ca, $0b, $96, $00, $97, $31
-		.byte	$39, $38, $2c, $30, $3a, $8f, $20, $43, $4c, $45, $41, $52, $20, $4b, $2f, $42
-		.byte	$4f, $41, $52, $44, $20, $42, $55, $46, $46, $45, $52, $00, $d4, $0b, $a0, $00
-		.byte	$8d, $31, $31, $34, $35, $00, $e9, $0b, $a5, $00, $8b, $5a, $24, $b2, $22, $45
-		.byte	$22, $a7, $8d, $32, $31, $30, $3a, $89, $39, $35, $00, $fe, $0b, $aa, $00, $8b
-		.byte	$5a, $24, $b2, $22, $4c, $22, $a7, $8d, $33, $33, $35, $3a, $89, $39, $35, $00
-		.byte	$14, $0c, $af, $00, $8b, $5a, $24, $b2, $22, $52, $22, $a7, $8d, $34, $37, $30
-		.byte	$3a, $89, $31, $39, $35, $00, $29, $0c, $b4, $00, $8b, $5a, $24, $b2, $22, $4f
-		.byte	$22, $a7, $8d, $37, $36, $30, $3a, $89, $39, $35, $00, $3a, $0c, $b9, $00, $8b
-		.byte	$5a, $24, $b3, $b1, $22, $58, $22, $a7, $31, $36, $30, $00, $73, $0c, $be, $00
-		.byte	$56, $b2, $35, $33, $32, $38, $30, $3a, $97, $56, $2c, $c2, $28, $31, $30, $32
-		.byte	$30, $29, $3a, $97, $56, $aa, $31, $2c, $c2, $28, $31, $30, $32, $31, $29, $3a
-		.byte	$97, $36, $34, $36, $2c, $c2, $28, $31, $30, $32, $32, $29, $3a, $99, $22, $93
-		.byte	$09, $22, $3a, $80, $00, $80, $0c, $c3, $00, $8d, $32, $30, $30, $3a, $89, $39
-		.byte	$35, $00, $bf, $0c, $c8, $00, $99, $22, $13, $11, $11, $11, $11, $11, $11, $11
-		.byte	$11, $11, $11, $11, $11, $11, $11, $11, $11, $11, $11, $11, $11, $1d, $1d, $1d
-		.byte	$1d, $1d, $1d, $12, $20, $50, $52, $45, $53, $53, $20, $41, $4e, $59, $20, $4b
-		.byte	$45, $59, $20, $54, $4f, $20, $43, $4f, $4e, $54, $49, $4e, $55, $45, $20, $22
-		.byte	$00, $cb, $0c, $cd, $00, $8d, $31, $31, $34, $35, $3a, $8e, $00, $fc, $0c, $d2
-		.byte	$00, $99, $22, $93, $11, $8e, $20, $45, $4e, $54, $45, $52, $20, $41, $53, $53
-		.byte	$45, $4d, $42, $4c, $59, $20, $4c, $41, $4e, $47, $55, $41, $47, $45, $20, $50
-		.byte	$52, $4f, $47, $52, $41, $4d, $20, $4e, $4f, $57, $2e, $11, $22, $00, $2b, $0d
-		.byte	$d7, $00, $99, $22, $20, $53, $54, $41, $52, $54, $20, $41, $44, $44, $52, $45
-		.byte	$53, $53, $22, $3b, $3a, $8d, $31, $31, $36, $30, $3a, $4c, $b2, $43, $3a, $8b
-		.byte	$49, $56, $25, $b0, $48, $4c, $b3, $31, $a7, $32, $31, $30, $00, $4d, $0d, $dc
-		.byte	$00, $85, $58, $24, $3a, $9e, $35, $32, $31, $31, $33, $2c, $58, $24, $2c, $4c
-		.byte	$42, $24, $2c, $4f, $43, $24, $2c, $41, $44, $24, $2c, $49, $56, $25, $00, $5c
-		.byte	$0d, $e1, $00, $8b, $49, $56, $25, $b2, $30, $a7, $32, $33, $35, $00, $a4, $0d
-		.byte	$e6, $00, $99, $22, $1c, $20, $2a, $45, $58, $54, $52, $41, $20, $53, $50, $41
-		.byte	$43, $45, $53, $20, $4f, $52, $20, $4d, $49, $53, $53, $49, $4e, $47, $20, $4c
-		.byte	$41, $42, $45, $4c, $20, $4f, $52, $20, $4d, $41, $43, $52, $4f, $20, $20, $46
-		.byte	$4c, $41, $47, $20, $49, $4e, $44, $49, $43, $41, $54, $4f, $52, $2a, $1f, $22
-		.byte	$3a, $89, $32, $32, $30, $00, $b7, $0d, $eb, $00, $8b, $4f, $43, $24, $b2, $22
-		.byte	$45, $4e, $44, $22, $a7, $36, $39, $30, $00, $c8, $0d, $f0, $00, $8b, $4c, $42
-		.byte	$24, $b3, $b1, $22, $22, $a7, $34, $38, $30, $00, $e5, $0d, $f5, $00, $8b, $41
-		.byte	$44, $24, $b2, $22, $22, $b0, $c8, $28, $41, $44, $24, $2c, $31, $29, $b1, $22
-		.byte	$41, $22, $a7, $32, $36, $30, $00, $00, $0e, $fa, $00, $48, $49, $24, $b2, $41
-		.byte	$44, $24, $3a, $8d, $31, $31, $36, $35, $3a, $8b, $49, $56, $25, $a7, $32, $32
-		.byte	$30, $00, $09, $0e, $ff, $00, $41, $44, $b2, $43, $00, $20, $0e, $04, $01, $9e
-		.byte	$35, $31, $39, $37, $32, $2c, $4f, $43, $24, $2c, $4f, $43, $25, $2c, $42, $43
-		.byte	$25, $00, $50, $0e, $09, $01, $8b, $42, $43, $25, $b2, $32, $35, $35, $a7, $99
-		.byte	$22, $1c, $20, $2a, $55, $4e, $52, $45, $43, $4f, $47, $4e, $49, $53, $45, $44
-		.byte	$20, $20, $4f, $50, $2d, $43, $4f, $44, $45, $2a, $1f, $22, $3a, $89, $32, $32
-		.byte	$30, $00, $5f, $0e, $0e, $01, $8b, $42, $43, $25, $b2, $30, $a7, $32, $38, $35
-		.byte	$00, $88, $0e, $13, $01, $8b, $41, $44, $24, $b2, $22, $22, $a7, $99, $22, $1c
-		.byte	$20, $2a, $4d, $49, $53, $53, $49, $4e, $47, $20, $4f, $50, $45, $52, $41, $4e
-		.byte	$44, $2a, $1f, $22, $3a, $89, $32, $32, $30, $00, $a1, $0e, $18, $01, $8b, $c8
-		.byte	$28, $41, $44, $24, $2c, $31, $29, $20, $b1, $b2, $22, $41, $22, $a7, $8d, $36
-		.byte	$37, $30, $00, $af, $0e, $1d, $01, $8d, $32, $39, $30, $3a, $89, $32, $32, $30
-		.byte	$00, $bd, $0e, $22, $01, $8b, $41, $44, $b3, $30, $a7, $33, $32, $30, $00, $c8
-		.byte	$0e, $27, $01, $97, $4c, $2c, $4f, $43, $25, $00, $e6, $0e, $2c, $01, $41, $32
-		.byte	$25, $b2, $41, $44, $ad, $32, $35, $36, $3a, $41, $31, $25, $b2, $41, $44, $ab
-		.byte	$32, $35, $36, $ac, $41, $32, $25, $00, $fd, $0e, $31, $01, $91, $42, $43, $25
-		.byte	$aa, $31, $89, $33, $33, $30, $2c, $33, $31, $35, $2c, $33, $31, $30, $00, $0f
-		.byte	$0f, $36, $01, $97, $4c, $aa, $32, $2c, $41, $32, $25, $3a, $89, $33, $32, $35
-		.byte	$00, $1f, $0f, $3b, $01, $8b, $41, $44, $b3, $32, $35, $36, $a7, $33, $32, $35
-		.byte	$00, $3d, $0f, $40, $01, $99, $22, $1c, $20, $2a, $49, $4e, $56, $41, $4c, $49
-		.byte	$44, $20, $41, $44, $44, $52, $45, $53, $53, $2a, $1f, $22, $3a, $8e, $00, $4a
-		.byte	$0f, $45, $01, $97, $4c, $aa, $31, $2c, $41, $31, $25, $00, $5a, $0f, $4a, $01
-		.byte	$4c, $b2, $4c, $aa, $42, $43, $25, $aa, $31, $3a, $8e, $00, $65, $0f, $4f, $01
-		.byte	$99, $22, $93, $0e, $11, $22, $00, $a1, $0f, $54, $01, $99, $22, $1d, $20, $20
-		.byte	$20, $c5, $4e, $54, $45, $52, $20, $d3, $54, $41, $52, $54, $20, $c1, $44, $44
-		.byte	$52, $45, $53, $53, $22, $3b, $3a, $8d, $31, $31, $36, $30, $3a, $4c, $b2, $43
-		.byte	$3a, $59, $b2, $30, $3a, $8b, $49, $56, $25, $b0, $48, $4c, $b3, $31, $a7, $33
-		.byte	$33, $35
+		.byte	$45, $d8, $49, $54
+		.fill	16, $2e
+		.byte	$d8, $11, $11, $22, $00, $5d, $0b, $87, $00, $99, $a3, $37, $29, $3b, $22, $11
+		.fill	25, $a2
+		.byte	$22, $00, $83, $0b, $8c, $00, $99, $a3, $37, $29, $3b, $22, $12, $20, $d4, $59
+		.byte	$50, $45, $20, $49, $4e, $20, $43, $48, $4f, $49, $43, $45, $20, $52, $45, $51
+		.byte	$55, $49, $52, $45, $44, $20, $22, $00, $a8, $0b, $91, $00, $99, $a3, $37, $29
+		.byte	$3b, $22
+		.fill	25, $b7
+		.byte	$22, $00, $ca, $0b, $96, $00, $97, $31, $39, $38, $2c, $30, $3a, $8f, $20, $43
+		.byte	$4c, $45, $41, $52, $20, $4b, $2f, $42, $4f, $41, $52, $44, $20, $42, $55, $46
+		.byte	$46, $45, $52, $00, $d4, $0b, $a0, $00, $8d, $31, $31, $34, $35, $00, $e9, $0b
+		.byte	$a5, $00, $8b, $5a, $24, $b2, $22, $45, $22, $a7, $8d, $32, $31, $30, $3a, $89
+		.byte	$39, $35, $00, $fe, $0b, $aa, $00, $8b, $5a, $24, $b2, $22, $4c, $22, $a7, $8d
+		.byte	$33, $33, $35, $3a, $89, $39, $35, $00, $14, $0c, $af, $00, $8b, $5a, $24, $b2
+		.byte	$22, $52, $22, $a7, $8d, $34, $37, $30, $3a, $89, $31, $39, $35, $00, $29, $0c
+		.byte	$b4, $00, $8b, $5a, $24, $b2, $22, $4f, $22, $a7, $8d, $37, $36, $30, $3a, $89
+		.byte	$39, $35, $00, $3a, $0c, $b9, $00, $8b, $5a, $24, $b3, $b1, $22, $58, $22, $a7
+		.byte	$31, $36, $30, $00, $73, $0c, $be, $00, $56, $b2, $35, $33, $32, $38, $30, $3a
+		.byte	$97, $56, $2c, $c2, $28, $31, $30, $32, $30, $29, $3a, $97, $56, $aa, $31, $2c
+		.byte	$c2, $28, $31, $30, $32, $31, $29, $3a, $97, $36, $34, $36, $2c, $c2, $28, $31
+		.byte	$30, $32, $32, $29, $3a, $99, $22, $93, $09, $22, $3a, $80, $00, $80, $0c, $c3
+		.byte	$00, $8d, $32, $30, $30, $3a, $89, $39, $35, $00, $bf, $0c, $c8, $00, $99, $22
+		.byte	$13
+		.fill	20, $11
+		.byte	$1d, $1d, $1d, $1d, $1d, $1d, $12, $20, $50, $52, $45, $53, $53, $20, $41, $4e
+		.byte	$59, $20, $4b, $45, $59, $20, $54, $4f, $20, $43, $4f, $4e, $54, $49, $4e, $55
+		.byte	$45, $20, $22, $00, $cb, $0c, $cd, $00, $8d, $31, $31, $34, $35, $3a, $8e, $00
+		.byte	$fc, $0c, $d2, $00, $99, $22, $93, $11, $8e, $20, $45, $4e, $54, $45, $52, $20
+		.byte	$41, $53, $53, $45, $4d, $42, $4c, $59, $20, $4c, $41, $4e, $47, $55, $41, $47
+		.byte	$45, $20, $50, $52, $4f, $47, $52, $41, $4d, $20, $4e, $4f, $57, $2e, $11, $22
+		.byte	$00, $2b, $0d, $d7, $00, $99, $22, $20, $53, $54, $41, $52, $54, $20, $41, $44
+		.byte	$44, $52, $45, $53, $53, $22, $3b, $3a, $8d, $31, $31, $36, $30, $3a, $4c, $b2
+		.byte	$43, $3a, $8b, $49, $56, $25, $b0, $48, $4c, $b3, $31, $a7, $32, $31, $30, $00
+		.byte	$4d, $0d, $dc, $00, $85, $58, $24, $3a, $9e, $35, $32, $31, $31, $33, $2c, $58
+		.byte	$24, $2c, $4c, $42, $24, $2c, $4f, $43, $24, $2c, $41, $44, $24, $2c, $49, $56
+		.byte	$25, $00, $5c, $0d, $e1, $00, $8b, $49, $56, $25, $b2, $30, $a7, $32, $33, $35
+		.byte	$00, $a4, $0d, $e6, $00, $99, $22, $1c, $20, $2a, $45, $58, $54, $52, $41, $20
+		.byte	$53, $50, $41, $43, $45, $53, $20, $4f, $52, $20, $4d, $49, $53, $53, $49, $4e
+		.byte	$47, $20, $4c, $41, $42, $45, $4c, $20, $4f, $52, $20, $4d, $41, $43, $52, $4f
+		.byte	$20, $20, $46, $4c, $41, $47, $20, $49, $4e, $44, $49, $43, $41, $54, $4f, $52
+		.byte	$2a, $1f, $22, $3a, $89, $32, $32, $30, $00, $b7, $0d, $eb, $00, $8b, $4f, $43
+		.byte	$24, $b2, $22, $45, $4e, $44, $22, $a7, $36, $39, $30, $00, $c8, $0d, $f0, $00
+		.byte	$8b, $4c, $42, $24, $b3, $b1, $22, $22, $a7, $34, $38, $30, $00, $e5, $0d, $f5
+		.byte	$00, $8b, $41, $44, $24, $b2, $22, $22, $b0, $c8, $28, $41, $44, $24, $2c, $31
+		.byte	$29, $b1, $22, $41, $22, $a7, $32, $36, $30, $00, $00, $0e, $fa, $00, $48, $49
+		.byte	$24, $b2, $41, $44, $24, $3a, $8d, $31, $31, $36, $35, $3a, $8b, $49, $56, $25
+		.byte	$a7, $32, $32, $30, $00, $09, $0e, $ff, $00, $41, $44, $b2, $43, $00, $20, $0e
+		.byte	$04, $01, $9e, $35, $31, $39, $37, $32, $2c, $4f, $43, $24, $2c, $4f, $43, $25
+		.byte	$2c, $42, $43, $25, $00, $50, $0e, $09, $01, $8b, $42, $43, $25, $b2, $32, $35
+		.byte	$35, $a7, $99, $22, $1c, $20, $2a, $55, $4e, $52, $45, $43, $4f, $47, $4e, $49
+		.byte	$53, $45, $44, $20, $20, $4f, $50, $2d, $43, $4f, $44, $45, $2a, $1f, $22, $3a
+		.byte	$89, $32, $32, $30, $00, $5f, $0e, $0e, $01, $8b, $42, $43, $25, $b2, $30, $a7
+		.byte	$32, $38, $35, $00, $88, $0e, $13, $01, $8b, $41, $44, $24, $b2, $22, $22, $a7
+		.byte	$99, $22, $1c, $20, $2a, $4d, $49, $53, $53, $49, $4e, $47, $20, $4f, $50, $45
+		.byte	$52, $41, $4e, $44, $2a, $1f, $22, $3a, $89, $32, $32, $30, $00, $a1, $0e, $18
+		.byte	$01, $8b, $c8, $28, $41, $44, $24, $2c, $31, $29, $20, $b1, $b2, $22, $41, $22
+		.byte	$a7, $8d, $36, $37, $30, $00, $af, $0e, $1d, $01, $8d, $32, $39, $30, $3a, $89
+		.byte	$32, $32, $30, $00, $bd, $0e, $22, $01, $8b, $41, $44, $b3, $30, $a7, $33, $32
+		.byte	$30, $00, $c8, $0e, $27, $01, $97, $4c, $2c, $4f, $43, $25, $00, $e6, $0e, $2c
+		.byte	$01, $41, $32, $25, $b2, $41, $44, $ad, $32, $35, $36, $3a, $41, $31, $25, $b2
+		.byte	$41, $44, $ab, $32, $35, $36, $ac, $41, $32, $25, $00, $fd, $0e, $31, $01, $91
+		.byte	$42, $43, $25, $aa, $31, $89, $33, $33, $30, $2c, $33, $31, $35, $2c, $33, $31
+		.byte	$30, $00, $0f, $0f, $36, $01, $97, $4c, $aa, $32, $2c, $41, $32, $25, $3a, $89
+		.byte	$33, $32, $35, $00, $1f, $0f, $3b, $01, $8b, $41, $44, $b3, $32, $35, $36, $a7
+		.byte	$33, $32, $35, $00, $3d, $0f, $40, $01, $99, $22, $1c, $20, $2a, $49, $4e, $56
+		.byte	$41, $4c, $49, $44, $20, $41, $44, $44, $52, $45, $53, $53, $2a, $1f, $22, $3a
+		.byte	$8e, $00, $4a, $0f, $45, $01, $97, $4c, $aa, $31, $2c, $41, $31, $25, $00, $5a
+		.byte	$0f, $4a, $01, $4c, $b2, $4c, $aa, $42, $43, $25, $aa, $31, $3a, $8e, $00, $65
+		.byte	$0f, $4f, $01, $99, $22, $93, $0e, $11, $22, $00, $a1, $0f, $54, $01, $99, $22
+		.byte	$1d, $20, $20, $20, $c5, $4e, $54, $45, $52, $20, $d3, $54, $41, $52, $54, $20
+		.byte	$c1, $44, $44, $52, $45, $53, $53, $22, $3b, $3a, $8d, $31, $31, $36, $30, $3a
+		.byte	$4c, $b2, $43, $3a, $59, $b2, $30, $3a, $8b, $49, $56, $25, $b0, $48, $4c, $b3
+		.byte	$31, $a7, $33, $33, $35
 ; ---- texts and screens, in screen codes ----
 ; the top two lines of the screen
 ; read by: more_chars
@@ -682,9 +685,9 @@ l2437:
 		sta screen_ram + $34d, x
 		inx 
 		cpx #$4b
-		bne l2437
 ; called by: reset_everything
-l2441 = $2441
+l2441 = * + 1
+		bne l2437
 		rts 
 
 ; reset_everything calls $2441, two bytes early: the end of draw_high_score_screen
@@ -866,20 +869,12 @@ l2544:
 		rts 
 
 unused_2572:
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $46, $00, $70, $00
-		.byte	$01, $00, $15, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $4b, $80, $46, $00
-		.byte	$01, $00, $15, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $4b, $00, $70, $00
+		.fill	28, $00
+		.byte	$46, $00, $70, $00, $01, $00, $15
+		.fill	105, $00
+		.byte	$4b, $80, $46, $00, $01, $00, $15
+		.fill	63, $00
+		.byte	$4b, $00, $70, $00
 
 ; ---- the snakes: the screen cells of the head, then of the body ----
 ; snake_0 and snake_4 leave a dot where their tail was; the others leave a space
@@ -1002,8 +997,7 @@ note_idx:		.byte	$97
 ; written by: reset_bonus_notes
 unused_2693:		.byte	$00
 unused_2694:
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00
+		.fill	24, $00
 
 ; ---- texts ----
 ; read by: game_over
@@ -1025,25 +1019,16 @@ bonus_run_text:
 		.text	"BONUS RUN"
 
 unused_26dd:
-		.byte	$20, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $4d, $80, $28, $00, $01, $00, $0b, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $4d
-		.byte	$00, $3e, $00, $01, $00, $0b, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $4d, $31, $3e
-		.byte	$00, $01, $00, $0b, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $4d, $00, $3e, $00, $01, $00, $0b
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00
+		.byte	$20
+		.fill	70, $00
+		.byte	$4d, $80, $28, $00, $01, $00, $0b
+		.fill	33, $00
+		.byte	$4d, $00, $3e, $00, $01, $00, $0b
+		.fill	55, $00
+		.byte	$4d, $31, $3e, $00, $01, $00, $0b
+		.fill	85, $00
+		.byte	$4d, $00, $3e, $00, $01, $00, $0b
+		.fill	19, $00
 ; ---- character set ----
 charset:
 		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $3e, $7d, $63, $77, $6f, $43, $23, $63
@@ -1426,6 +1411,7 @@ l30E0:
 		beq l30EF
 		bcs l30F5
 		bcc l30F4
+
 ; jumped to by: update_hi
 l30EF:
 		inx 
@@ -1524,6 +1510,7 @@ sort_high_scores:
 		beq l3190
 		bcs l3198
 		bcc l3195
+
 ; jumped to by: sort_high_scores
 l3190:
 		inx 
@@ -1559,6 +1546,7 @@ l31B7:
 		beq l31C4
 		bcs l31CC
 		bcc l31C9
+
 ; jumped to by: sort_high_scores
 l31C4:
 		inx 
@@ -1594,6 +1582,7 @@ l31EB:
 		beq l31F8
 		bcs l3200
 		bcc l31FD
+
 ; jumped to by: sort_high_scores
 l31F8:
 		inx 
@@ -1629,6 +1618,7 @@ l321F:
 		beq l322C
 		bcs l3234
 		bcc l3231
+
 ; jumped to by: sort_high_scores
 l322C:
 		inx 
@@ -3411,17 +3401,21 @@ $0806-$080b ascii[5] basic_sys_address
 $080b-$080c byte basic_line_end
 $080c-$080e word basic_program_end
 $080e-$0fa0 byte[1938] unused_080e
+$0fa0-$0ff0 indexed by $23fc with x $00-$4f, 80 bytes
 $0fa0-$0fa4 byte[4] top_line
 $0fa4-$0faa byte[6] hi_text
 $0faa-$0ff0 byte[70] top_line_rest
 $0ff0-$0ff1 byte unused_0ff0
+$0ff1-$1041 indexed by $2402 with x $00-$4f, 80 bytes
 $0ff1-$1019 byte[40] empty_line
 $1019-$1041 byte[40] bottom_line
 $1041-$1042 byte unused_1041
+$1042-$1141 indexed by $241e with x $00-$fe, 255 bytes
 $1042-$10f0 byte[174] high_score_screen
 $10f0-$10fa byte[10] high_score_table_1
 $10fa-$1140 byte[70] high_score_screen_2
 $1140-$114a byte[10] high_score_table_2
+$1141-$1240 indexed by $2424 with x $00-$fe, 255 bytes
 $114a-$1190 byte[70] high_score_screen_3
 $1190-$119a byte[10] high_score_table_3
 $119a-$11e0 byte[70] high_score_screen_4
@@ -3442,6 +3436,7 @@ $23fc-$240e code more_chars
 $240e-$2410 code set_top_bottom_red
 $2410-$241c code more_colors
 $241c-$2443 code draw_high_score_screen
+$2441 auto l2441 (called by: reset_everything)
 $2443-$246a code draw_title_screen
 $246a-$2491 code draw_level_1
 $2491-$24b8 code draw_level_2
@@ -3453,14 +3448,19 @@ $2542-$2572 code color_lines
 $2572-$2648 byte[214] unused_2572
 $2648-$264a word snake_0_head
 $264a-$2658 word[7] snake_0_body
+$264b-$2659 indexed by $33b5 with x $00-$0d, 14 bytes
 $2658-$265a word snake_1_head
 $265a-$2662 word[4] snake_1_body
+$265b-$2663 indexed by $343a with x $00-$07, 8 bytes
 $2662-$2664 word snake_2_head
 $2664-$266c word[4] snake_2_body
+$2665-$266d indexed by $34bf with x $00-$07, 8 bytes
 $266c-$266e word snake_3_head
 $266e-$2676 word[4] snake_3_body
+$266f-$2677 indexed by $3544 with x $00-$07, 8 bytes
 $2676-$2678 word snake_4_head
 $2678-$2680 word[4] snake_4_body
+$2679-$2681 indexed by $35c9 with x $00-$07, 8 bytes
 $2680-$2681 byte snake_direction
 $2681-$2682 byte snake_tries
 $2682-$2683 byte level_nr
@@ -3619,4 +3619,241 @@ $d412-$d413 virtual byte voice3_control
 $d418-$d419 virtual byte sid_vol_filter
 $d800-$dbe8 virtual byte[1000] color_ram
 $dc01-$dc02 virtual byte cia1_port_b
+--- squirm.vs
+al C:0057 .player_direction
+al C:0058 .joy_dir_for_move
+al C:00a0 .jiffy_clock
+al C:00a2 .jiffy_timer
+al C:00c5 .last_key
+al C:00fb .new_loc_lo
+al C:00fc .new_loc_hi
+al C:00fd .tmp_loc_lo
+al C:00fe .tmp_loc_hi
+al C:00ff .unused_00ff
+al C:0314 .irq_vector
+al C:0400 .screen_ram
+al C:0423 .level_tens
+al C:0424 .level_ones
+al C:0755 .bonus_guy_2_start
+al C:07de .bonus_timer_digit_1
+al C:07df .bonus_timer_digit_2
+al C:07e0 .bonus_timer_digit_3
+al C:0800 .basic_start
+al C:0801 .basic_next_line
+al C:0803 .basic_line_number
+al C:0805 .basic_sys_token
+al C:0806 .basic_sys_address
+al C:080b .basic_line_end
+al C:080c .basic_program_end
+al C:080e .unused_080e
+al C:0fa0 .top_line
+al C:0fa4 .hi_text
+al C:0faa .top_line_rest
+al C:0ff0 .unused_0ff0
+al C:0ff1 .empty_line
+al C:1019 .bottom_line
+al C:1041 .unused_1041
+al C:1042 .high_score_screen
+al C:10f0 .high_score_table_1
+al C:10fa .high_score_screen_2
+al C:1140 .high_score_table_2
+al C:114a .high_score_screen_3
+al C:1190 .high_score_table_3
+al C:119a .high_score_screen_4
+al C:11e0 .high_score_table_4
+al C:11ea .high_score_screen_5
+al C:1230 .high_score_table_5
+al C:1234 .hiscore
+al C:123a .high_score_screen_6
+al C:138a .title
+al C:1687 .rest_of_title
+al C:16d2 .level_1
+al C:1a1a .level_2
+al C:1d62 .level_3
+al C:20aa .unused_20aa
+al C:20ab .title_screen_colors
+al C:23f3 .unused_23f3
+al C:23fa .set_top_bottom_text
+al C:23fc .more_chars
+al C:240e .set_top_bottom_red
+al C:2410 .more_colors
+al C:241c .draw_high_score_screen
+al C:2443 .draw_title_screen
+al C:246a .draw_level_1
+al C:2491 .draw_level_2
+al C:24b8 .draw_level_3
+al C:24df .draw_screen_colors
+al C:2506 .unused_2506
+al C:2508 .animate_player_chars
+al C:2542 .color_lines
+al C:2572 .unused_2572
+al C:2648 .snake_0_head
+al C:264a .snake_0_body
+al C:2658 .snake_1_head
+al C:265a .snake_1_body
+al C:2662 .snake_2_head
+al C:2664 .snake_2_body
+al C:266c .snake_3_head
+al C:266e .snake_3_body
+al C:2676 .snake_4_head
+al C:2678 .snake_4_body
+al C:2680 .snake_direction
+al C:2681 .snake_tries
+al C:2682 .level_nr
+al C:2683 .irq_delay_counter
+al C:2684 .bonus_value
+al C:2685 .lives
+al C:2686 .move_candidate
+al C:2688 .difficulty
+al C:2689 .game_speed
+al C:268a .bon_gy_loc_lo
+al C:268b .bon_gy_loc_hi
+al C:268c .unused_268c
+al C:268d .points_shown_timer
+al C:268e .bonus_guy_char_2
+al C:268f .bonus_guy_note
+al C:2690 .dots_eaten
+al C:2691 .bonus_points_char
+al C:2692 .note_idx
+al C:2693 .unused_2693
+al C:2694 .unused_2694
+al C:26ac .press_fire_to_start_
+al C:26bf .unused_26bf
+al C:26c0 .get_ready_text
+al C:26ca .level_text
+al C:26d4 .bonus_run_text
+al C:26dd .unused_26dd
+al C:2800 .charset
+al C:2a00 .arrow_char_1
+al C:2a08 .arrow_char_2
+al C:2a10 .arrow_char_3
+al C:2a18 .snake_head_char
+al C:2a20 .snake_body_char
+al C:2a28 .unused_char
+al C:2a30 .dot_char
+al C:2a38 .bonus_gy_1_char_1
+al C:2a40 .bonus_gy_1_char_2
+al C:2a48 .bonus_gy_2_char_1
+al C:2a50 .bonus_gy_2_char_2
+al C:2a58 .points_100_char
+al C:2a60 .points_10_char
+al C:2a68 .no_points_char
+al C:2a70 .player_char_1
+al C:2a78 .player_char_2
+al C:2a80 .player_char_3
+al C:2a88 .player_char_4
+al C:2a90 .player_char_5
+al C:2a98 .player_char_6
+al C:2aa0 .player_char_7
+al C:2aa8 .player_char_8
+al C:2ab0 .more_chars_56
+al C:2af0 .charset_rest
+al C:2ff9 .check_move_possible
+al C:3011 .move_is_possible
+al C:3014 .check_move_up
+al C:3028 .check_move_down
+al C:303c .check_move_right
+al C:304e .check_move_left
+al C:3060 .check_fire
+al C:306e .try_move
+al C:30a0 .unused_30a0
+al C:30a2 .sfx_hi_char_entry
+al C:30b8 .move_hi_from_scr_to_
+al C:30de .update_hi
+al C:3183 .sort_high_scores
+al C:324b .copy_hi_text
+al C:3266 .game_over
+al C:32d0 .unused_32d0
+al C:32d2 .test_candidate
+al C:32d5 .old_test_cell
+al C:32ef .step_candidate
+al C:333d .next_snake_direction
+al C:334d .move_snake_0
+al C:33d2 .move_snake_1
+al C:3429 .snake_1_home
+al C:3433 .draw_snake_1
+al C:3435 .draw_snake_1_body
+al C:3457 .move_snake_2
+al C:346e .shift_snake_2
+al C:34dc .move_snake_3
+al C:3561 .move_snake_4
+al C:35e7 .unused_35e7
+al C:35e8 .colorize_maze
+al C:360b .colorize_maze_2
+al C:362a .colorize_maze_3
+al C:3649 .colorize_maze_4
+al C:3669 .initialize_pointers
+al C:3724 .inc_score_digit_x
+al C:373b .bonus_guy_hit_handle
+al C:3742 .no_bonus
+al C:3752 .bonus_10_points
+al C:376b .bonus_100_points
+al C:3780 .bonus_round
+al C:378f .burp_bonus_text
+al C:37c7 .bonus_get_ready
+al C:37f1 .bonus_round_loop
+al C:37f8 .bonus_walk_on_44
+al C:3809 .bonus_walk_on_43
+al C:381f .bonus_walk_on_46
+al C:3862 .end_bonus_round
+al C:3879 .end_level
+al C:3961 .move_bonus_guy
+al C:39df .update_bonus_guy
+al C:3a46 .var_2_stuff
+al C:3a7d .life_lost_handler
+al C:3b0c .restart_to_title
+al C:3b1d .entry
+al C:3b25 .reset_everything
+al C:3bb4 .play_music_loop
+al C:3bc4 .play_music_wait_loop
+al C:3bcf .check_space
+al C:3bf6 .game_loop
+al C:3c00 .check_hit_dot
+al C:3c1c .check_hit_bonus_guy
+al C:3c2c .check_hit_snake
+al C:3c34 .hit_snake
+al C:3c41 .life_lost
+al C:3c44 .nothing_hit
+al C:3c52 .player_not_moving
+al C:3c73 .pause
+al C:3c8d .multicolor_2
+al C:3c93 .test_cell
+al C:3cb3 .irq
+al C:3cc4 .animate_charset
+al C:3d08 .skip_irq
+al C:3d0b .setup_irq
+al C:3d18 .unused_3d18
+al C:3d27 .countdown_irq
+al C:3d4b .reset_bonus_notes
+al C:3d5c .play_next_note
+al C:3d70 .unused_3d70
+al C:3d76 .quiet
+al C:3d87 .unused_3d87
+al C:3db8 .bonus_notes
+al C:3e80 .voice_1_notes
+al C:3ee4 .voice_2_notes
+al C:3f48 .unused_3f48
+al C:3f49 .untouched_3f49
+al C:c000 .untouched_c000
+al C:d016 .vic_control_2
+al C:d018 .vic_memory_setup
+al C:d020 .border_color
+al C:d021 .background_color
+al C:d022 .background_color_1
+al C:d023 .background_color_2
+al C:d400 .voice1_frequency
+al C:d402 .voice1_pulse_width
+al C:d404 .voice1_control
+al C:d405 .voice1_attack_decay
+al C:d406 .voice1_sustain_release
+al C:d407 .voice2_frequency
+al C:d409 .voice2_pulse_width
+al C:d40b .voice2_control
+al C:d40c .voice2_attack_decay
+al C:d40d .voice2_sustain_release
+al C:d412 .voice3_control
+al C:d418 .sid_vol_filter
+al C:d800 .color_ram
+al C:dc01 .cia1_port_b
+al C:ea31 .kernal_irq
 vvv

@@ -24,9 +24,11 @@ $c100 code print
 		inx
 		rts
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 15 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 15 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 15, text 0, typed data 0, plain bytes 0, auto labels 1
 ~~~
 
 *=$c000
@@ -52,5 +54,9 @@ lE000:
 --- test.map
 $c000-$c007 code start
 $c100-$c106 code print
+$e000 auto lE000 (called by: start)
 $e000-$e002 code lE000
+--- test.vs
+al C:c000 .start
+al C:c100 .print
 vvv

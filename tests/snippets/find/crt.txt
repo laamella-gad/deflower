@@ -1,0 +1,5 @@
+>>> Searching a .crt bank (issue 0150). <<<
+cartridge/normal.crt $8009
+^^^
+$8000 addr   09 80 5e fe c3 c2 cd 38
+vvv

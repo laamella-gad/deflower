@@ -1,7 +1,6 @@
 ---
 title: --init reads only the top of the stack, not the frames below it
-status: open
-priority: medium
+status: done
 labels: enhancement
 ---
 
@@ -32,3 +31,19 @@ Want: `--init` walks the stack and writes the frames it can explain, with a `cod
 The comments say which frame each value comes from, and the guessed ones are marked as guesses: `$4aaf code return_4aaf` with `; returned to from $4aac jsr $67a0`.
 
 Done when: `bigmac`'s skeleton has code lines for `$6768` (or its routine), `$4aaf` and `$4b0f`, no `$0003`/`$fa00`, and the other snapshots' skeletons don't gain wrong entries.
+
+## Closing note
+
+`Initializer.stack` tries the IRQ and NMI vectors at `$0314`/`$0318` (the KERNAL's entry pushed Y, X and A; tried
+even with the KERNAL out, since a handler may bank it out, as bigmac's does) and, with the KERNAL out, the hardware
+vectors (nothing pushed). `pushedBefore` decodes the handler straight from its entry to the PC (branches not taken,
+a `jsr` returned) and counts `pha`/`php` against `pla`/`plp`. The frame gives the interrupted PC, a code line
+`interrupted`. Then `returnFrames` reads each word whose value plus one follows a `jsr` in RAM as a return address,
+`return_xxxx` with a "(a guess)" comment naming the `jsr`, up to the first that doesn't. The old "top of stack"
+lines only print when no frame is found.
+
+bigmac now gets `$6768 code interrupted`, `$4aaf` and `$4b0f`, without `$0003`/`$fa00`. 1nvader_snap, commando,
+squirm and zwark gain return addresses; each follows a real `jsr` (1nvader_snap's and zwark's top one calls the snapshot
+PC itself), and adding them to the test `.flo` files adds no warnings but commando's `$0115`, real code in the
+stack page that `c64_system.flo`'s virtual area hides.
+

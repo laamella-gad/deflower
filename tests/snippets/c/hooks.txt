@@ -1,0 +1,104 @@
+>>> Issues 0177, 0178: a branch or jmp back, also a tail call to a routine
+before it, calls M6502_LOOP(address, cycles) first, with the cycles from the
+target up to the jump; m6502.h makes it nothing unless the port defines it.
+A txs after ldx #imm, with only instructions that leave x alone in between,
+calls M6502_RESET_STACK(address) with the next
+instruction, which starts a routine. <<<
+*=$c000
+
+entry:
+		ldx #$ff
+		sei
+		txs
+main:
+		ldy #$10
+_wait:
+		dey
+		bne _wait
+		jsr later
+		jmp main
+
+later:
+		lda $d012
+		bpl later
+		jmp entry
+===
+deflower test.prg
+$c000 code entry
+$c004 main
+$c00f code later
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Writing test_out/test.c (0 untranslated)
+Verify test_out/test.asm: 23 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 23, text 0, typed data 0, plain bytes 0, auto labels 1
+~~~
+// test.c, written by Deflower from test.flo (issue 0174).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+void entry(void);
+void main_(void);
+void later(void);
+void test_goto(m6502_word address);
+
+void entry(void) {
+    x = 0xff;                                       // ldx #$ff
+    sei();                                          // sei
+    sp = x; M6502_RESET_STACK(0xc004);              // txs
+    main_(); return;
+}
+
+void main_(void) {
+m6502_start:
+    y = 0x10;                                       // ldy #$10
+lC006:
+    dey();                                          // dey
+    if (!z) { M6502_LOOP(0xc007, 5); goto lC006; }  // bne lC006
+    jsr(0xc00b); later();                           // jsr later
+    M6502_LOOP(0xc00c, 15); goto m6502_start;       // jmp main
+}
+
+void later(void) {
+m6502_start:
+    lda_mem(0xd012);                                // lda $d012
+    if (!n) { M6502_LOOP(0xc012, 7); goto m6502_start; } // bpl later
+    M6502_LOOP(0xc014, 3); entry(); return;         // jmp entry
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: entry(); return;
+    case 0xc004: main_(); return;
+    case 0xc00f: later(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0xa2, 0xff, 0x78, 0x9a,                         // $c000 entry
+    0xa0, 0x10,                                     // $c004 main
+    0x88, 0xd0, 0xfd, 0x20, 0x0f, 0xc0, 0x4c, 0x04, // $c006 lC006
+    0xc0,                                           // $c00e
+    0xad, 0x12, 0xd0, 0x10, 0xfb, 0x4c, 0x00, 0xc0, // $c00f later
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 23, test_c000},
+};
+const unsigned test_segment_count = 1;
+~~~
+--- test.map
+$c000-$c004 code entry
+$c004-$c00f code main
+$c00f-$c017 code later
+--- test.vs
+al C:c000 .entry
+al C:c004 .main
+al C:c00f .later
+vvv

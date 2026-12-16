@@ -1,0 +1,133 @@
+>>> Issue 0174: a banked name is called as a function the port supplies; a
+call into memory the image doesn't load goes through m6502_call. A jsr to a
+routine with inline data returns after the data, one with noreturn doesn't. An
+address setup's immediates take the label's halves, and a refers line's name
+is a define. <<<
+*=$c000
+
+start:
+		jsr $ffd2
+		jsr $2000
+		jsr print
+		.text	"hi", 0
+		lda #<message
+		sta $fb
+		lda #>message
+		sta $fc
+		lda #$80
+		sta $d011
+		jsr stop
+		rts
+
+print:
+		rts
+
+stop:
+		jmp $e000
+
+message:
+		.text	"ok"
+===
+deflower test.prg
+$c000 code start
+$c01d code print (ascii[until $00] text)
+$c01e code stop noreturn
+$c021 ascii[2] message
+$fb addr pointer
+$ffd2 banked chrout
+$e000 banked reset
+$c016 refers vic_control
+^^^
+warning: $00fb: addr pointer: the image doesn't load $00fb-$00fd, printed as virtual
+warning: $c003: jsr $2000 (l2000) goes into memory the image doesn't load
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Writing test_out/test.c (0 untranslated)
+Verify test_out/test.asm: 34 bytes emitted, 0 differ, 2 virtual, 1 gap
+  code 29, text 5, typed data 0, plain bytes 0, auto labels 1
+gap $c01c-$c01d ; decodes to 1 instruction up to rts at $c01c; no references
+~~~
+// test.c, written by Deflower from test.flo (issue 0174).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+#define pointer 0x00fb
+#define l2000 0x2000
+#define message 0xc021
+#define vic_control 0xd011
+
+void chrout(void);
+void reset(void);
+void start(void);
+void print(void);
+void stop(void);
+void test_goto(m6502_word address);
+
+void start(void) {
+    jsr(0xc002); chrout();                          // jsr chrout
+    jsr(0xc005); m6502_call(0x2000);                // jsr l2000
+    jsr(0xc008); print();                           // jsr print
+    a = (m6502_byte)(message);                      // lda #<message
+    MEM(pointer) = a;                               // sta pointer
+    a = (m6502_byte)((message) >> 8);               // lda #>message
+    MEM(pointer + 0x1) = a;                         // sta pointer + $1
+    lda_imm(0x80);                                  // lda #$80
+    MEM(vic_control) = a;                           // sta vic_control
+    jsr(0xc01b); stop();                            // jsr stop
+}
+
+void print(void) {
+    rts();                                          // rts
+}
+
+void stop(void) {
+    reset(); return;                                // jmp reset
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: start(); return;
+    case 0xc01d: print(); return;
+    case 0xc01e: stop(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0x20, 0xd2, 0xff, 0x20, 0x00, 0x20, 0x20, 0x1d, // $c000 start
+    0xc0, 0x68, 0x69, 0x00, 0xa9, 0x21, 0x85, 0xfb, // $c008
+    0xa9, 0xc0, 0x85, 0xfc, 0xa9, 0x80, 0x8d, 0x11, // $c010
+    0xd0, 0x20, 0x1e, 0xc0, 0x60,                   // $c018
+    0x60,                                           // $c01d print
+    0x4c, 0x00, 0xe0,                               // $c01e stop
+    0x6f, 0x6b,                                     // $c021 message
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 35, test_c000},
+};
+const unsigned test_segment_count = 1;
+~~~
+--- test.map
+$00fb-$00fd virtual addr pointer
+$2000 auto l2000 (called by: start)
+$c000-$c009 code start
+$c009-$c00c ascii[3]
+$c00c-$c01c code
+$c01c-$c01d gap
+$c01d-$c01e code print
+$c01e-$c021 code stop
+$c021-$c023 ascii[2] message
+--- test.vs
+al C:00fb .pointer
+al C:c000 .start
+al C:c01d .print
+al C:c01e .stop
+al C:c021 .message
+al C:e000 .reset
+al C:ffd2 .chrout
+vvv

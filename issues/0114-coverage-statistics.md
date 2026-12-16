@@ -1,7 +1,6 @@
 ---
 title: Report how much of a disassembly is code, typed data and plain bytes
-status: open
-priority: low
+status: done
 labels: enhancement
 ---
 
@@ -23,3 +22,13 @@ Verify out/bigmac.asm: 41371 bytes emitted, 0 differ, 24165 virtual, 0 gaps
 Plain byte ranges that something references are the ones to look at next; the map could list them in order of size, or of references.
 
 Done when: `--verify` prints the breakdown, covered by the snippets' verify lines, and `CLAUDE.md` explains it.
+
+## Closing note
+
+The verify report's second line: `  code 9665, text 263, typed data 9220, plain bytes 22225, auto labels 510`
+(`verifier.breakdown`). It counts the loaded bytes that aren't virtual by what covers them, so the four add up to
+the bytes emitted (checked over all snippets). Plain bytes are untyped ranges and `byte` ranges without a size
+(`Area.plain`, from the new `Annotation.sized`); a sized `byte[40]` or a single `byte` is typed. Auto labels count
+every `lXXXX`/`dXXXX`/`aXXXX` left after the analysis. Listing the plain ranges by size or references is left out:
+the map already lists them with their ranges.
+

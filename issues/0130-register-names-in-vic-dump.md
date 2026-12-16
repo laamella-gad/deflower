@@ -1,7 +1,6 @@
 ---
 title: Show register names in the VIC dump
-status: open
-priority: low
+status: done
 labels: enhancement
 ---
 
@@ -19,3 +18,12 @@ Done when:
 - `--dump <file.vsf> vic` prints a name with each register, in the layout decided.
 - `README.md` (the `--dump` section) and `src/deflower/help.txt` describe it.
 - `tests/snippets/dump/vic.txt` is updated, and the layout is covered by a snippet.
+
+## Closing note
+
+Decided with the user: one line per register, `$d000-$d02e` only, decoders shared with `--init`. The new module
+`vic` holds the decoding (mode, `$d018`'s addresses in the VIC bank CIA2 selects, raster line, interrupt sources,
+colour names) and `registerLines`; `initializer.video` and `interrupts` use it, with unchanged output. Without a
+`CIA2` module, `$d018`'s addresses print as `bank + $xxxx`. Snippets `dump/vic.txt` (text, sprites, bank 0) and
+`dump/vic-bitmap.txt` (multicolor bitmap, bank 1, raster interrupt).
+

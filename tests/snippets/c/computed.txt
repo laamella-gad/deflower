@@ -1,0 +1,223 @@
+>>> Issue 0175: a jump to a computed address goes through the dispatcher
+<binary>_goto, a switch over the routines: a jmp (pointer), through
+m6502_vector, an rts after the routine pushed an address, and a jmp or jsr
+whose operand the code writes. Other written operands are read from the code
+when the instruction runs. An address in the data, an address setup or a
+vector the image loads starts a routine. So does a jmp or branch from
+another routine into the middle of one, and a call into the middle of its
+own. An instruction hidden in a bit's operand is a goto label. <<<
+*=$c000
+
+entry:
+		lda #<handler
+		sta _jump + 1
+		lda #>handler
+		sta _jump + 2
+		ldx #$05
+		stx _imm + 1
+		stx _zp + 1
+		stx _abs + 1
+_imm:
+		lda #$00
+_zp:
+		sta $00
+_abs:
+		inc $c100
+		jsr _jump
+		jsr _call
+		jmp (vector)
+_jump:
+		jmp $0000
+_call:
+		jsr $0000
+		lda #$c0
+		pha
+		lda #$3e
+		pha
+		rts
+
+handler:
+		dey
+		bne done
+		rts
+
+other:
+		lda $02
+		beq hidden
+		iny
+		.byte	$2c
+hidden:
+		lda #$00
+done:
+		rts
+
+pushed:
+		jmp other
+
+target:
+		rts
+
+table:
+		.addr	target
+vector:
+		.addr	pushed
+===
+deflower test.prg
+$c000 code entry
+$c025 _jump
+$c028 _call
+$c032 code handler
+$c036 other
+$c03e done
+$c03f pushed
+$c042 code target
+$c043 addr table
+$c045 addr vector
+^^^
+warning: $c025: jmp $0000 (l0000) goes into memory the image doesn't load
+warning: $c028: jsr $0000 (l0000) goes into memory the image doesn't load
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Writing test_out/test.c (0 untranslated)
+Verify test_out/test.asm: 71 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 67, text 0, typed data 4, plain bytes 0, auto labels 2
+~~~
+// test.c, written by Deflower from test.flo (issue 0174).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+#define l0000 0x0000
+#define table 0xc043
+#define vector 0xc045
+
+void entry(void);
+void entry_jump(void);
+void entry_call(void);
+void handler(void);
+void other(void);
+void done(void);
+void pushed(void);
+void target(void);
+void test_goto(m6502_word address);
+
+void entry(void) {
+    a = 0x32;                                       // lda #$32
+    MEM(0xc026) = a;                                // sta _jump + 1
+    a = 0xc0;                                       // lda #$c0
+    MEM(0xc027) = a;                                // sta _jump + 2
+    x = 0x05;                                       // ldx #$05
+    MEM(0xc016) = x;                                // stx $c016
+    MEM(0xc018) = x;                                // stx $c018
+    MEM(0xc01a) = x;                                // stx $c01a
+    a = MEM(0xc016);                                // lda #$00
+    MEM(MEM(0xc018)) = a;                           // sta $00
+    inc_mem(m6502_word_at(0xc01a));                 // inc $c100
+    jsr(0xc01e); entry_jump();                      // jsr _jump
+    jsr(0xc021); entry_call();                      // jsr _call
+    test_goto(m6502_vector(vector)); return;        // jmp (vector)
+}
+
+void entry_jump(void) {
+    test_goto(m6502_word_at(0xc026)); return;       // jmp @w $0000
+}
+
+void entry_call(void) {
+    jsr(0xc02a); m6502_call(0x0000);                // jsr @w l0000
+    a = 0xc0;                                       // lda #$c0
+    pha();                                          // pha
+    lda_imm(0x3e);                                  // lda #$3e
+    pha();                                          // pha
+    test_goto((m6502_word)(m6502_pull_address() + 1)); return; // rts
+}
+
+void handler(void) {
+    dey();                                          // dey
+    if (!z) { done(); return; }                     // bne done
+    rts();                                          // rts
+}
+
+void other(void) {
+    lda_mem(0x02);                                  // lda $02
+    if (z) goto lC03C;                              // beq lC03C
+    y++;                                            // iny
+    bit_mem(0x00a9);                                // bit @w $00a9
+    done(); return;
+lC03C:
+    lda_imm(0x00);                                  // lda #$00
+    done(); return;
+}
+
+void done(void) {
+    rts();                                          // rts
+}
+
+void pushed(void) {
+    M6502_LOOP(0xc03f, 3); other(); return;         // jmp other
+}
+
+void target(void) {
+    rts();                                          // rts
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: entry(); return;
+    case 0xc025: entry_jump(); return;
+    case 0xc028: entry_call(); return;
+    case 0xc032: handler(); return;
+    case 0xc036: other(); return;
+    case 0xc03e: done(); return;
+    case 0xc03f: pushed(); return;
+    case 0xc042: target(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0xa9, 0x32, 0x8d, 0x26, 0xc0, 0xa9, 0xc0, 0x8d, // $c000 entry
+    0x27, 0xc0, 0xa2, 0x05, 0x8e, 0x16, 0xc0, 0x8e, // $c008
+    0x18, 0xc0, 0x8e, 0x1a, 0xc0, 0xa9, 0x00, 0x85, // $c010
+    0x00, 0xee, 0x00, 0xc1, 0x20, 0x25, 0xc0, 0x20, // $c018
+    0x28, 0xc0, 0x6c, 0x45, 0xc0,                   // $c020
+    0x4c, 0x00, 0x00,                               // $c025 _jump
+    0x20, 0x00, 0x00, 0xa9, 0xc0, 0x48, 0xa9, 0x3e, // $c028 _call
+    0x48, 0x60,                                     // $c030
+    0x88, 0xd0, 0x09, 0x60,                         // $c032 handler
+    0xa5, 0x02, 0xf0, 0x02, 0xc8, 0x2c,             // $c036 other
+    0xa9, 0x00,                                     // $c03c lC03C
+    0x60,                                           // $c03e done
+    0x4c, 0x36, 0xc0,                               // $c03f pushed
+    0x60,                                           // $c042 target
+    0x42, 0xc0,                                     // $c043 table
+    0x3f, 0xc0,                                     // $c045 vector
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 71, test_c000},
+};
+const unsigned test_segment_count = 1;
+~~~
+--- test.map
+$0000 auto l0000 (called by: entry)
+$c000-$c032 code entry
+$c032-$c036 code handler
+$c036-$c03e code other
+$c03e-$c03f code done
+$c03f-$c042 code pushed
+$c042-$c043 code target
+$c043-$c045 addr table
+$c045-$c047 addr vector
+--- test.vs
+al C:c000 .entry
+al C:c032 .handler
+al C:c036 .other
+al C:c03e .done
+al C:c03f .pushed
+al C:c042 .target
+al C:c043 .table
+al C:c045 .vector
+vvv

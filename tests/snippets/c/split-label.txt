@@ -1,0 +1,100 @@
+>>> Issue 0179: an included label on an instruction prints though nothing
+refers to it, so a routine the C starts there takes it. A routine the C starts
+where no label is gets a warning with --c. <<<
+*=$c000
+
+entry:
+		ldx #$ff
+		sei
+		txs
+		cli
+		jsr later
+		ldx #$fe
+		txs
+		rts
+later:
+		rts
+===
+deflower test.prg
+$c000 code entry
+include names.flo
+===
+; file: names.flo
+; After the stack reset.
+$c004 new_game
+^^^
+warning: $c00b: the C starts a routine here, routine_c00b; name it with a label
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Writing test_out/test.c (0 untranslated)
+Verify test_out/test.asm: 13 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 13, text 0, typed data 0, plain bytes 0, auto labels 1
+~~~
+// test.c, written by Deflower from test.flo (issue 0174).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+void entry(void);
+void new_game(void);
+void routine_c00b(void);
+void lC00C(void);
+void test_goto(m6502_word address);
+
+void entry(void) {
+    x = 0xff;                                       // ldx #$ff
+    sei();                                          // sei
+    sp = x; M6502_RESET_STACK(0xc004);              // txs
+    new_game(); return;
+}
+
+// After the stack reset.
+void new_game(void) {
+    cli();                                          // cli
+    jsr(0xc007); lC00C();                           // jsr lC00C
+    ldx_imm(0xfe);                                  // ldx #$fe
+    sp = x; M6502_RESET_STACK(0xc00b);              // txs
+    routine_c00b(); return;
+}
+
+void routine_c00b(void) {
+    rts();                                          // rts
+}
+
+void lC00C(void) {
+    rts();                                          // rts
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: entry(); return;
+    case 0xc004: new_game(); return;
+    case 0xc00b: routine_c00b(); return;
+    case 0xc00c: lC00C(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0xa2, 0xff, 0x78, 0x9a,                         // $c000 entry
+    0x58, 0x20, 0x0c, 0xc0, 0xa2, 0xfe, 0x9a, 0x60, // $c004 new_game
+    0x60,                                           // $c00c lC00C
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 13, test_c000},
+};
+const unsigned test_segment_count = 1;
+~~~
+--- test.map
+$c000-$c004 code entry
+$c004-$c00c code new_game
+$c00c auto lC00C (called by: new_game)
+$c00c-$c00d code lC00C
+--- test.vs
+al C:c000 .entry
+al C:c004 .new_game
+vvv

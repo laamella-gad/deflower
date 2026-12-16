@@ -1,0 +1,21 @@
+>>> Rejects data lines that run past $ffff (issue 0194). <<<
+*= $c000
+        rts
+===
+deflower test.prg
+$c000 code start
+$ffeb-$10001 tail
+$ffeb word[11] words
+$ffff word w
+$c000 virtual {
+    $3fff word blocked
+}
+^^^
+range tail at $ffeb runs past $ffff
+word words at $ffeb runs past $ffff
+word w at $ffff runs past $ffff
+word blocked at $ffff runs past $ffff
+Errors detected for test.asm, not writing output.
+~~~
+~~~
+vvv

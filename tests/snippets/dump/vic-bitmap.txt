@@ -1,0 +1,52 @@
+>>> The VIC registers in multicolor bitmap mode, VIC bank 1 from CIA2, with
+a raster interrupt enabled (issue 0130). <<<
+3dgolf_snap/3dgolf_snap.vsf vic
+^^^
+$d000 $47 sprite 0 x
+$d001 $63 sprite 0 y
+$d002 $32 sprite 1 x
+$d003 $91 sprite 1 y
+$d004 $32 sprite 2 x
+$d005 $91 sprite 2 y
+$d006 $48 sprite 3 x
+$d007 $6f sprite 3 y
+$d008 $32 sprite 4 x
+$d009 $91 sprite 4 y
+$d00a $4a sprite 5 x
+$d00b $91 sprite 5 y
+$d00c $bb sprite 6 x
+$d00d $ad sprite 6 y
+$d00e $00 sprite 7 x
+$d00f $fd sprite 7 y
+$d010 $00 sprite x bit 8: none
+$d011 $3b control 1: multicolor bitmap, display on, 25 rows, y scroll 3
+$d012 $5f raster: line $05f
+$d013 $00 light pen x
+$d014 $00 light pen y
+$d015 $ff sprites on: 0, 1, 2, 3, 4, 5, 6, 7
+$d016 $d8 control 2: multicolor, 40 columns, x scroll 0
+$d017 $3e sprites expanded y: 1, 2, 3, 4, 5
+$d018 $1d memory: screen $4400, bitmap $6000
+$d019 $00 interrupt flags: none
+$d01a $01 interrupt enable: raster
+$d01b $00 sprites behind the background: none
+$d01c $01 sprites multicolor: 0
+$d01d $00 sprites expanded x: none
+$d01e $00 sprite-sprite collisions: none
+$d01f $00 sprite-background collisions: none
+$d020 $0f border colour: light grey
+$d021 $01 background colour 0: white
+$d022 $01 background colour 1: white
+$d023 $02 background colour 2: red
+$d024 $03 background colour 3: cyan
+$d025 $02 sprite multicolor 0: red
+$d026 $0f sprite multicolor 1: light grey
+$d027 $09 sprite 0 colour: brown
+$d028 $01 sprite 1 colour: white
+$d029 $02 sprite 2 colour: red
+$d02a $02 sprite 3 colour: red
+$d02b $00 sprite 4 colour: black
+$d02c $00 sprite 5 colour: black
+$d02d $00 sprite 6 colour: black
+$d02e $01 sprite 7 colour: white
+vvv

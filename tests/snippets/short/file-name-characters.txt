@@ -1,0 +1,62 @@
+>>> Issue 0131: an unquoted file name with a '.' may hold '-', '+' and '~',
+like VICE's snapshot names, and so may an export file. A decimal range
+still reads as a range. <<<
+*=$c000
+		jsr $c100
+		rts
+		.byte 1, 2, 3, 4
+===
+deflower vice-snapshot-20261105081036.prg
+load c++~data.bin at $c100
+include my-labels.flo
+49156-49160 byte table export table-1.bin
+===
+; file: vice-snapshot-20261105081036.prg
+*=$c000
+		jsr $c100
+		rts
+		.byte 1, 2, 3, 4
+===
+; file: c++~data.bin
+*=$c100
+		inc $d020
+		rts
+===
+; file: my-labels.flo
+$c000 code start
+$c100 flash
+^^^
+Writing test_out/vice-snapshot-20261105081036.asm
+Writing test_out/table-1.bin
+Writing test_out/vice-snapshot-20261105081036.map
+Writing test_out/vice-snapshot-20261105081036.vs
+Verify test_out/vice-snapshot-20261105081036.asm: 12 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 8, text 0, typed data 0, plain bytes 4, auto labels 0
+~~~
+
+*=$c000
+
+start:
+		jsr flash
+		rts 
+
+table:
+		.binary	"table-1.bin"
+*=$c100
+
+; called by: start
+flash:
+		inc $d020
+		rts 
+~~~
+--- table-1.bin
+0000: 01 02 03 04
+--- vice-snapshot-20261105081036.map
+$c000-$c004 code start
+$c004-$c008 byte[4] export table-1.bin table
+$c100-$c104 code flash
+--- vice-snapshot-20261105081036.vs
+al C:c000 .start
+al C:c004 .table
+al C:c100 .flash
+vvv

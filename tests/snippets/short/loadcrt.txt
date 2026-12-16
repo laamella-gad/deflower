@@ -1,0 +1,52 @@
+>>> A .crt loads a bank: its chips joined by address, at the first one's
+address (issue 0150). Without bank, bank 0. <<<
+
+===
+deflower test.crt
+$8000 code start
+$800c byte[2] table
+===
+; file: test.crt
+*=$8000
+start:
+		lda table
+		jmp next
+*=$8006
+next:
+		inc $d020
+		jmp start
+table:
+		.byte 1, 2
+; bank 1
+*=$8000
+		.byte $ee, $ee
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 14 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 12, text 0, typed data 2, plain bytes 0, auto labels 1
+~~~
+
+*=$8000
+
+start:
+		lda table
+		jmp l8006
+
+; jumped to by: start
+l8006:
+		inc $d020
+		jmp start
+
+; read by: start
+table:
+		.byte	$01, $02
+~~~
+--- test.map
+$8000-$800c code start
+$800c-$800e byte[2] table
+--- test.vs
+al C:8000 .start
+al C:800c .table
+vvv

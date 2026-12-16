@@ -39,6 +39,7 @@ $ed13-$fd30 virtual byte untouched_ed13
 $fd50-$fe00 virtual byte untouched_fd50
 include c64_zeropage.flo
 include c64_system.flo
+include c64_basic_names.flo
 include c64_io.flo
 include c64_kernal.flo
 vvv

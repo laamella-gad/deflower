@@ -27,9 +27,11 @@ $c004 sbyte[4] deltas
 $c008 sword[2] speeds
 $c00c sdword offset
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 16 bytes emitted, 0 differ, 1 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 16 bytes emitted, 0 differ, 1 virtual, 0 gaps
+  code 4, text 0, typed data 12, plain bytes 0, auto labels 0
 ~~~
 
 .virtual $0002
@@ -58,4 +60,10 @@ $c000-$c004 code start
 $c004-$c008 sbyte[4] deltas
 $c008-$c00c sword[2] speeds
 $c00c-$c010 sdword offset
+--- test.vs
+al C:0002 .velocity
+al C:c000 .start
+al C:c004 .deltas
+al C:c008 .speeds
+al C:c00c .offset
 vvv

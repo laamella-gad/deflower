@@ -1,0 +1,71 @@
+>>>
+Issue 0159: a .flo label with a leading _ is local to its routine. It prints
+as a 64tass cheap local label, isn't a routine for the cross-references and
+the map, and the same name can be used again in another routine.
+<<<
+*=$c000
+        jsr first
+        jsr second
+        rts
+first:
+        ldx #3
+loop1:
+        dex
+        bne loop1
+        rts
+second:
+        ldy #3
+loop2:
+        dey
+        bne loop2
+        jmp first
+===
+deflower test.prg
+$c000 code start
+$c007 first
+$c009 _loop
+$c00d second
+$c00f _loop
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 21 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 21, text 0, typed data 0, plain bytes 0, auto labels 0
+~~~
+
+*=$c000
+
+start:
+		jsr first
+		jsr second
+		rts 
+
+; called by: start
+; jumped to by: second
+first:
+		ldx #$03
+; jumped to by: first
+_loop:
+		dex 
+		bne _loop
+		rts 
+
+; called by: start
+second:
+		ldy #$03
+; jumped to by: second
+_loop:
+		dey 
+		bne _loop
+		jmp first
+~~~
+--- test.map
+$c000-$c007 code start
+$c007-$c00d code first
+$c00d-$c015 code second
+--- test.vs
+al C:c000 .start
+al C:c007 .first
+al C:c00d .second
+vvv

@@ -1,0 +1,76 @@
+>>> Issue 0107: a zero-page pair used through (zp), y or (zp, x) is an
+address for the address setups, without a .flo line, in either order;
+the built address gets a label even in a gap. A word line of the
+file's own on a pair says it isn't a pointer. The map lists the
+pointers found. <<<
+*=$c000
+		lda #>table
+		sta $fe
+		lda #<table
+		sta $fd
+		lda ($fd), y
+		lda #<table
+		sta $fb
+		lda #>table
+		sta $fc
+		lda ($fb, x)
+		lda #<table
+		sta $f9
+		lda #>table
+		sta $fa
+		lda ($f9), y
+		rts
+		.byte 0, 0, 0
+table:
+		.byte 1, 2, 3
+===
+deflower test.prg
+$c000 code start
+$f9 virtual word counter
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 31 bytes emitted, 0 differ, 2 virtual, 1 gap
+  code 31, text 0, typed data 0, plain bytes 0, auto labels 1
+gap $c01f-$c025 ; after rts at $c01e; built by the address setup at $c004, built by the address setup at $c00a
+~~~
+
+.virtual $00f9
+; read by: start
+; written by: start
+counter:		.word	?
+.endv
+
+*=$c000
+
+start:
+		lda #>dC022
+		sta $fe
+		lda #<dC022
+		sta $fd
+		lda ($fd), y
+		lda #<dC022
+		sta $fb
+		lda #>dC022
+		sta $fc
+		lda ($fb, x)
+		lda #$22
+		sta counter
+		lda #$c0
+		sta counter + $1
+		lda (counter), y
+		rts 
+dC022 = $c022
+~~~
+--- test.map
+$00f9-$00fb virtual word counter
+$00fb-$00fd pointer
+$00fd-$00ff pointer
+$c000-$c01f code start
+$c01f-$c025 gap
+$c022 auto dC022
+--- test.vs
+al C:00f9 .counter
+al C:c000 .start
+vvv

@@ -1,0 +1,40 @@
+>>> Issue 0179: an included label on an instruction prints, with its comment,
+though nothing refers to it. One on an operand byte still goes. <<<
+*=$c000
+
+		lda #$01
+		sta $d020
+		rts
+===
+deflower test.prg
+$c000 code start
+include names.flo
+===
+; file: names.flo
+; Sets the border.
+$c002 set_border
+$c003 operand
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 6, text 0, typed data 0, plain bytes 0, auto labels 0
+~~~
+
+*=$c000
+
+start:
+		lda #$01
+; Sets the border.
+set_border:
+		sta $d020
+		rts 
+~~~
+--- test.map
+$c000-$c002 code start
+$c002-$c006 code set_border
+--- test.vs
+al C:c000 .start
+al C:c002 .set_border
+vvv

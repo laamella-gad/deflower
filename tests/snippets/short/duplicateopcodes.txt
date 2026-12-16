@@ -20,9 +20,12 @@ deflower test.prg
 $c000 code start
 $c015 byte table
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 22 bytes emitted, 0 differ, 0 virtual, 0 gaps
+warning: $c000: code entry reaches a second illegal opcode, nop, at $c005 after 3 instructions: data?
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 22 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 21, text 0, typed data 1, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -47,4 +50,7 @@ table:
 --- test.map
 $c000-$c015 code start
 $c015-$c016 byte table
+--- test.vs
+al C:c000 .start
+al C:c015 .table
 vvv

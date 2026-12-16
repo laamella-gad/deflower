@@ -9,9 +9,11 @@ $c000 code at
 $c003 from
 $ffd5 banked load
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 4 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 4 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 4, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 ; called by: at
 load = $ffd5
@@ -26,4 +28,8 @@ from:
 --- test.map
 $c000-$c003 code at
 $c003-$c004 code from
+--- test.vs
+al C:c000 .at
+al C:c003 .from
+al C:ffd5 .load
 vvv

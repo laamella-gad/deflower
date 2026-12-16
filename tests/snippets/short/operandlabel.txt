@@ -20,21 +20,23 @@ deflower test.prg
 $c000 code entry
 $c005 count
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 16 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 16 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 16, text 0, typed data 0, plain bytes 0, auto labels 1
 ~~~
 
 *=$c000
 
 entry:
 		lda #$05	; operand set by entry
+; modified by: entry
+dC003 = * + 1
 		lda #$00	; operand set by entry
 ; modified by: entry
-dC003 = $c003
+count = * + 1
 		ldx #$03	; operand set by entry
-; modified by: entry
-count = $c005
 		dec dC003
 		dec count
 		inc entry + 1
@@ -42,4 +44,8 @@ count = $c005
 ~~~
 --- test.map
 $c000-$c010 code entry
+$c003 auto dC003 (modified by: entry)
+--- test.vs
+al C:c000 .entry
+al C:c005 .count
 vvv

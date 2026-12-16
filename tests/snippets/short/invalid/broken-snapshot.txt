@@ -1,0 +1,12 @@
+>>> A .vsf that isn't a snapshot is a run error, not a stack trace (issue 0196). <<<
+
+===
+deflower bad.vsf
+===
+; file: bad.vsf
+This is not a VICE snapshot file.
+^^^
+bad.vsf: Not a VICE snapshot file
+~~~
+~~~
+vvv

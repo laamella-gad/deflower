@@ -1,13 +1,15 @@
 >>> Commando, from a VICE snapshot. <<<
 commando/commando.flo
 ^^^
-Writing out/commando.asm
-Writing out/commando.map
-Verify out/commando.asm: 91 bytes emitted, 0 differ, 14336 virtual, 4 gaps
-gap $0800-$0a4d
-gap $0a4e-$400f
-gap $4015-$4116
-gap $416a-$d000
+Writing commando_out/commando.asm
+Writing commando_out/commando.map
+Writing commando_out/commando.vs
+Verify commando_out/commando.asm: 91 bytes emitted, 0 differ, 14336 virtual, 4 gaps
+  code 91, text 0, typed data 0, plain bytes 0, auto labels 3
+gap $0800-$0a4d ; no references
+gap $0a4e-$400f ; after rti at $0a4d; no references
+gap $4015-$4116 ; after rts at $4014; decodes to 23 instructions up to rts at $4048; no references
+gap $416a-$d000 ; after rti at $4169; decodes to 27 instructions up to rti at $41a2; no references
 ~~~
 
 .virtual $0400
@@ -103,6 +105,7 @@ background_color:		.byte	?
 ~~~
 --- commando.map
 $0400-$07e8 virtual byte[1000] screen_ram
+$0406 auto a0406 (read by: irq; written by: irq)
 $0800-$0a4d gap
 $0a4d-$0a4e code nmi
 $0a4e-$400f gap
@@ -115,4 +118,15 @@ $d012-$d013 virtual byte vic_raster
 $d018-$d019 virtual byte vic_memory_setup
 $d019-$d01a virtual byte vic_irq_status
 $d021-$d022 virtual byte background_color
+$e3f8-$e3fc indexed by $4126 with x $00-$03, 4 bytes
+--- commando.vs
+al C:0400 .screen_ram
+al C:0a4d .nmi
+al C:400f .snapshot_pc
+al C:4116 .irq
+al C:d011 .vic_control_1
+al C:d012 .vic_raster
+al C:d018 .vic_memory_setup
+al C:d019 .vic_irq_status
+al C:d021 .background_color
 vvv

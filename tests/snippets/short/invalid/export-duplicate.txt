@@ -1,8 +1,8 @@
->>> Rejects same export file twice. <<<
+>>> Rejects same export file twice, also across runs. <<<
 ===
 deflower export.prg
 $c020-$c028 font export font.bin
-deflower export.prg
+deflower other.prg
 $c028-$c030 font2 export font.bin
 ^^^
 Failed to parse test.flo:

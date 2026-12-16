@@ -1,0 +1,38 @@
+>>> from and size pick a part of a .prg, from an address of the memory it
+loads, and at loads the part elsewhere, as drive code copied to the 1541
+runs at another address (issue 0163). The load line takes them too. <<<
+*=$c000
+start:
+		rts
+		.byte $ee
+drive:
+		.byte $4c, $00, $03	; jmp $0300 at $0300
+===
+deflower test.prg at $0300 from $c002 size 3
+load test.prg size 1
+$0300 code drive
+$c000 code start
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 4 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 4, text 0, typed data 0, plain bytes 0, auto labels 0
+~~~
+
+*=$0300
+
+drive:
+		jmp drive
+*=$c000
+
+start:
+		rts 
+~~~
+--- test.map
+$0300-$0303 code drive
+$c000-$c001 code start
+--- test.vs
+al C:0300 .drive
+al C:c000 .start
+vvv

@@ -24,9 +24,11 @@ $c006 hiscore
 $c00c word vector
 $c00d vector_hi
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 14 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 14 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 4, text 0, typed data 10, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -49,4 +51,10 @@ vector_hi = $c00d
 $c000-$c004 code entry
 $c004-$c00c byte[8] screen
 $c00c-$c00e word vector
+--- test.vs
+al C:c000 .entry
+al C:c004 .screen
+al C:c006 .hiscore
+al C:c00c .vector
+al C:c00d .vector_hi
 vvv

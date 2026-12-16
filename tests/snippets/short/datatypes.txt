@@ -19,9 +19,11 @@ $c000 word[2] two_words
 $c004 dword dword_val
 $c008 ascii[3] greeting
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 11 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 11 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 0, text 3, typed data 8, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -39,4 +41,8 @@ greeting:
 $c000-$c004 word[2] two_words
 $c004-$c008 dword dword_val
 $c008-$c00b ascii[3] greeting
+--- test.vs
+al C:c000 .two_words
+al C:c004 .dword_val
+al C:c008 .greeting
 vvv

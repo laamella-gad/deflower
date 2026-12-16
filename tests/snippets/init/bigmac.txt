@@ -5,8 +5,9 @@ bigmac/bigmac.vsf
 ; $01 = $35: BASIC out, KERNAL out, I/O in
 ; CPU: PC $c54d A $02 X $ec Y $00 SP $eb P $25
 ; stack $01ec-$0200: 02 00 fa 7f 21 68 67 ae 4a 0e 4b 46 e1 e9 a7 a7 ...
-; top of stack as a jsr return address: $0003
-; top of stack as an interrupt's return address: $fa00
+; in the IRQ handler at $c543: 1 byte(s) it pushed, Y, X and A pushed by the KERNAL, P $21 and the interrupted PC $6768
+; $01f3: return address $4aaf, after the jsr $6750 at $4aac (a guess)
+; $01f5: return address $4b0f, after the jsr $67a0 at $4b0c (a guess)
 ; IRQ $0314 -> $c543 (RAM)
 ; BRK $0316 -> $fe66 (RAM, untouched)
 ; NMI $0318 -> $fe47 (RAM, untouched)
@@ -19,6 +20,9 @@ bigmac/bigmac.vsf
 ; CHRGET at $0073 differs from the KERNAL's
 deflower bigmac.vsf
 $c54d code snapshot_pc
+$6768 code interrupted
+$4aaf code return_4aaf
+$4b0f code return_4b0f
 $c543 code irq
 $092d-$0a00 virtual byte unused_092d
 $68a6-$6b4e virtual byte unused_68a6
@@ -34,5 +38,7 @@ $f000-$fd30 virtual byte untouched_f000
 $fd50-$fffa virtual byte untouched_fd50
 include c64_zeropage.flo
 include c64_system.flo
+include c64_basic_names.flo
 include c64_io.flo
+include c64_kernal_names.flo
 vvv

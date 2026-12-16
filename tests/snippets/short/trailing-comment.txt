@@ -1,0 +1,81 @@
+>>> Issue 0128: a ';' or '#' comment can end any line. After an annotation line it
+attaches to that line, after a comment above it; on a '{' line it goes onto the
+base address, as a comment above does. Elsewhere it is only a note. <<<
+*=$c000
+		ldx #3
+loop	lda $c010,x
+		sta $0400,x
+		dex
+		bpl loop
+		rts
+*=$c010
+		.byte	1, 2, 3, 4
+		.text	"hi"
+===
+deflower test.prg ; the program
+include names.flo # the screen
+$c000 code start ; entry point
+; the colours
+$c010 byte[4] colours # one per row
+$c014 {   ; the texts
+0 screencode[2] greeting ; says hi
+}  ; end of the texts
+$c00b ; the last instruction
+===
+; file: names.flo
+$0400 virtual byte[1000] screen ; the text screen
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 18 bytes emitted, 0 differ, 1000 virtual, 1 gap
+  code 12, text 2, typed data 4, plain bytes 0, auto labels 1
+gap $c00c-$c010 ; after rts at $c00b; 4 zeroes; no references
+~~~
+
+.virtual $0400
+; the text screen
+; written by: start
+screen:
+		.fill	1000
+.endv
+
+*=$c000
+
+; entry point
+start:
+		ldx #$03
+; jumped to by: start
+lC002:
+		lda colours, x
+		sta screen, x
+		dex 
+		bpl lC002
+; the last instruction
+		rts 
+*=$c010
+
+; the colours
+; one per row
+; read by: start
+colours:
+		.byte	$01, $02, $03, $04
+
+; the texts
+; says hi
+greeting:
+		.enc	"screen"
+		.text	$68, $69
+~~~
+--- test.map
+$0400-$07e8 virtual byte[1000] screen
+$c000-$c00c code start
+$c00c-$c010 gap
+$c010-$c014 byte[4] colours
+$c014-$c016 screencode[2] greeting
+--- test.vs
+al C:0400 .screen
+al C:c000 .start
+al C:c010 .colours
+al C:c014 .greeting
+vvv

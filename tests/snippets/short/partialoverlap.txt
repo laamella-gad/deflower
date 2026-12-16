@@ -17,10 +17,12 @@ $c002 byte guard
 $c000 code entry
 ^^^
 warning: $c000: the instruction runs into data at $c002, not decoded
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 1 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $c000-$c002
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 1 bytes emitted, 0 differ, 0 virtual, 1 gap
+  code 0, text 0, typed data 1, plain bytes 0, auto labels 0
+gap $c000-$c002 ; labelled entry; no references
 ~~~
 entry = $c000
 *=$c002
@@ -31,4 +33,7 @@ guard:
 --- test.map
 $c000-$c002 gap
 $c002-$c003 byte guard
+--- test.vs
+al C:c000 .entry
+al C:c002 .guard
 vvv

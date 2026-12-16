@@ -1,52 +1,10 @@
+; The KERNAL ROM at $e000-$ffff: its entry points (c64_kernal_names.flo) and the ROM
+; itself, which hides the RAM under it. A program that runs with the KERNAL banked out
+; includes only c64_kernal_names.flo.
+
+include c64_kernal_names.flo
+
 $e000-$fffa virtual byte
-$e544 banked kernal_clear_screen
-; the KERNAL interrupt handler: cursor, jiffy clock, keyboard
-$ea31 banked kernal_irq
-; restores A, X and Y and returns from the interrupt
-$ea81 banked kernal_irq_exit
-$fce2 banked kernal_reset
-$fe47 banked kernal_nmi
-$fe66 banked kernal_brk
-$ff48 banked kernal_irq_entry
-$ff81 banked cint
-$ff84 banked ioinit
-$ff87 banked ramtas
-$ff8a banked restor
-$ff8d banked vector
-$ff90 banked setmsg
-$ff93 banked second
-$ff96 banked tksa
-$ff99 banked memtop
-$ff9c banked membot
-$ff9f banked scnkey
-$ffa2 banked settmo
-$ffa5 banked acptr
-$ffa8 banked ciout
-$ffab banked untlk
-$ffae banked unlsn
-$ffb1 banked listen
-$ffb4 banked talk
-$ffb7 banked readst
-$ffba banked setlfs
-$ffbd banked setnam
-$ffc0 banked open
-$ffc3 banked close
-$ffc6 banked chkin
-$ffc9 banked chkout
-$ffcc banked clrchn
-$ffcf banked chrin
-$ffd2 banked chrout
-$ffd5 banked load
-$ffd8 banked save
-$ffdb banked settim
-$ffde banked rdtim
-$ffe1 banked stop
-$ffe4 banked getin
-$ffe7 banked clall
-$ffea banked udtim
-$ffed banked screen
-$fff0 banked plot
-$fff3 banked iobase
 $fffa virtual addr nmi_hardware_vector
 $fffc virtual addr reset_hardware_vector
 $fffe virtual addr irq_hardware_vector

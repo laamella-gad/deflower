@@ -1,0 +1,5 @@
+>>> --info takes no options. <<<
+zwark/zwark.vsf bank 1
+^^^
+Wrong arguments for --info: bank 1
+vvv

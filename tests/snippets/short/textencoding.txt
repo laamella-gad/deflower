@@ -47,9 +47,11 @@ $c04b code start
 $c058 code print (screencode[until $ff] text)
 $c059 code show (screencode[lengthbyte] text)
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 90 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 90 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 9, text 81, typed data 0, plain bytes 0, auto labels 0
 ~~~
 
 *=$c000
@@ -127,4 +129,19 @@ $c054-$c057 screencode[3]
 $c057-$c058 code
 $c058-$c059 code print
 $c059-$c05a code show
+--- test.vs
+al C:c000 .hello
+al C:c005 .newline
+al C:c007 .fixed_size
+al C:c00a .ascii_null
+al C:c00d .screen_null
+al C:c010 .fixed_ptext
+al C:c013 .ascii_ptext
+al C:c016 .screen_ptext
+al C:c019 .empty_ptext
+al C:c01a .long_ptext
+al C:c043 .unlabelled
+al C:c04b .start
+al C:c058 .print
+al C:c059 .show
 vvv

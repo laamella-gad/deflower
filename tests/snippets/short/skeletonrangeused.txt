@@ -35,13 +35,15 @@ $ffd2 chrout
 ^^^
 warning: $c100: unused_c100 is used by $c004
 warning: $c200: untouched_c200 is used by $c007
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 20 bytes emitted, 0 differ, 64 virtual, 4 gaps
-gap $c014-$c100
-gap $c110-$c200
-gap $c210-$c300
-gap $c310-$ffd0
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 20 bytes emitted, 0 differ, 64 virtual, 4 gaps
+  code 20, text 0, typed data 0, plain bytes 0, auto labels 1
+gap $c014-$c100 ; after rts at $c013; 236 zeroes; no references
+gap $c110-$c200 ; after byte unused_c100; 240 zeroes; no references
+gap $c210-$c300 ; after byte untouched_c200; 240 zeroes; no references
+gap $c310-$ffd0 ; after byte buffer; 15552 zeroes; no references
 ~~~
 
 *=$c000
@@ -86,11 +88,19 @@ chrout:
 --- test.map
 $c000-$c014 code
 $c014-$c100 gap
+$c100-$c10a indexed by $c004 with x $00-$09, 10 bytes
 $c100-$c110 virtual byte[16] unused_c100
 $c110-$c200 gap
+$c200-$c20a indexed by $c007 with x $00-$09, 10 bytes
 $c200-$c210 virtual byte[16] untouched_c200
 $c210-$c300 gap
 $c300-$c310 virtual byte[16] buffer
 $c310-$ffd0 gap
 $ffd0-$ffe0 virtual byte[16] untouched_ffd0
+--- test.vs
+al C:c100 .unused_c100
+al C:c200 .untouched_c200
+al C:c300 .buffer
+al C:ffd0 .untouched_ffd0
+al C:ffd2 .chrout
 vvv

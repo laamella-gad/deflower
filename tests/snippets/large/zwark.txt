@@ -3,9 +3,13 @@ zwark/zwark.flo
 ^^^
 warning: $0140: beq $0147 (l0147) goes into the middle of the instruction at $0146
 warning: $01cd (decrunch_table): 2 flows go into data: bne $01c9; fall through $01cb
-Writing out/zwark.asm
-Writing out/zwark.map
-Verify out/zwark.asm: 6991 bytes emitted, 0 differ, 58545 virtual, 0 gaps
+warning: $9047: falls through into data at $9049 (player_state)
+Writing zwark_out/zwark.asm
+Writing zwark_out/zwark.map
+Writing zwark_out/zwark.vs
+Verify zwark_out/zwark.asm: 6988 bytes emitted, 0 differ, 58545 virtual, 1 gap
+  code 2960, text 241, typed data 1157, plain bytes 2630, auto labels 145
+gap $9017-$901a ; after beq $9009 at $9015; no references
 ~~~
 ; called by: reset_screen, init_game, start
 kernal_clear_screen = $e544
@@ -138,9 +142,9 @@ l013E:
 		beq l0147
 		cmp #$01
 		beq l0191
-		bit $02e6
 ; jumped to by: decrunch
-l0147 = $0147
+l0147 = * + 1
+		bit $02e6
 		jsr l019F
 		rol decrunch_bits
 		jsr l019F
@@ -193,6 +197,7 @@ l0191:
 		sty decrunch_count
 		ldx #$04
 		bne l0161
+
 ; jumped to by: decrunch
 l0197:
 		lda #$37
@@ -506,11 +511,13 @@ actual_start_game:
 		jsr check_protection
 		lda #$fe
 		bne l901A
+
 main_loop:
 		jsr stop
 		bne l901D
 		beq actual_start_game
-		jsr sound_off
+*=$901a
+
 ; jumped to by: actual_start_game, main_loop
 l901A:
 		jsr next_turn
@@ -602,6 +609,7 @@ lose_life:
 l91FD:
 		lda #$ff
 		bne l9225
+
 ; jumped to by: move_player
 check_joystick:
 		ldx #$01
@@ -801,6 +809,7 @@ l9352:
 		ldx #$07
 		ldy #$91
 		bne l93CA
+
 ; jumped to by: explode
 l9365:
 		cmp #$02
@@ -809,6 +818,7 @@ l9365:
 		ldx #$46
 		ldy #$91
 		bne l93CA
+
 ; jumped to by: explode
 l9372:
 		cmp #$03
@@ -817,6 +827,7 @@ l9372:
 		ldx #$85
 		ldy #$91
 		bne l93CA
+
 ; jumped to by: explode
 l937F:
 		lda sprite_mask
@@ -877,10 +888,12 @@ check_hit:
 		bit sprite_coll_state
 		bne l93F6
 		beq l93F2
+
 ; jumped to by: check_hit
 l93F2:
 		lda #$ff
 		bne l93F8
+
 ; jumped to by: check_hit
 l93F6:
 		lda #$00
@@ -920,6 +933,7 @@ l9425:
 l942B:
 		lda #$01
 		bne l9431
+
 ; jumped to by: move_right, move_left
 l942F:
 		lda #$00
@@ -931,6 +945,7 @@ l9431:
 		beq l9440
 		ldy #$01
 		bne l9442
+
 ; jumped to by: move_right
 l9440:
 		ldy #$00
@@ -996,6 +1011,7 @@ l949E:
 l94A7:
 		lda #$01
 		bne l94AD
+
 ; jumped to by: move_up, move_down
 l94AB:
 		lda #$00
@@ -1069,6 +1085,7 @@ l9506:
 		cpx #$08
 		bcc l9506
 		bcs l951B
+
 ; jumped to by: select_sprite
 l9510:
 		stx sprite_index
@@ -1100,7 +1117,6 @@ reset_screen:
 		sta background_color
 		rts 
 
-; called by: main_loop
 sound_off:
 		pha 
 		lda #$00
@@ -2108,6 +2124,7 @@ l9D00:
 		inc clear_pointer + $1
 		bne l9D00
 		beq nothing_just_rts
+
 ; jumped to by: check_protection
 nothing_just_rts:
 		rts 
@@ -2456,9 +2473,13 @@ $00fb-$00fc virtual byte decrunch_byte
 $00fc-$00fe virtual word decrunch_input
 $00fe-$0100 virtual word decrunch_end
 $0100-$019f code decrunch
+$019f auto l019F (called by: decrunch)
 $019f-$01ad code l019F
+$01ad auto l01AD (called by: decrunch, l019F)
 $01ad-$01b8 code l01AD
+$01b8 auto l01B8 (called by: decrunch)
 $01b8-$01c5 code l01B8
+$01c5 auto l01C5 (called by: decrunch)
 $01c5-$01cd code l01C5
 $01cd-$01d1 byte[4] decrunch_table
 $01d1-$01ef byte[30] unused_stack
@@ -2486,7 +2507,9 @@ $9000-$9003 code start_game
 $9003-$9006 ascii[3] signature
 $9006-$9009 byte[3] unused_9006
 $9009-$9010 code actual_start_game
-$9010-$9049 code main_loop
+$9010-$9017 code main_loop
+$9017-$901a gap
+$901a-$9049 code l901A
 $9049-$904a byte player_state
 $904a-$9089 byte[63] player_sprite
 $9089-$90c8 byte[63] bullet_sprite
@@ -2544,6 +2567,7 @@ $9b4d-$9bcc code switch_player
 $9bcc-$9c45 code draw_logo
 $9c45-$9c61 byte[28] logo0
 $9c61-$9c7d byte[28] logo1
+$9c7d-$9c99 indexed by $9bf2 with x $00-$1b, 28 bytes
 $9c7d-$9c98 byte[27] logo2
 $9c98-$9cb7 byte[31] logo3
 $9cb7-$9cd5 byte[30] logo4
@@ -2554,6 +2578,7 @@ $9d2a-$9d32 byte[8] sprite_images_lo
 $9d32-$9d3a byte[8] sprite_images_hi
 $9d3a-$9d42 byte[8] sprite_pointer_values
 $9d42-$9d4a byte[8] explosion_timers
+$9d4a-$9d79 indexed by $96fc with x $00-$2e, 47 bytes
 $9d4a-$9d5a byte[16] sprite_coords
 $9d5a-$9d5b byte sprite_x_high_bits
 $9d5b-$9d5c byte sprite_enable
@@ -2605,6 +2630,7 @@ $9e34-$9e40 byte[12] unused_9e34
 $9e40-$9ea9 screencode[105] crack_trainer_msg
 $9ea9-$9eab byte[2] unused_9ea9
 $9eab-$d000 virtual byte[12629] untouched_9eab
+$d000-$d02f indexed by $96f5 with x $00-$2e, 47 bytes
 $d000-$d010 virtual byte[16] vic_sprite_coords
 $d010-$d011 virtual byte vic_sprite_x_high_bits
 $d015-$d016 virtual byte vic_sprite_enable
@@ -2629,4 +2655,190 @@ $d418-$d419 virtual byte sid_vol_filter
 $d800-$dbe8 virtual byte[1000] color_ram
 $dc01-$dc02 virtual byte cia1_port_b
 $dc04-$dc06 virtual word cia1_timer_a
+--- zwark.vs
+al C:0001 .cpu_port
+al C:0002 .decrunch_count
+al C:0003 .decrunch_bits
+al C:002d .basic_end
+al C:0050 .clear_pointer
+al C:0057 .sprite_source
+al C:0059 .sprite_destination
+al C:0073 .chrget
+al C:00ae .decrunch_output
+al C:00fb .decrunch_byte
+al C:00fc .decrunch_input
+al C:00fe .decrunch_end
+al C:0100 .decrunch
+al C:01cd .decrunch_table
+al C:01d1 .unused_stack
+al C:01ef .stack
+al C:0340 .player_image
+al C:037f .unused_037f
+al C:0380 .bullet_image
+al C:03bf .unused_03bf
+al C:03c0 .enemy_image_2
+al C:03ff .unused_03ff
+al C:0400 .screen_ram
+al C:07f8 .sprite_pointers
+al C:0800 .enemy_image_3
+al C:083f .unused_083f
+al C:0840 .enemy_image_4
+al C:087f .unused_087f
+al C:0880 .enemy_image_5
+al C:08bf .unused_08bf
+al C:08c0 .enemy_image_6
+al C:08ff .unused_08ff
+al C:0900 .packed_data
+al C:1217 .decruncher_source
+al C:12e4 .untouched_12e4
+al C:9000 .start_game
+al C:9003 .signature
+al C:9006 .unused_9006
+al C:9009 .actual_start_game
+al C:9010 .main_loop
+al C:9049 .player_state
+al C:904a .player_sprite
+al C:9089 .bullet_sprite
+al C:90c8 .enemy_sprite
+al C:9107 .explosion_sprite_1
+al C:9146 .explosion_sprite_2
+al C:9185 .explosion_sprite_3
+al C:91c4 .move_player
+al C:91dc .lose_life
+al C:9201 .check_joystick
+al C:9205 .check_right
+al C:9216 .check_left
+al C:9226 .move_bullet
+al C:924e .fire_pressed
+al C:92f9 .bullet_hit
+al C:92fa .explode
+al C:93b6 .flash_sprite
+al C:93d8 .check_hit
+al C:93f9 .move_right
+al C:944d .move_left
+al C:9486 .move_up
+al C:94bd .move_down
+al C:94de .copy_sprite
+al C:94fd .select_sprite
+al C:9530 .reset_screen
+al C:9541 .sound_off
+al C:9549 .update_vic_sprite_positions
+al C:9563 .delay
+al C:9570 .move_enemies
+al C:96b5 .init_game
+al C:9753 .sid_clear_loop
+al C:9773 .update_directions
+al C:978b .draw_scores
+al C:9803 .draw_turns
+al C:9819 .show_top_score_line
+al C:982d .show_copyright
+al C:9841 .make_scores_red
+al C:984a .robert_copyright
+al C:986c .top_score_line
+al C:9894 .turns_text
+al C:989c .play_sound
+al C:993c .update_high_score
+al C:9985 .hi_score_draw
+al C:999a .next_turn
+al C:99bd .title_screen
+al C:9a4b .demo
+al C:9ab7 .f1_1_player_text
+al C:9acb .f3_2_player_text
+al C:9adf .show_game_over
+al C:9af7 .show_player
+al C:9b02 .show_top_score_row_14
+al C:9b41 .show_player_countdown
+al C:9b42 .game_over_text
+al C:9b4d .switch_player
+al C:9bcc .draw_logo
+al C:9c45 .logo0
+al C:9c61 .logo1
+al C:9c7d .logo2
+al C:9c98 .logo3
+al C:9cb7 .logo4
+al C:9cd5 .check_protection
+al C:9d0c .nothing_just_rts
+al C:9d0d .to_digits
+al C:9d2a .sprite_images_lo
+al C:9d32 .sprite_images_hi
+al C:9d3a .sprite_pointer_values
+al C:9d42 .explosion_timers
+al C:9d4a .sprite_coords
+al C:9d5a .sprite_x_high_bits
+al C:9d5b .sprite_enable
+al C:9d5c .saved_sprite_colors
+al C:9d6c .saved_sprite_enable
+al C:9d6e .enemy_directions
+al C:9d76 .direction_timers
+al C:9d7e .explosion_steps
+al C:9d86 .exploding
+al C:9d87 .fire_state
+al C:9d88 .joystick_state
+al C:9d89 .sprite_coll_state
+al C:9d8a .lives
+al C:9d8c .current_player
+al C:9d8d .score_lo
+al C:9d8f .score_hi
+al C:9d91 .high_score_lo
+al C:9d92 .high_score_hi
+al C:9d93 .two_players
+al C:9d94 .delay_outer
+al C:9d95 .delay_inner
+al C:9d96 .copy_source_lo
+al C:9d97 .copy_index
+al C:9d98 .sprite_mask
+al C:9d99 .sprite_index
+al C:9d9a .sprite_coord_index
+al C:9d9b .move_result
+al C:9d9c .move_count
+al C:9d9d .unused_9d9d
+al C:9d9e .digit
+al C:9d9f .score_player
+al C:9da0 .score_column
+al C:9da1 .unused_9da1
+al C:9da2 .title_countdown_lo
+al C:9da3 .title_countdown_hi
+al C:9da4 .vic_init
+al C:9dd3 .shot_attack_decay
+al C:9dd4 .shot_sustain_release
+al C:9dd5 .shot_frequency_hi
+al C:9dd6 .shot_frequency_lo
+al C:9dd7 .shot_sweep_hi
+al C:9dd8 .shot_sweep_lo
+al C:9dd9 .explosion_attack_decay
+al C:9dda .explosion_sustain_release
+al C:9ddb .unused_9ddb
+al C:9e00 .start
+al C:9e2c .no_trainer
+al C:9e34 .unused_9e34
+al C:9e40 .crack_trainer_msg
+al C:9ea9 .unused_9ea9
+al C:9eab .untouched_9eab
+al C:d000 .vic_sprite_coords
+al C:d010 .vic_sprite_x_high_bits
+al C:d015 .vic_sprite_enable
+al C:d01e .vic_sprite_collision
+al C:d020 .border_color
+al C:d021 .background_color
+al C:d027 .vic_sprite_colors
+al C:d400 .voice1_frequency
+al C:d404 .voice1_control
+al C:d405 .voice1_attack_decay
+al C:d406 .voice1_sustain_release
+al C:d407 .voice2_frequency
+al C:d40b .voice2_control
+al C:d40c .voice2_attack_decay
+al C:d40d .voice2_sustain_release
+al C:d40e .voice3_frequency
+al C:d410 .voice3_pulse_width
+al C:d412 .voice3_control
+al C:d413 .voice3_attack_decay
+al C:d414 .voice3_sustain_release
+al C:d418 .sid_vol_filter
+al C:d800 .color_ram
+al C:dc01 .cia1_port_b
+al C:dc04 .cia1_timer_a
+al C:e544 .kernal_clear_screen
+al C:ffe1 .stop
+al C:ffe4 .getin
 vvv

@@ -1,0 +1,5 @@
+>>> A file that isn't a snapshot is one error line (issue 0196). <<<
+broken/bad.vsf
+^^^
+bad.vsf: Not a VICE snapshot file
+vvv

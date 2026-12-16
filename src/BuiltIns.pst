@@ -12,8 +12,10 @@ const
     embed("includes/c128_zeropage.flo") C128ZeropageFlo: String
     embed("includes/c64.flo") C64Flo: String
     embed("includes/c64_basic.flo") C64BasicFlo: String
+    embed("includes/c64_basic_names.flo") C64BasicNamesFlo: String
     embed("includes/c64_io.flo") C64IoFlo: String
     embed("includes/c64_kernal.flo") C64KernalFlo: String
+    embed("includes/c64_kernal_names.flo") C64KernalNamesFlo: String
     embed("includes/c64_system.flo") C64SystemFlo: String
     embed("includes/c64_zeropage.flo") C64ZeropageFlo: String
 
@@ -27,8 +29,10 @@ const
         "c128_zeropage.flo": C128ZeropageFlo,
         "c64.flo": C64Flo,
         "c64_basic.flo": C64BasicFlo,
+        "c64_basic_names.flo": C64BasicNamesFlo,
         "c64_io.flo": C64IoFlo,
         "c64_kernal.flo": C64KernalFlo,
+        "c64_kernal_names.flo": C64KernalNamesFlo,
         "c64_system.flo": C64SystemFlo,
         "c64_zeropage.flo": C64ZeropageFlo,
     ]

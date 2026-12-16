@@ -2,11 +2,14 @@
 3dgolf_snap/3dgolf_snap.flo
 ^^^
 warning: $00c6: unused_c6 is used by $0825
-warning: $0881: bne $088b (l088B) goes into the middle of the instruction at $0889
-warning: $08d3: jsr $033c (tape_header) goes into data
-Writing out/3dgolf_snap.asm
-Writing out/3dgolf_snap.map
-Verify out/3dgolf_snap.asm: 45859 bytes emitted, 0 differ, 19677 virtual, 0 gaps
+Writing 3dgolf_snap_out/3dgolf_snap.asm
+Writing 3dgolf_snap_out/3dgolf_snap.map
+Writing 3dgolf_snap_out/3dgolf_snap.vs
+Verify 3dgolf_snap_out/3dgolf_snap.asm: 45838 bytes emitted, 0 differ, 19677 virtual, 3 gaps
+  code 19203, text 441, typed data 9015, plain bytes 17179, auto labels 860
+gap $0883-$088b ; after bne $088b at $0881; no references
+gap $08d0-$08da ; after jmp $2cd0 at $08cd; decodes to 4 instructions up to rts at $08d9; read by $ab0a (lda $08d0), read by $ab11 (lda $08d1), read by $ab1b (lda $08d2) and 7 more
+gap $c137-$c13a ; after bcc $c13a at $c135; decodes to 1 instruction up to jmp $c137 at $c137; no references
 ~~~
 ; jumped to by: irq
 kernal_irq = $ea31
@@ -259,6 +262,7 @@ l0189:
 		jsr @w vf9
 		bne l0189
 		beq l0167
+
 ; jumped to by: $016e
 l0193:
 		lda #$37
@@ -286,11 +290,11 @@ stack:
 ; called by: l0211, l0226
 decrunch_get_byte:
 		pha 
+; modified by: decrunch_get_byte
+d0202 = * + 1
+; modified by: decrunch_get_byte
+d0203 = * + 2
 		lda $ed13	; operand set by decrunch_get_byte
-; modified by: decrunch_get_byte
-d0202 = $0202
-; modified by: decrunch_get_byte
-d0203 = $0203
 		rol 
 		sta vf7
 		inc d0202
@@ -317,6 +321,7 @@ l021A:
 		cpx #$08
 		bne l0213
 		beq l022E
+
 ; called by: $0179
 l0223:
 		ldx #$07
@@ -372,7 +377,6 @@ kernal_vectors:
 
 *=$033c
 
-; called by: l08D0
 tape_header:
 		.byte	$03, $01, $08, $7b, $71
 
@@ -731,12 +735,12 @@ l0822:
 ; jumped to by: decrunch
 l082D:
 		dex 
+; modified by: decrunch
+d0830 = * + 2
 		lda $077b, x	; operand set by decrunch
 ; modified by: decrunch
-d0830 = $0830
+d0833 = * + 2
 		sta $8313, x	; operand set by decrunch
-; modified by: decrunch
-d0833 = $0833
 		txa 
 		bne l082D
 		dec d0833
@@ -758,11 +762,11 @@ old_loader:
 		sta vfb
 		lda #$20
 		bne l088B
-		jsr l08D0
-		jsr l08D0
-		jsr l08D0
+*=$088b
+
 ; jumped to by: old_loader
-l088B = $088b
+l088B:
+		php 
 		lda #$06
 		sta background_color
 		lda cia2_port_a
@@ -795,17 +799,9 @@ l08BC:
 		cmp #$70
 		bne l08BC
 		jmp start
+*=$08da
 
-; called by: old_loader
 ; read by: tamper_check
-l08D0:
-		ldx loader_part
-		jsr tape_header
-		inc loader_part
-		rts 
-
-; read by: l08D0, tamper_check
-; modified by: l08D0
 loader_part:
 		.byte	$06, $ea
 		ldy #$08
@@ -898,6 +894,7 @@ l0945:
 		inx 
 		bne l0945
 		beq l0941
+
 ; log_value -= A:X, i.e. divides
 ; called by: project, compute_shot, l34C1, l3E04, l4210, lAE18, aim
 log_divide:
@@ -1282,9 +1279,9 @@ l0CDE:
 l0CFB:
 		sta view_x + $1
 		stx view_x
-		jmp $0d4d	; operand set by set_direction
 ; written by: set_direction
-rotate_45_next = $0d02
+rotate_45_next = * + 1
+		jmp $0d4d	; operand set by set_direction
 
 rotate_4:
 		lda #$00
@@ -2420,6 +2417,7 @@ l17BA:
 		cmp fill_color
 		beq l17CE
 		bne l17D6
+
 ; jumped to by: set_cell_color
 l17C9:
 		lda fill_color
@@ -2685,6 +2683,7 @@ l19EC:
 		sta pointer_06
 		bcs l19EC
 		bcc l1A1F
+
 ; jumped to by: l18EF
 l1A1F:
 		inc pointer_06
@@ -4088,6 +4087,7 @@ draw_hole_shape:
 		sta pointer_08 + $1
 		ldy #$04
 		bne l263B
+
 ; jumped to by: draw_hole_shape
 l262D:
 		lda (pointer_08), y
@@ -4811,6 +4811,7 @@ l2B4B:
 		bne l2B54
 		lda #$ff
 		bne l2B81
+
 ; jumped to by: project_vertex
 l2B54:
 		jsr project
@@ -5386,6 +5387,7 @@ l2E91:
 		lda green_view
 		bne l2EB3
 		beq l2ED2
+
 ; jumped to by: swing
 l2EB3:
 		jsr l32AD
@@ -6651,6 +6653,7 @@ l368B:
 		asl 
 		bcs l3698
 		bcc l3696
+
 ; jumped to by: l368B
 l3693:
 		asl 
@@ -6971,6 +6974,7 @@ l385B:
 		cmp #$0d
 		beq l386A
 		bne l3808
+
 ; jumped to by: select_club, l382B
 l386A:
 		jsr l434E
@@ -6979,6 +6983,7 @@ l386A:
 		cmp #$ff
 		beq l385B
 		bne l3808
+
 ; called by: select_club
 print_club_name:
 		lda #$50
@@ -7605,6 +7610,7 @@ l3CC1:
 		ldy #$ff
 		lda #$00
 		beq l3CF7
+
 ; jumped to by: l3CB7
 l3CC7:
 		tay 
@@ -7718,6 +7724,7 @@ l3D61:
 		cmp #$03
 		bcs l3D92
 		bcc l3D92
+
 ; jumped to by: $3d67, $3d6e, $3d7f
 l3D8A:
 		lda sprite_enable
@@ -7740,6 +7747,7 @@ l3D9F:
 		bmi l3DAB
 		lda #$00
 		beq l3DAD
+
 ; jumped to by: l3D9F
 l3DAB:
 		lda #$ff
@@ -8117,6 +8125,7 @@ l4098:
 		plp 
 		lda #$ff
 		bne l40AC
+
 ; jumped to by: l3EF4
 l40A1:
 		lda v0452
@@ -8144,6 +8153,7 @@ l40BE:
 		plp 
 		lda #$ff
 		bne l40D2
+
 ; jumped to by: l3EF4
 l40C7:
 		lda v0454
@@ -8162,6 +8172,7 @@ l40D2:
 		bcs l40E0
 		lda #$00
 		beq l40E2
+
 ; jumped to by: l3EF4
 l40E0:
 		lda #$01
@@ -8577,17 +8588,10 @@ l4354:
 ; ---- video bank 1 ($4000-$7fff) ----
 ; never written: still the RAM's power-on pattern
 unused_4357:
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $fd, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00
+		.fill	41, $00
+		.byte	$ff, $ff, $fd
+		.fill	61, $ff
+		.fill	64, $00
 
 .virtual $4400
 ; the bitmap's colors, drawn at run time
@@ -8598,7 +8602,7 @@ bitmap_colors:
 *=$47e8
 
 unused_47e8:
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
+		.fill	16, $ea
 
 .virtual $47f8
 ; read by: $a42f, $a4b2
@@ -8941,65 +8945,28 @@ unknown_5900:
 		.byte	$09, $14, $00, $11, $00, $00, $00, $09, $00, $00, $09, $16, $22, $26, $15, $2e
 		.byte	$01, $00, $00, $09, $18, $00, $08, $00
 unused_5c58:
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $7d, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $7d, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $fd, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $fd, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $7d, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $7d, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $7d, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00
+		.fill	40, $00
+		.byte	$ff, $ff, $7d
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $7d
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $fd
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $fd
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $7d
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $7d
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $7d
+		.fill	61, $ff
+		.fill	64, $00
 
 .virtual $6000
 ; the multicolor bitmap, drawn at run time
@@ -9620,57 +9587,25 @@ shape_9cb1:
 		.byte	$03, $04, $08, $08, $00, $08, $0c, $08, $14, $00, $18, $f8, $10, $f4, $00, $f4
 		.byte	$f8, $fe, $f8, $00, $80
 unused_9cc6:
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $fd, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $fd, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $fd, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $fd, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $fd, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $ff, $ff, $fd, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-		.byte	$00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
+		.fill	58, $00
+		.byte	$ff, $ff, $fd
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $fd
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $fd
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $fd
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $fd
+		.fill	61, $ff
+		.fill	64, $00
+		.byte	$ff, $ff, $fd
+		.fill	61, $ff
+		.fill	49, $00
 ; leftover text
 leftover_9ff1:
 		.byte	$81, $50, $4e, $45, $57, $20, $30, $3a, $47, $4f, $4c, $47, $4f, $4c, $46
@@ -11305,10 +11240,10 @@ lAB05:
 
 ; jumped to by: tamper_check
 lAB0A:
-		lda l08D0
+		lda $08d0
 		cmp #$7c
 		bne lAB16
-		lda l08D0 + 1
+		lda $08d1
 		cmp #$12
 ; jumped to by: tamper_check
 lAB16:
@@ -11317,7 +11252,7 @@ lAB16:
 
 ; jumped to by: tamper_check
 lAB1B:
-		lda l08D0 + 2
+		lda $08d2
 		cmp #$b9
 		bne lAB27
 		lda $08d3
@@ -11954,6 +11889,7 @@ lAF0A:
 		bcs lAF24
 		lda #$00
 		beq lAF26
+
 ; jumped to by: lAE92
 lAF24:
 		lda #$01
@@ -12129,6 +12065,7 @@ lB044:
 		beq lB055
 		lda #$01
 		bne lB057
+
 ; jumped to by: change_wind
 lB055:
 		lda #$ff
@@ -12166,6 +12103,7 @@ compute_drift:
 		sta drift_strength
 		lda #$01
 		bne lB099
+
 ; jumped to by: compute_drift
 lB08B:
 		lda tilt_direction
@@ -14148,9 +14086,7 @@ lC129:
 		jsr setnam
 		bcs lC13A
 		bcc lC13A
-; jumped to by: set_save_file
-lC137:
-		jmp lC137
+*=$c13a
 
 ; jumped to by: set_save_file
 lC13A:
@@ -14188,246 +14124,53 @@ lC177:
 		jmp lC177
 
 unused_nops:
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea
+		.fill	2435, $ea
 ; unreferenced leftover data
 ; per screen cell, the depth of the nearest object drawn there; rebuilt each frame
 ; read by: bank_in_io
 ; written by: bank_in_io
 cell_depths:
-		.byte	$7e, $7e, $7e, $7e, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $7e, $7e, $7e, $7e, $7e, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $86, $86, $86, $86, $86, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $87, $87, $ff, $ff
-		.byte	$7e, $7e, $7e, $7e, $7e, $ff, $ff, $ff, $ff, $ff, $86, $86, $86, $86, $86, $86
-		.byte	$86, $86, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $87, $87, $87, $87, $ff, $ff, $7e, $7e, $7e, $7e, $ff, $ff, $ff
-		.byte	$ff, $ff, $86, $86, $86, $86, $86, $86, $86, $86, $86, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $87, $87, $87, $87, $ff
-		.byte	$ff, $7e, $7e, $7e, $ff, $ff, $ff, $ff, $ff, $86, $86, $86, $86, $86, $86, $86
-		.byte	$86, $86, $86, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $8c, $8c, $8a, $8a
-		.byte	$8a, $8a, $ff, $87, $87, $87, $87, $ff, $ff, $7e, $7e, $7e, $ff, $ff, $ff, $ff
-		.byte	$ff, $86, $86, $86, $86, $86, $86, $86, $86, $86, $86, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $8c, $8c, $8a, $8a, $8a, $8a, $8b, $87, $8e, $89, $89, $ff
-		.byte	$7e, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $86, $86, $86, $86, $86, $86
-		.byte	$86, $86, $8e, $8e, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $8e, $8e, $8c, $8a, $8a
-		.byte	$8c, $8b, $8b, $8e, $8e, $89, $89, $81, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $86, $86, $ff, $ff, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8c, $8e, $8e, $8e, $ff, $ff, $ff, $ff, $ff, $81, $81
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $86, $86, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $ff, $ff, $81, $81, $7e, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $ff, $ff
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
-		.byte	$ff, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $ff, $ff, $ff, $ff, $ff, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$ff, $ff, $ff, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $ff, $ff, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e
-		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
+		.byte	$7e, $7e, $7e, $7e
+		.fill	36, $ff
+		.byte	$7e, $7e, $7e, $7e, $7e, $ff, $ff, $ff, $ff, $ff, $ff, $86, $86, $86, $86, $86
+		.fill	20, $ff
+		.byte	$87, $87, $ff, $ff, $7e, $7e, $7e, $7e, $7e, $ff, $ff, $ff, $ff, $ff, $86, $86
+		.byte	$86, $86, $86, $86, $86, $86
+		.fill	17, $ff
+		.byte	$87, $87, $87, $87, $ff, $ff, $7e, $7e, $7e, $7e, $ff, $ff, $ff, $ff, $ff, $86
+		.byte	$86, $86, $86, $86, $86, $86, $86, $86
+		.fill	16, $ff
+		.byte	$87, $87, $87, $87, $ff, $ff, $7e, $7e, $7e, $ff, $ff, $ff, $ff, $ff, $86, $86
+		.byte	$86, $86, $86, $86, $86, $86, $86, $86, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
+		.byte	$ff, $8c, $8c, $8a, $8a, $8a, $8a, $ff, $87, $87, $87, $87, $ff, $ff, $7e, $7e
+		.byte	$7e, $ff, $ff, $ff, $ff, $ff, $86, $86, $86, $86, $86, $86, $86, $86, $86, $86
+		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $8c, $8c, $8a, $8a, $8a, $8a, $8b
+		.byte	$87, $8e, $89, $89, $ff, $7e, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $86
+		.byte	$86, $86, $86, $86, $86, $86, $86, $8e, $8e, $ff, $ff, $ff, $ff, $ff, $ff, $ff
+		.byte	$8e, $8e, $8c, $8a, $8a, $8c, $8b, $8b, $8e, $8e, $89, $89, $81, $ff, $ff, $ff
+		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $86, $86, $ff, $ff, $8e, $8e
+		.byte	$8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8e, $8c, $8e, $8e, $8e, $ff, $ff
+		.byte	$ff, $ff, $ff, $81, $81, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
+		.byte	$ff, $ff, $86, $86
+		.fill	21, $8e
+		.byte	$ff, $ff, $81, $81, $7e, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
+		.byte	$ff
+		.fill	25, $8e
+		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
+		.fill	29, $8e
+		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff
+		.fill	31, $8e
+		.byte	$ff, $ff, $ff, $ff, $ff, $ff, $ff
+		.fill	33, $8e
+		.byte	$ff, $ff, $ff, $ff, $ff
+		.fill	35, $8e
+		.byte	$ff, $ff, $ff
+		.fill	37, $8e
+		.byte	$ff, $ff
+		.fill	158, $8e
+		.fill	240, $ea
 unused_nops2:
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
-		.byte	$ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea
+		.fill	280, $ea
 
 .virtual $d000
 ; ---- VIC-II ----
@@ -15028,6 +14771,7 @@ $0067-$0068 virtual byte clip_bottom
 $0068-$00c5 virtual byte[93] unused_68
 $00c5-$00c6 virtual byte kernal_lstx
 $00c6-$00f7 virtual byte[49] unused_c6
+$00f7-$01c6 indexed by $0825 with x $01-$cf, 207 bytes
 $00f7-$00f8 virtual byte vf7
 $00f8-$00f9 virtual byte vf8
 $00f9-$00fa virtual byte vf9
@@ -15040,11 +14784,19 @@ $0100-$01a6 code
 $01a6-$01c6 byte[32] decrunch_table
 $01c6-$01f9 byte[51] unused_stack
 $01f9-$0200 byte[7] stack
+$0200-$0234 indexed by $081a with x $01-$34, 52 bytes
 $0200-$0211 code decrunch_get_byte
+$0202 auto d0202 (modified by: decrunch_get_byte)
+$0203 auto d0203 (modified by: decrunch_get_byte)
+$0211 auto l0211 (called by: $0122, $0137, $0147, $014b, $0169)
 $0211-$0223 code l0211
+$0223 auto l0223 (called by: $0179)
 $0223-$0225 code l0223
+$0225 auto l0225 (called by: $012a, $0130)
 $0225-$0226 code l0225
+$0226 auto l0226 (called by: $0142, $0159; jumped to by: l022F)
 $0226-$022f code l0226
+$022f auto l022F (called by: $0108, $0110, $011b, $0174)
 $022f-$0233 code l022F
 $0233-$0314 virtual byte[225] kernal_workspace
 $0314-$0316 addr irq_vector
@@ -15059,6 +14811,7 @@ $0402-$0404 virtual word hole_y
 $0404-$0405 virtual byte green_view
 $0405-$0409 virtual word[2] safe_ball_x
 $0409-$040d virtual word[2] safe_ball_y
+$040d-$0414 indexed by $bbc9 with y $00-$06, $bbf2 with y $00-$06, 7 bytes
 $040d-$040e virtual byte v040d
 $040e-$040f virtual byte v040e
 $040f-$0410 virtual byte v040f
@@ -15152,6 +14905,7 @@ $046e-$046f virtual byte v046e
 $046f-$0470 virtual byte v046f
 $0470-$0471 virtual byte green_flag_x
 $0471-$0472 virtual byte green_flag_y
+$0472-$0476 indexed by $b45d with y $00-$03, 4 bytes
 $0472-$0473 virtual byte aim_x
 $0473-$0474 virtual byte aim_y
 $0474-$0475 virtual byte aim_max
@@ -15165,13 +14919,20 @@ $047b-$047c virtual byte v047b
 $047c-$047d virtual byte v047c
 $047d-$047e virtual byte v047d
 $047e-$07e8 virtual byte[874] old_screen
+$07c3 auto l07C3 (called by: tamper_crash2)
+$07c6 auto l07C6 (called by: tamper_crash)
 $07e8-$0800 virtual byte[24] unused_07e8
 $0800-$0801 byte basic_start
 $0801-$080d byte[12] basic_stub
 $080d-$0843 code decrunch
+$0830 auto d0830 (modified by: decrunch)
+$0833 auto d0833 (modified by: decrunch)
 $0843-$0878 byte[53] decruncher_leftover
-$0878-$08d0 code old_loader
-$08d0-$08da code l08D0
+$0876-$0945 indexed by $0822 with x $01-$cf, 207 bytes
+$0878-$0883 code old_loader
+$0883-$088b gap
+$088b-$08d0 code l088B
+$08d0-$08da gap
 $08da-$08dc byte[2] loader_part
 $08dc-$08ea code
 $08ea-$08eb byte loader_part2
@@ -15185,6 +14946,7 @@ $0975-$0986 code log_divide_into
 $0986-$0a86 byte[256] log_table
 $0a86-$0b06 byte[128] exp_table
 $0b06-$0b95 code project
+$0b95 auto l0B95 (called by: main)
 $0b95-$0b96 code l0B95
 $0b96-$0ba4 word[7] math_words
 $0ba4-$0c07 code to_view
@@ -15205,15 +14967,19 @@ $0da8-$0db8 addr[8] rotations
 $0db8-$0db9 byte direction
 $0db9-$0dc1 code direction_up
 $0dc1-$0dc7 code draw_char
+$0dc7 auto l0DC7 (called by: draw_char)
 $0dc7-$0e4f code l0DC7
+$0e4f auto l0E4F (called by: l0DC7)
 $0e4f-$0e79 code l0E4F
 $0e79-$0ec7 code scroll_text
+$0ec7 auto l0EC7 (called by: l0DC7)
 $0ec7-$0edd code l0EC7
 $0edd-$0eed byte[16] double_bits
 $0eed-$0eee byte v0eed
 $0eee-$0ef0 word font_pointer
 $0ef0-$0f24 byte[52] fill_stack
 $0f24-$0ff3 byte[207] unused_z80_junk
+$0ff3 auto l0FF3 (called by: save_game; jumped to by: bank_in_io)
 $0ff3-$0ffb code l0FF3
 $0ffb-$0ffe code print_char
 $0ffe-$1007 code screen_off
@@ -15227,6 +14993,7 @@ $107c-$117c byte[256] fill_seeds
 $117c-$127c byte[256] seed_edges
 $127c-$127d byte seed_count
 $127d-$129a code add_fill_seed
+$129a auto d129A (written by: horizontal_line, vertical_line, draw_line)
 $129a-$12ec code d129A
 $12ec-$12ed byte v12ec
 $12ed-$12ee byte v12ed
@@ -15240,6 +15007,7 @@ $1369-$136d byte[4] pixel_clear_masks
 $136d-$1371 byte[4] pixel_bits
 $1371-$1439 byte[200] bitmap_row_lo
 $1439-$1501 byte[200] bitmap_row_hi
+$1501 auto l1501 (called by: draw_line)
 $1501-$154e code l1501
 $154e-$15c9 code horizontal_line
 $15c9-$165f code vertical_line
@@ -15249,6 +15017,7 @@ $17ad-$17ae byte v17ad
 $17ae-$17e3 code set_cell_color
 $17e3-$18ab word[100] screen_rows
 $18ab-$18ef code flood_fill
+$18ef auto l18EF (called by: flood_fill)
 $18ef-$1bb2 code l18EF
 $1bb2-$1bb3 byte fill_color
 $1bb3-$1bb4 byte fill_color_high
@@ -15302,11 +15071,14 @@ $2538-$2539 byte object_pass
 $2539-$25f4 code draw_terrain
 $25f4-$2703 code draw_hole_shape
 $2703-$2862 code draw_polygon
+$2862 auto l2862 (called by: draw_polygon)
 $2862-$286b code l2862
+$286b auto l286B (called by: draw_polygon)
 $286b-$28c0 code l286B
 $28c0-$28c5 code reset_clip
 $28c5-$28c6 byte unused_28c5
 $28c6-$28e9 code l28C6
+$28e9 auto l28E9 (called by: draw_polygon)
 $28e9-$2920 code l28E9
 $2920-$2ac5 code clip_edge
 $2ac5-$2b87 code project_vertex
@@ -15336,21 +15108,30 @@ $2c4f-$2c5b byte[12] polygon_color
 $2c5b-$2c5d word view_x
 $2c5d-$2c5f word view_y
 $2c5f-$2c60 byte horizon
+$2c60 auto l2C60 (called by: print_inline)
 $2c60-$2c75 code l2C60
 $2c75-$2c8b code print_inline
 $2c8b-$2c93 code print_hex
 $2c93-$2c99 code print_nibble
 $2c99-$2cb4 code store_hex
+$2cb4 auto l2CB4 (called by: print_hex, store_hex)
 $2cb4-$2cbb code l2CB4
+$2cbb auto l2CBB (called by: print_nibble, store_hex)
 $2cbb-$2cca code l2CBB
 $2cca-$2cd0 byte[6] unused_2cca
 $2cd0-$2cd3 code start
 $2cd3-$2ce5 code start2
+$2ce5 auto a2CE5 (read by: lA95B)
 $2ce5-$2ce7 addr a2CE5
+$2ce7 auto a2CE7 (read by: lA95E)
 $2ce7-$2ce9 addr a2CE7
+$2ce9 auto a2CE9 (read by: lA961)
 $2ce9-$2ceb addr a2CE9
+$2ceb auto a2CEB (read by: lA964)
 $2ceb-$2ced addr a2CEB
+$2ced auto a2CED (read by: lA967)
 $2ced-$2cef addr a2CED
+$2cef auto a2CEF (read by: $b65d)
 $2cef-$2cf1 addr a2CEF
 $2cf1-$2d21 code draw_golfer
 $2d21-$2d62 code set_golfer_colors
@@ -15370,16 +15151,23 @@ $2eed-$2ef7 code get_key
 $2ef7-$2f11 code snapshot_pc
 $2f11-$2f21 byte[16] golfer_colors
 $2f21-$2f5a code swing_sound
+$2f5a auto l2F5A (called by: swing)
 $2f5a-$2f60 code l2F5A
+$2f60 auto l2F60 (called by: raise_meter)
 $2f60-$2f6d code l2F60
 $2f6d-$2f77 code click_sound
 $2f77-$2f78 byte swing_cutoff
+$2f78 auto l2F78 (called by: check_out_of_bounds)
 $2f78-$2f79 code l2F78
+$2f79 auto l2F79 (called by: play_animation)
 $2f79-$2f9b code l2F79
+$2f9b auto l2F9B (called by: play_animation)
 $2f9b-$2fae code l2F9B
 $2fae-$2fb1 byte[3] unused_2fae
 $2fb1-$301d code l2FB1
+$301d auto l301D (called by: check_out_of_bounds)
 $301d-$3027 code l301D
+$3027 auto l3027 (called by: $2fed)
 $3027-$303c code l3027
 $303c-$305e code mirror_golfer
 $305e-$3096 code mirror_sprite
@@ -15397,21 +15185,29 @@ $31a9-$31aa ascii
 $31aa-$31ee code
 $31ee-$31f8 code wait_16_frames
 $31f8-$31fc byte[4] unused_31f8
+$31fc auto l31FC (called by: $2fce)
 $31fc-$3202 code l31FC
+$3202 auto l3202 (called by: check_out_of_bounds)
 $3202-$3208 code l3202
 $3208-$3209 byte unused_3208
 $3209-$3253 code check_terrain
+$3253 auto l3253 (called by: check_terrain)
 $3253-$3275 code l3253
 $3275-$327d addr[4] pointers_3275
 $327d-$327e byte v327d
 $327e-$328e byte[16] table_327e
 $328e-$3293 byte[5] buffer_328e
+$3293 auto l3293 (called by: swing)
 $3293-$3294 code l3293
 $3294-$3295 byte v3294
 $3295-$32ad code message_line
+$32ad auto l32AD (called by: swing)
 $32ad-$32b0 code l32AD
+$32b0 auto l32B0 (called by: snapshot_pc)
 $32b0-$32b3 code l32B0
+$32b3 auto l32B3 (called by: swing)
 $32b3-$32b9 code l32B3
+$32b9 auto l32B9 (called by: check_out_of_bounds)
 $32b9-$32bc code l32B9
 $32bc-$32bd byte v32bc
 $32bd-$32cb code
@@ -15425,14 +15221,18 @@ $336a-$336b byte anim_pointer_base
 $336b-$336c byte anim_sprite_count
 $336c-$3375 byte[9] anim_sprite_flags
 $3375-$33c0 code draw_animation_frame
+$33c0 auto l33C0 (called by: load_animation, draw_animation_frame)
 $33c0-$3417 code l33C0
 $3417-$341f byte[8] unused_3417
 $341f-$3470 code play_animation
 $3470-$3471 byte anim_frame_count
 $3471-$347f byte[14] club_power
 $347f-$34c1 code compute_shot
+$34c1 auto l34C1 (called by: swing)
 $34c1-$357a code l34C1
+$357a auto l357A (called by: l34C1)
 $357a-$3589 code l357A
+$3589 auto l3589 (called by: l34C1)
 $3589-$3594 code l3589
 $3594-$3595 byte v3594
 $3595-$3596 byte shot_speed
@@ -15446,12 +15246,19 @@ $359d-$359e byte v359d
 $359e-$359f byte v359e
 $359f-$35a0 byte v359f
 $35a0-$35a1 byte v35a0
+$35a1 auto l35A1 (called by: l35BC)
 $35a1-$35bc code l35A1
+$35bc auto l35BC (called by: l369A)
 $35bc-$366e code l35BC
+$366e auto l366E (called by: l35BC)
 $366e-$368b code l366E
+$368b auto l368B (called by: l366E)
 $368b-$369a code l368B
+$369a auto l369A (called by: l36E6, l3711)
 $369a-$36e6 code l369A
+$36e6 auto l36E6 (called by: l3EF4; jumped to by: compute_shot)
 $36e6-$3711 code l36E6
+$3711 auto l3711 (called by: l34C1, l3EF4)
 $3711-$377c code l3711
 $377c-$377d byte v377c
 $377d-$377e byte v377d
@@ -15471,22 +15278,29 @@ $378a-$378b byte v378a
 $378b-$378c byte v378b
 $378c-$37ff code l378C
 $37ff-$382b code select_club
+$382b auto l382B (called by: $379a)
 $382b-$3879 code l382B
 $3879-$389a code print_club_name
 $389a-$38b6 ascii[28] club_names
 $38b6-$3956 code face_hole
+$3956 auto l3956 (called by: face_hole)
 $3956-$3965 code l3956
+$3965 auto l3965 (called by: face_hole)
 $3965-$3982 code l3965
 $3982-$3983 byte v3982
 $3983-$398b byte[8] octant_directions
 $398b-$3a4a code setup_hole
 $3a4a-$3a73 code setup_practice_hole
+$3a73 auto l3A73 (called by: setup_hole)
 $3a73-$3a93 code l3A73
 $3a93-$3a94 byte digit_text_index
 $3a94-$3aa6 code turn_left
 $3aa6-$3ab8 code turn_right
+$3ab8 auto l3AB8 (called by: $37a0; jumped to by: $37fc, turn_left, turn_right)
 $3ab8-$3ac4 code l3AB8
+$3ac4 auto l3AC4 (called by: $37a3, $37ce, $37d1, turn_left, turn_right, l3EF4)
 $3ac4-$3ac7 code l3AC4
+$3ac7 auto l3AC7 (called by: l3AC4)
 $3ac7-$3b35 code l3AC7
 $3b35-$3b3d sbyte[8] steps_x
 $3b3d-$3b45 sbyte[8] steps_y
@@ -15496,18 +15310,24 @@ $3b51-$3b62 code read_hex_byte
 $3b62-$3b63 byte hex_high_nibble
 $3b63-$3b87 code read_hex_digit
 $3b87-$3bee code position_ball_sprite
+$3bee auto l3BEE (called by: position_ball_sprite)
 $3bee-$3c3c code l3BEE
 $3c3c-$3c3d byte v3c3c
 $3c3d-$3c3e byte v3c3d
 $3c3e-$3c3f byte ball_landed
+$3c3f auto l3C3F (called by: position_ball_sprite)
 $3c3f-$3cb7 code l3C3F
+$3cb7 auto l3CB7 (called by: l3C3F, $3d2d)
 $3cb7-$3cf8 code l3CB7
 $3cf8-$3cf9 byte shadow_offset
 $3cf9-$3cfa byte v3cf9
 $3cfa-$3d9f code l3CFA
+$3d9f auto l3D9F (called by: $3d03, l3E04)
 $3d9f-$3e04 code l3D9F
+$3e04 auto l3E04 (called by: position_ball_sprite, l423D)
 $3e04-$3e8d code l3E04
 $3e8d-$3ef4 code ball_flight
+$3ef4 auto l3EF4 (called by: snapshot_pc)
 $3ef4-$417d code l3EF4
 $417d-$417e byte unused_417d
 $417e-$417f byte v417e
@@ -15526,17 +15346,25 @@ $420b-$420c byte v420b
 $420c-$420d byte v420c
 $420d-$420e byte v420d
 $420e-$4210 byte[2] unused_420e
+$4210 auto l4210 (called by: l423D)
 $4210-$423d code l4210
+$423d auto l423D (called by: l3EF4)
 $423d-$4341 code l423D
 $4341-$4342 byte v4341
 $4342-$4343 byte v4342
 $4343-$4344 byte v4343
 $4344-$4345 byte v4344
+$4345 auto l4345 (called by: check_landing, ball_flight)
 $4345-$4348 code l4345
+$4348 auto l4348 (called by: l382B)
 $4348-$434b code l4348
+$434b auto l434B (called by: swing, check_landing; jumped to by: select_club)
 $434b-$434e code l434B
+$434e auto l434E (called by: swing, check_landing, l382B)
 $434e-$4351 code l434E
+$4351 auto l4351 (called by: select_club)
 $4351-$4354 code l4351
+$4354 auto l4354 (called by: l3D9F)
 $4354-$4357 code l4354
 $4357-$4400 byte[169] unused_4357
 $4400-$47e8 virtual byte[1000] bitmap_colors
@@ -15635,8 +15463,20 @@ $9cc6-$9ff1 byte[811] unused_9cc6
 $9ff1-$a000 byte[15] leftover_9ff1
 $a000-$a00c code lA000
 $a00c-$a020 addr[10] vectors
+$a00e auto aA00E (read by: l4348)
+$a010 auto aA010 (read by: l32AD)
+$a012 auto aA012 (read by: l32B0)
+$a014 auto aA014 (read by: l434B)
+$a016 auto aA016 (read by: l434E)
+$a018 auto aA018 (read by: l32B3)
+$a01a auto aA01A (read by: l32B3)
+$a01c auto aA01C (read by: l32B9)
+$a01e auto aA01E (read by: l4351)
+$a020 auto lA020 (called by: draw_object)
 $a020-$a026 code lA020
+$a026 auto lA026 (called by: replot_seeds)
 $a026-$a029 code lA026
+$a029 auto aA029 (read by: l4354)
 $a029-$a02b addr aA029
 $a02b-$a09d ascii[114] digit_text
 $a09d-$a0ff code main
@@ -15681,15 +15521,25 @@ $a63e-$a687 code lA63E
 $a687-$a688 byte nmi_active
 $a688-$a6aa code enable_raster_irq
 $a6aa-$a8cb code fill_colors
+$a8cb auto lA8CB (called by: draw_wind)
 $a8cb-$a901 code lA8CB
+$a901 auto lA901 (called by: clear_screen; jumped to by: fill_colors)
 $a901-$a927 code lA901
+$a927 auto lA927 (called by: main)
 $a927-$a95b code lA927
+$a95b auto lA95B (called by: new_game, hole_loop; jumped to by: title_screen)
 $a95b-$a95e code lA95B
+$a95e auto lA95E (called by: shot_loop)
 $a95e-$a961 code lA95E
+$a961 auto lA961 (called by: add_stroke, update_scores, print_par_result, title_screen, aim; jumped to by: lB5EE)
 $a961-$a964 code lA961
+$a964 auto lA964 (called by: new_game, shot_loop)
 $a964-$a967 code lA964
+$a967 auto lA967 (called by: aim)
 $a967-$a99a code lA967
+$a99a auto lA99A (called by: lA967)
 $a99a-$a99d code lA99A
+$a99d auto lA99D (called by: lA99A)
 $a99d-$a9fb code lA99D
 $a9fb-$aa03 sbyte[8] steps_x2
 $aa03-$aa0b sbyte[8] steps_y2
@@ -15700,22 +15550,29 @@ $abee-$abf1 code tamper_crash2
 $abf1-$abf4 byte[3] never_reached_abf1
 $abf4-$abf5 byte vabf4
 $abf5-$ac2b code add_stroke
+$ac2b auto lAC2B (called by: new_game, shot_loop)
 $ac2b-$ac4e code lAC2B
 $ac4e-$ad21 code update_scores
+$ad21 auto lAD21 (called by: update_scores)
 $ad21-$ad27 code lAD21
+$ad27 auto lAD27 (called by: add_stroke, update_scores)
 $ad27-$ad35 code lAD27
+$ad35 auto lAD35 (called by: lAD21, lAD27, draw_wind)
 $ad35-$ad45 code lAD35
 $ad45-$ad46 byte bcd_leading_zero
 $ad46-$ad47 byte vad46
 $ad47-$ad48 byte vad47
+$ad48-$ad52 indexed by $a12b with x $01-$0a, 10 bytes
 $ad48-$ad4a byte[2] strokes
 $ad4a-$ad4e word[2] score_vs_par
 $ad4e-$ad52 word[2] total_strokes
 $ad52-$ad53 byte vad52
 $ad53-$ad54 byte vad53
 $ad54-$ae18 code draw_flag
+$ae18 auto lAE18 (called by: draw_flag)
 $ae18-$ae48 code lAE18
 $ae48-$ae92 code read_aim_cursor
+$ae92 auto lAE92 (called by: hole_loop, shot_loop)
 $ae92-$af2e code lAE92
 $af2e-$af2f byte leader
 $af2f-$af65 code select_player
@@ -15730,6 +15587,7 @@ $b008-$b00d code
 $b00d-$b061 code change_wind
 $b061-$b075 code random_wind
 $b075-$b0be code compute_drift
+$b0be auto lB0BE (called by: compute_drift)
 $b0be-$b0dd code lB0BE
 $b0dd-$b0e5 sbyte[8] table_b0dd
 $b0e5-$b0ed sbyte[8] table_b0e5
@@ -15747,6 +15605,7 @@ $b200-$b201 byte arrow_x
 $b201-$b202 byte arrow_y
 $b202-$b222 byte[32] arrow_lines
 $b222-$b23a sbyte[24] arrow_points
+$b23a auto lB23A (called by: draw_wind)
 $b23a-$b24d code lB23A
 $b24d-$b2c6 code title_screen
 $b2c6-$b2d3 ascii[13] text_f1_1_player
@@ -15764,8 +15623,10 @@ $b322-$b325 code
 $b325-$b336 ascii[17] text_hole_1_18
 $b336-$b353 code lB336
 $b353-$b396 code read_hole_number
+$b396 auto lB396 (called by: draw_flag)
 $b396-$b41d code lB396
 $b41d-$b458 code read_joystick
+$b458 auto lB458 (called by: shot_loop)
 $b458-$b467 code lB458
 $b467-$b46f byte[8] aim_limits
 $b46f-$b4a0 code beep
@@ -15773,16 +15634,20 @@ $b4a0-$b4b1 code delay
 $b4b1-$b4c8 code aim
 $b4c8-$b4cc ascii[4] text_aim
 $b4cc-$b5b0 code
+$b5b0 auto lB5B0 (called by: new_game, shot_loop)
 $b5b0-$b5bc code lB5B0
 $b5bc-$b5c3 code bank_out_io
 $b5c3-$b5e8 code bank_in_io
+$b5e8 auto lB5E8 (called by: $a009)
 $b5e8-$b5ee code lB5E8
+$b5ee auto lB5EE (called by: nmi)
 $b5ee-$b5fb code lB5EE
 $b5fb-$b5fc byte unused_b5fb
 $b5fc-$b660 code lB5FC
 $b660-$b678 byte[24] table_b660
 $b678-$b6f8 byte[128] table_b678
 $b6f8-$b78e code lB6F8
+$b78e auto lB78E (called by: $b77a, $b782)
 $b78e-$b800 code lB78E
 $b800-$b801 byte vb800
 $b801-$b802 byte vb801
@@ -15795,6 +15660,7 @@ $b854-$b855 byte vb854
 $b855-$b872 code music_push
 $b872-$b88f code music_pop
 $b88f-$b8a8 code next_music_byte
+$b8a8 auto lB8A8 (called by: music_step)
 $b8a8-$b90d code lB8A8
 $b90d-$b916 code play_tune
 $b916-$b97f code music_start
@@ -15806,6 +15672,7 @@ $bbbd-$bc01 code lBBBD
 $bc01-$bc0c code silence_sid
 $bc0c-$bc51 code init_sid
 $bc51-$bd18 code select_tune
+$bd18 auto dBD18
 $bd18-$bd19 code dBD18
 $bd19-$bf16 byte[509] music_data
 $bf16-$c00e word[124] note_frequencies
@@ -15818,7 +15685,9 @@ $c018-$c01a addr save_end
 $c01a-$c0f3 code save_game
 $c0f3-$c114 code set_save_file
 $c114-$c126 ascii[18] text_error_in_setlfs
-$c126-$c13b code lC126
+$c126-$c137 code lC126
+$c137-$c13a gap
+$c13a-$c13b code lC13A
 $c13b-$c161 code save_range
 $c161-$c176 ascii[21] text_save_routine_error
 $c176-$c17d code lC176
@@ -15875,7 +15744,9 @@ $d02e-$d02f virtual byte sprite7_color
 $d02f-$d030 virtual byte vic_unused_2f
 $d030-$d031 virtual byte c128_clock
 $d031-$d400 virtual byte[975] vic_mirrors
+$d400-$d419 indexed by $b473 with x $01-$19, 25 bytes
 $d400-$d402 virtual word voice1_frequency
+$d401-$d41a indexed by $bc05 with x $01-$19, 25 bytes
 $d402-$d404 virtual word voice1_pulse_width
 $d404-$d405 virtual byte voice1_control
 $d405-$d406 virtual byte voice1_attack_decay
@@ -15923,6 +15794,7 @@ $ea63-$ea86 byte[35] shape_ea63
 $ea86-$eb0d byte[135] shape_ea86
 $eb0d-$eb26 byte[25] shape_eb0d
 $eb26-$eb36 byte[16] shape_eb26
+$eb36-$eb62 indexed by $a930 with x $01-$2c, 44 bytes
 $eb36-$eb37 byte shape_eb36
 $eb37-$eb63 addr[22] shapes2
 $eb63-$eb70 byte[13] shape_eb63
@@ -15992,4 +15864,861 @@ $fff6-$fffa virtual byte[4] unused_fff6
 $fffa-$fffc virtual addr nmi_hw_vector
 $fffc-$fffe virtual addr reset_hw_vector
 $fffe-$10000 virtual addr irq_hw_vector
+--- 3dgolf_snap.vs
+al C:0000 .cpu_port_direction
+al C:0001 .cpu_port
+al C:0002 .text_pointer
+al C:0004 .pointer_04
+al C:0006 .pointer_06
+al C:0008 .pointer_08
+al C:000a .bitmap_pointer
+al C:000c .v0c
+al C:000d .v0d
+al C:000e .log_value
+al C:0010 .point_x
+al C:0012 .point_y
+al C:0014 .line_x
+al C:0016 .line_y
+al C:0018 .plot_y
+al C:0019 .unused_19
+al C:001b .ball_x
+al C:001d .ball_y
+al C:001f .text_x
+al C:0020 .text_y
+al C:0021 .v21
+al C:0022 .octant
+al C:0023 .base_x
+al C:0025 .base_y
+al C:0027 .object_count
+al C:0028 .object_depth
+al C:0029 .clip_top
+al C:002a .unused_2a
+al C:002d .decrunch_pointer
+al C:002f .unused_2f
+al C:0061 .pointer_61
+al C:0063 .v63
+al C:0064 .pointer_64
+al C:0066 .hole_distance
+al C:0067 .clip_bottom
+al C:0068 .unused_68
+al C:00c5 .kernal_lstx
+al C:00c6 .unused_c6
+al C:00f7 .vf7
+al C:00f8 .vf8
+al C:00f9 .vf9
+al C:00fa .vfa
+al C:00fb .vfb
+al C:00fc .vfc
+al C:00fd .pointer_fd
+al C:00ff .unused_ff
+al C:01a6 .decrunch_table
+al C:01c6 .unused_stack
+al C:01f9 .stack
+al C:0200 .decrunch_get_byte
+al C:0233 .kernal_workspace
+al C:0314 .irq_vector
+al C:0316 .brk_vector
+al C:0318 .nmi_vector
+al C:031a .kernal_vectors
+al C:033c .tape_header
+al C:0341 .tape_name
+al C:0351 .tape_buffer_rest
+al C:0400 .hole_x
+al C:0402 .hole_y
+al C:0404 .green_view
+al C:0405 .safe_ball_x
+al C:0409 .safe_ball_y
+al C:040d .v040d
+al C:040e .v040e
+al C:040f .v040f
+al C:0410 .v0410
+al C:0411 .v0411
+al C:0412 .v0412
+al C:0413 .v0413
+al C:0414 .unused_0414
+al C:0416 .v0416
+al C:0417 .v0417
+al C:0418 .unused_0418
+al C:0419 .v0419
+al C:041a .v041a
+al C:041b .unused_041b
+al C:041d .v041d
+al C:041e .v041e
+al C:041f .unused_041f
+al C:0420 .v0420
+al C:0421 .v0421
+al C:0422 .unused_0422
+al C:0424 .v0424
+al C:0425 .v0425
+al C:0426 .unused_0426
+al C:0427 .v0427
+al C:0428 .v0428
+al C:0429 .v0429
+al C:042a .v042a
+al C:042b .music_note
+al C:042c .music_duration
+al C:042d .music_tempo
+al C:042e .music_voice
+al C:042f .v042f
+al C:0430 .v0430
+al C:0431 .v0431
+al C:0432 .v0432
+al C:0433 .v0433
+al C:0434 .v0434
+al C:0435 .v0435
+al C:0436 .v0436
+al C:0437 .v0437
+al C:0438 .music_saved_stack
+al C:0439 .v0439
+al C:043a .v043a
+al C:043b .v043b
+al C:043c .v043c
+al C:043d .v043d
+al C:043e .v043e
+al C:043f .v043f
+al C:0440 .v0440
+al C:0441 .v0441
+al C:0442 .v0442
+al C:0443 .v0443
+al C:0444 .unused_0444
+al C:0448 .v0448
+al C:0449 .v0449
+al C:044a .v044a
+al C:044b .v044b
+al C:044c .unused_044c
+al C:044d .v044d
+al C:044e .game_mode
+al C:044f .current_player
+al C:0450 .par
+al C:0451 .hole_number
+al C:0452 .v0452
+al C:0453 .v0453
+al C:0454 .v0454
+al C:0455 .v0455
+al C:0456 .v0456
+al C:0457 .v0457
+al C:0458 .v0458
+al C:0459 .v0459
+al C:045a .wind_direction
+al C:045b .wind_strength
+al C:045c .frame_timer_reload
+al C:045d .frame_timer
+al C:045e .v045e
+al C:045f .v045f
+al C:0460 .v0460
+al C:0461 .v0461
+al C:0462 .unused_0462
+al C:0463 .v0463
+al C:0464 .golfer_x
+al C:0465 .unused_0465
+al C:0466 .golfer_y
+al C:0467 .unused_0467
+al C:046a .power_level
+al C:046b .unused_046b
+al C:046c .v046c
+al C:046d .v046d
+al C:046e .v046e
+al C:046f .v046f
+al C:0470 .green_flag_x
+al C:0471 .green_flag_y
+al C:0472 .aim_x
+al C:0473 .aim_y
+al C:0474 .aim_max
+al C:0475 .aim_min
+al C:0476 .aim_offset
+al C:0477 .v0477
+al C:0478 .text_color
+al C:0479 .v0479
+al C:047a .v047a
+al C:047b .v047b
+al C:047c .v047c
+al C:047d .v047d
+al C:047e .old_screen
+al C:07e8 .unused_07e8
+al C:0800 .basic_start
+al C:0801 .basic_stub
+al C:080d .decrunch
+al C:0843 .decruncher_leftover
+al C:0878 .old_loader
+al C:08da .loader_part
+al C:08ea .loader_part2
+al C:08eb .unused_08eb
+al C:0900 .to_log
+al C:091f .from_log
+al C:094c .log_divide
+al C:094f .log_multiply
+al C:0960 .log_negate
+al C:0975 .log_divide_into
+al C:0986 .log_table
+al C:0a86 .exp_table
+al C:0b06 .project
+al C:0b96 .math_words
+al C:0ba4 .to_view
+al C:0c07 .direction_flag
+al C:0c08 .direction_order
+al C:0c10 .rotate_0
+al C:0c2a .rotate_1
+al C:0c3f .rotate_2
+al C:0c59 .rotate_3
+al C:0c73 .rotate_45
+al C:0d02 .rotate_45_next
+al C:0d04 .rotate_4
+al C:0d26 .rotate_5
+al C:0d27 .rotate_6
+al C:0d4d .rotate_7
+al C:0d73 .direction_down
+al C:0d79 .set_direction
+al C:0da8 .rotations
+al C:0db8 .direction
+al C:0db9 .direction_up
+al C:0dc1 .draw_char
+al C:0e79 .scroll_text
+al C:0edd .double_bits
+al C:0eed .v0eed
+al C:0eee .font_pointer
+al C:0ef0 .fill_stack
+al C:0f24 .unused_z80_junk
+al C:0ffb .print_char
+al C:0ffe .screen_off
+al C:1007 .screen_on
+al C:1010 .clear_bitmap
+al C:1034 .bitmap_mode
+al C:1057 .text_mode
+al C:107a .seed_countdown
+al C:107b .seed_enable
+al C:107c .fill_seeds
+al C:117c .seed_edges
+al C:127c .seed_count
+al C:127d .add_fill_seed
+al C:12ec .v12ec
+al C:12ed .v12ed
+al C:12ee .v12ee
+al C:12ef .pixel_hit
+al C:12f0 .pixel_address
+al C:1306 .test_pixel
+al C:1321 .plot_pixel
+al C:1368 .pixel_pattern
+al C:1369 .pixel_clear_masks
+al C:136d .pixel_bits
+al C:1371 .bitmap_row_lo
+al C:1439 .bitmap_row_hi
+al C:154e .horizontal_line
+al C:15c9 .vertical_line
+al C:165f .draw_line
+al C:17ac .v17ac
+al C:17ad .v17ad
+al C:17ae .set_cell_color
+al C:17e3 .screen_rows
+al C:18ab .flood_fill
+al C:1bb2 .fill_color
+al C:1bb3 .fill_color_high
+al C:1bb4 .replot_seeds
+al C:1be6 .draw_object
+al C:1bfb .unused_1bfb
+al C:1bfc .draw_shape
+al C:1d59 .scale_x
+al C:1d75 .scale_y
+al C:1d90 .scale_step
+al C:1dcb .unused_1dcb
+al C:1dcd .line_start_on_screen
+al C:1de4 .pen_on_screen
+al C:1dff .draw_clipped_line
+al C:1f12 .unused_1f12
+al C:1f14 .v1f14
+al C:1f15 .v1f15
+al C:1f16 .v1f16
+al C:1f17 .v1f17
+al C:1f18 .v1f18
+al C:1f19 .v1f19
+al C:1f1a .v1f1a
+al C:1f1b .v1f1b
+al C:1f1c .v1f1c
+al C:1f1d .v1f1d
+al C:1f1e .v1f1e
+al C:1f1f .v1f1f
+al C:1f20 .pen_x
+al C:1f22 .pen_y
+al C:1f24 .proj_x
+al C:1f26 .proj_y
+al C:1f28 .unused_1f28
+al C:1f2a .draw_objects
+al C:1fc7 .near_scales
+al C:1fe7 .far_scales
+al C:2007 .v2007
+al C:2008 .draw_view
+al C:20de .v20de
+al C:20df .direction_steps
+al C:211f .step_pointer
+al C:2121 .collect_objects
+al C:2193 .sort_objects
+al C:21db .object_types
+al C:22db .object_x
+al C:23db .object_y
+al C:24db .find_cell
+al C:252e .empty_cell
+al C:2536 .cell_x
+al C:2537 .cell_y
+al C:2538 .object_pass
+al C:2539 .draw_terrain
+al C:25f4 .draw_hole_shape
+al C:2703 .draw_polygon
+al C:28c0 .reset_clip
+al C:28c5 .unused_28c5
+al C:2920 .clip_edge
+al C:2ac5 .project_vertex
+al C:2b87 .collect_features
+al C:2bfc .shape_visible
+al C:2c1a .feature_pointers
+al C:2c26 .feature_x
+al C:2c32 .feature_y
+al C:2c3e .feature_count
+al C:2c3f .v2c3f
+al C:2c40 .v2c40
+al C:2c41 .v2c41
+al C:2c42 .v2c42
+al C:2c43 .v2c43
+al C:2c44 .v2c44
+al C:2c45 .v2c45
+al C:2c46 .v2c46
+al C:2c47 .v2c47
+al C:2c48 .v2c48
+al C:2c49 .v2c49
+al C:2c4a .v2c4a
+al C:2c4b .v2c4b
+al C:2c4c .v2c4c
+al C:2c4d .v2c4d
+al C:2c4e .v2c4e
+al C:2c4f .polygon_color
+al C:2c5b .view_x
+al C:2c5d .view_y
+al C:2c5f .horizon
+al C:2c75 .print_inline
+al C:2c8b .print_hex
+al C:2c93 .print_nibble
+al C:2c99 .store_hex
+al C:2cca .unused_2cca
+al C:2cd0 .start
+al C:2cd3 .start2
+al C:2cf1 .draw_golfer
+al C:2d21 .set_golfer_colors
+al C:2d62 .shift_right_signed
+al C:2d68 .raise_meter
+al C:2d7e .lower_meter
+al C:2d91 .unused_2d91
+al C:2d92 .swing
+al C:2da9 .text_swing_club
+al C:2eca .text_down
+al C:2edf .silence_voices
+al C:2eed .get_key
+al C:2ef7 .snapshot_pc
+al C:2f11 .golfer_colors
+al C:2f21 .swing_sound
+al C:2f6d .click_sound
+al C:2f77 .swing_cutoff
+al C:2fae .unused_2fae
+al C:303c .mirror_golfer
+al C:305e .mirror_sprite
+al C:3096 .reverse_bits
+al C:30ae .sprite_mode
+al C:30af .check_landing
+al C:30dd .text_in_the_water
+al C:3113 .check_out_of_bounds
+al C:313e .text_out_of_bounds
+al C:3167 .text_select_club
+al C:31ee .wait_16_frames
+al C:31f8 .unused_31f8
+al C:3208 .unused_3208
+al C:3209 .check_terrain
+al C:3275 .pointers_3275
+al C:327d .v327d
+al C:327e .table_327e
+al C:328e .buffer_328e
+al C:3294 .v3294
+al C:3295 .message_line
+al C:32bc .v32bc
+al C:32cb .wait_frames
+al C:32dc .frame_delay
+al C:32dd .load_animation
+al C:3360 .bit_values
+al C:3368 .v3368
+al C:3369 .v3369
+al C:336a .anim_pointer_base
+al C:336b .anim_sprite_count
+al C:336c .anim_sprite_flags
+al C:3375 .draw_animation_frame
+al C:3417 .unused_3417
+al C:341f .play_animation
+al C:3470 .anim_frame_count
+al C:3471 .club_power
+al C:347f .compute_shot
+al C:3594 .v3594
+al C:3595 .shot_speed
+al C:3596 .shot_sideways
+al C:3597 .club
+al C:3598 .terrain_type
+al C:3599 .v3599
+al C:359a .v359a
+al C:359b .unused_359b
+al C:359d .v359d
+al C:359e .v359e
+al C:359f .v359f
+al C:35a0 .v35a0
+al C:377c .v377c
+al C:377d .v377d
+al C:377e .v377e
+al C:377f .v377f
+al C:3780 .v3780
+al C:3781 .v3781
+al C:3782 .v3782
+al C:3783 .v3783
+al C:3784 .v3784
+al C:3785 .v3785
+al C:3786 .v3786
+al C:3787 .v3787
+al C:3788 .v3788
+al C:3789 .v3789
+al C:378a .v378a
+al C:378b .v378b
+al C:37ff .select_club
+al C:3879 .print_club_name
+al C:389a .club_names
+al C:38b6 .face_hole
+al C:3982 .v3982
+al C:3983 .octant_directions
+al C:398b .setup_hole
+al C:3a4a .setup_practice_hole
+al C:3a93 .digit_text_index
+al C:3a94 .turn_left
+al C:3aa6 .turn_right
+al C:3b35 .steps_x
+al C:3b3d .steps_y
+al C:3b46 .read_hex_word
+al C:3b51 .read_hex_byte
+al C:3b62 .hex_high_nibble
+al C:3b63 .read_hex_digit
+al C:3b87 .position_ball_sprite
+al C:3c3c .v3c3c
+al C:3c3d .v3c3d
+al C:3c3e .ball_landed
+al C:3cf8 .shadow_offset
+al C:3cf9 .v3cf9
+al C:3e8d .ball_flight
+al C:417d .unused_417d
+al C:417e .v417e
+al C:417f .flight_time
+al C:4180 .color_text
+al C:4200 .unused_4200
+al C:4203 .v4203
+al C:4204 .v4204
+al C:4205 .v4205
+al C:4206 .v4206
+al C:4207 .v4207
+al C:4208 .v4208
+al C:4209 .v4209
+al C:420a .v420a
+al C:420b .v420b
+al C:420c .v420c
+al C:420d .v420d
+al C:420e .unused_420e
+al C:4341 .v4341
+al C:4342 .v4342
+al C:4343 .v4343
+al C:4344 .v4344
+al C:4357 .unused_4357
+al C:4400 .bitmap_colors
+al C:47e8 .unused_47e8
+al C:47f8 .sprite_pointers
+al C:4800 .sprites
+al C:5900 .unknown_5900
+al C:5c58 .unused_5c58
+al C:6000 .bitmap
+al C:7f40 .data_pointers
+al C:7f4e .font
+al C:824e .terrain_pointers
+al C:82bc .terrain_82bc
+al C:8379 .terrain_8379
+al C:8413 .terrain_8413
+al C:8460 .terrain_8460
+al C:84cd .terrain_84cd
+al C:852a .terrain_852a
+al C:8562 .terrain_8562
+al C:863b .terrain_863b
+al C:86b6 .terrain_86b6
+al C:8731 .terrain_8731
+al C:876e .terrain_876e
+al C:87a1 .terrain_87a1
+al C:87ff .terrain_87ff
+al C:8860 .terrain_8860
+al C:88ba .terrain_88ba
+al C:8904 .terrain_8904
+al C:896c .terrain_896c
+al C:89d6 .terrain_89d6
+al C:8a01 .terrain_8a01
+al C:8a68 .terrain_8a68
+al C:8af0 .terrain_8af0
+al C:8b3c .terrain_8b3c
+al C:8b9f .terrain_8b9f
+al C:8c75 .terrain_8c75
+al C:8cd9 .terrain_8cd9
+al C:8d29 .terrain_8d29
+al C:8d5d .terrain_8d5d
+al C:8db2 .terrain_8db2
+al C:8e06 .terrain_8e06
+al C:8e4f .terrain_8e4f
+al C:8e7d .terrain_8e7d
+al C:8f02 .terrain_8f02
+al C:8f4b .terrain_8f4b
+al C:8fc5 .terrain_8fc5
+al C:9021 .terrain_9021
+al C:90bb .terrain_90bb
+al C:9113 .terrain_9113
+al C:9171 .terrain_9171
+al C:919f .terrain_919f
+al C:91b8 .terrain_91b8
+al C:91ff .terrain_91ff
+al C:9272 .terrain_9272
+al C:931b .terrain_931b
+al C:9327 .terrain_9327
+al C:9340 .terrain_9340
+al C:934d .terrain_934d
+al C:9359 .terrain_9359
+al C:9382 .terrain_9382
+al C:93bd .terrain_93bd
+al C:93f3 .hole_shapes_base
+al C:93f5 .hole_shapes
+al C:9419 .pointers_9419
+al C:9421 .pointers_9421
+al C:942b .hole_positions_base
+al C:942f .hole_positions
+al C:9477 .shape_9477
+al C:94c5 .shape_94c5
+al C:9507 .shape_9507
+al C:9541 .shape_9541
+al C:9587 .shape_9587
+al C:9607 .shape_9607
+al C:9659 .shape_9659
+al C:969f .shape_969f
+al C:970f .shape_970f
+al C:9775 .shape_9775
+al C:97cb .shape_97cb
+al C:980b .shape_980b
+al C:984d .shape_984d
+al C:989d .shape_989d
+al C:9907 .shape_9907
+al C:9963 .shape_9963
+al C:99a9 .shape_99a9
+al C:9a0f .shape_9a0f
+al C:9a63 .shape_9a63
+al C:9abc .shape_9abc
+al C:9b6d .shape_9b6d
+al C:9b8e .shape_9b8e
+al C:9ba9 .shape_9ba9
+al C:9bd0 .shape_9bd0
+al C:9c19 .shape_9c19
+al C:9c36 .shape_9c36
+al C:9c7b .shape_9c7b
+al C:9c90 .shape_9c90
+al C:9cb1 .shape_9cb1
+al C:9cc6 .unused_9cc6
+al C:9ff1 .leftover_9ff1
+al C:a00c .vectors
+al C:a02b .digit_text
+al C:a09d .main
+al C:a0ff .new_game
+al C:a14c .hole_loop
+al C:a178 .print_score_labels
+al C:a18f .text_player
+al C:a1a0 .text_1
+al C:a1a5 .newline
+al C:a1b1 .text_player2
+al C:a1c2 .text_2
+al C:a1c7 .newline2
+al C:a1d3 .text_hole
+al C:a1e6 .text_club
+al C:a1ee .newline3
+al C:a1fa .text_yds
+al C:a201 .newline4
+al C:a20d .text_par
+al C:a212 .shot_loop
+al C:a2e9 .clear_screen
+al C:a42c .menu_sprite_flag
+al C:a533 .saved_sprite_registers
+al C:a55b .menu_sprite_registers
+al C:a56b .irq
+al C:a5af .install_interrupts
+al C:a5e9 .nmi
+al C:a630 .text_quit_y_n
+al C:a687 .nmi_active
+al C:a688 .enable_raster_irq
+al C:a6aa .fill_colors
+al C:a9fb .steps_x2
+al C:aa03 .steps_y2
+al C:aa0b .tamper_check
+al C:abe8 .tamper_crash
+al C:abeb .never_reached_abeb
+al C:abee .tamper_crash2
+al C:abf1 .never_reached_abf1
+al C:abf4 .vabf4
+al C:abf5 .add_stroke
+al C:ac4e .update_scores
+al C:ad45 .bcd_leading_zero
+al C:ad46 .vad46
+al C:ad47 .vad47
+al C:ad48 .strokes
+al C:ad4a .score_vs_par
+al C:ad4e .total_strokes
+al C:ad52 .vad52
+al C:ad53 .vad53
+al C:ad54 .draw_flag
+al C:ae48 .read_aim_cursor
+al C:af2e .leader
+al C:af2f .select_player
+al C:af65 .save_player
+al C:afb6 .print_par_result
+al C:afdb .text_over_par
+al C:afec .text_under_par
+al C:affe .text_level_par
+al C:b00d .change_wind
+al C:b061 .random_wind
+al C:b075 .compute_drift
+al C:b0dd .table_b0dd
+al C:b0e5 .table_b0e5
+al C:b0ed .strength_scale
+al C:b0f7 .drift_strength
+al C:b0f8 .drift_direction
+al C:b0f9 .tilt_strength
+al C:b0fa .tilt_direction
+al C:b0fb .wind_or_tilt
+al C:b0fc .text_wind_tilt
+al C:b104 .green_tilt
+al C:b116 .random
+al C:b135 .draw_wind
+al C:b200 .arrow_x
+al C:b201 .arrow_y
+al C:b202 .arrow_lines
+al C:b222 .arrow_points
+al C:b24d .title_screen
+al C:b2c6 .text_f1_1_player
+al C:b2d6 .newline5
+al C:b2db .text_f3_2_player
+al C:b2ef .newline6
+al C:b2f4 .text_f5_practice
+al C:b320 .newline7
+al C:b325 .text_hole_1_18
+al C:b353 .read_hole_number
+al C:b41d .read_joystick
+al C:b467 .aim_limits
+al C:b46f .beep
+al C:b4a0 .delay
+al C:b4b1 .aim
+al C:b4c8 .text_aim
+al C:b5bc .bank_out_io
+al C:b5c3 .bank_in_io
+al C:b5fb .unused_b5fb
+al C:b660 .table_b660
+al C:b678 .table_b678
+al C:b800 .vb800
+al C:b801 .vb801
+al C:b802 .vb802
+al C:b803 .vb803
+al C:b804 .vb804
+al C:b853 .vb853
+al C:b854 .vb854
+al C:b855 .music_push
+al C:b872 .music_pop
+al C:b88f .next_music_byte
+al C:b90d .play_tune
+al C:b916 .music_start
+al C:b97f .music_step
+al C:b9c4 .text_error
+al C:bbb8 .voice_offsets
+al C:bc01 .silence_sid
+al C:bc0c .init_sid
+al C:bc51 .select_tune
+al C:bd19 .music_data
+al C:bf16 .note_frequencies
+al C:c00e .save_device
+al C:c00f .save_name
+al C:c013 .save_name_digit
+al C:c014 .save_name_length
+al C:c015 .save_start
+al C:c017 .save_digit
+al C:c018 .save_end
+al C:c01a .save_game
+al C:c0f3 .set_save_file
+al C:c114 .text_error_in_setlfs
+al C:c13b .save_range
+al C:c161 .text_save_routine_error
+al C:c17d .unused_nops
+al C:cb00 .cell_depths
+al C:cee8 .unused_nops2
+al C:d000 .sprite0_x
+al C:d001 .sprite0_y
+al C:d002 .sprite1_x
+al C:d003 .sprite1_y
+al C:d004 .sprite2_x
+al C:d005 .sprite2_y
+al C:d006 .sprite3_x
+al C:d007 .sprite3_y
+al C:d008 .sprite4_x
+al C:d009 .sprite4_y
+al C:d00a .sprite5_x
+al C:d00b .sprite5_y
+al C:d00c .sprite6_x
+al C:d00d .sprite6_y
+al C:d00e .sprite7_x
+al C:d00f .sprite7_y
+al C:d010 .sprites_x_msb
+al C:d011 .vic_control1
+al C:d012 .raster
+al C:d013 .light_pen_x
+al C:d014 .light_pen_y
+al C:d015 .sprite_enable
+al C:d016 .vic_control2
+al C:d017 .sprite_expand_y
+al C:d018 .vic_memory
+al C:d019 .vic_irq_status
+al C:d01a .vic_irq_enable
+al C:d01b .sprite_priority
+al C:d01c .sprite_multicolor
+al C:d01d .sprite_expand_x
+al C:d01e .sprite_sprite_collision
+al C:d01f .sprite_background_collision
+al C:d020 .border_color
+al C:d021 .background_color
+al C:d022 .background_color1
+al C:d023 .background_color2
+al C:d024 .background_color3
+al C:d025 .sprite_multicolor0
+al C:d026 .sprite_multicolor1
+al C:d027 .sprite0_color
+al C:d028 .sprite1_color
+al C:d029 .sprite2_color
+al C:d02a .sprite3_color
+al C:d02b .sprite4_color
+al C:d02c .sprite5_color
+al C:d02d .sprite6_color
+al C:d02e .sprite7_color
+al C:d02f .vic_unused_2f
+al C:d030 .c128_clock
+al C:d031 .vic_mirrors
+al C:d400 .voice1_frequency
+al C:d402 .voice1_pulse_width
+al C:d404 .voice1_control
+al C:d405 .voice1_attack_decay
+al C:d406 .voice1_sustain_release
+al C:d407 .voice2_frequency
+al C:d409 .voice2_pulse_width
+al C:d40b .voice2_control
+al C:d40c .voice2_attack_decay
+al C:d40d .voice2_sustain_release
+al C:d40e .voice3_frequency
+al C:d410 .voice3_pulse_width
+al C:d412 .voice3_control
+al C:d413 .voice3_attack_decay
+al C:d414 .voice3_sustain_release
+al C:d415 .filter_cutoff
+al C:d417 .filter_control
+al C:d418 .volume_filter_mode
+al C:d419 .sid_mirrors
+al C:d800 .color_ram
+al C:dc00 .cia1_port_a
+al C:dc01 .cia1_port_b
+al C:dc02 .cia1_unused
+al C:dc0d .cia1_interrupt_control
+al C:dc0e .cia1_rest
+al C:dd00 .cia2_port_a
+al C:dd01 .cia2_port_b
+al C:dd02 .cia2_direction_a
+al C:dd03 .cia2_rest
+al C:de00 .io_expansion
+al C:e000 .shapes
+al C:e026 .shape_e026
+al C:e0b1 .shape_e0b1
+al C:e11c .shape_e11c
+al C:e1d0 .shape_e1d0
+al C:e2a6 .shape_e2a6
+al C:e2bd .shape_e2bd
+al C:e35c .shape_e35c
+al C:e3c5 .shape_e3c5
+al C:e3fe .shape_e3fe
+al C:e443 .shape_e443
+al C:e4e4 .shape_e4e4
+al C:e8ef .shape_e8ef
+al C:e9a0 .shape_e9a0
+al C:ea31 .kernal_irq
+al C:ea63 .shape_ea63
+al C:ea86 .shape_ea86
+al C:ea87 .kernal_scnkey
+al C:eb0d .shape_eb0d
+al C:eb26 .shape_eb26
+al C:eb36 .shape_eb36
+al C:eb37 .shapes2
+al C:eb63 .shape_eb63
+al C:eb70 .shape_eb70
+al C:eb7d .shape_eb7d
+al C:eb8a .shape_eb8a
+al C:eb97 .shape_eb97
+al C:eba8 .shape_eba8
+al C:ebb9 .shape_ebb9
+al C:ebca .shape_ebca
+al C:ebdb .shape_ebdb
+al C:ebf0 .shape_ebf0
+al C:ec05 .shape_ec05
+al C:ec1a .shape_ec1a
+al C:ec2f .shape_ec2f
+al C:ec44 .shape_ec44
+al C:ec59 .shape_ec59
+al C:ec6e .shape_ec6e
+al C:ec83 .shape_ec83
+al C:ec94 .shape_ec94
+al C:eca5 .shape_eca5
+al C:ecc4 .shape_ecc4
+al C:ecdd .shape_ecdd
+al C:ecf2 .shape_ecf2
+al C:ed07 .unused_ed07
+al C:fe00 .kernal_copy
+al C:ff81 .cint
+al C:ff84 .ioinit
+al C:ff87 .ramtas
+al C:ff8a .restor
+al C:ff8d .vector
+al C:ff90 .setmsg
+al C:ff93 .second
+al C:ff96 .tksa
+al C:ff99 .memtop
+al C:ff9c .membot
+al C:ff9f .scnkey
+al C:ffa2 .settmo
+al C:ffa5 .acptr
+al C:ffa8 .ciout
+al C:ffab .untlk
+al C:ffae .unlsn
+al C:ffb1 .listen
+al C:ffb4 .talk
+al C:ffb7 .readst
+al C:ffba .setlfs
+al C:ffbd .setnam
+al C:ffc0 .open
+al C:ffc3 .close
+al C:ffc6 .chkin
+al C:ffc9 .chkout
+al C:ffcc .clrchn
+al C:ffcf .chrin
+al C:ffd2 .chrout
+al C:ffd5 .load
+al C:ffd8 .save
+al C:ffdb .settim
+al C:ffde .rdtim
+al C:ffe1 .stop
+al C:ffe4 .getin
+al C:ffe7 .clall
+al C:ffea .udtim
+al C:ffed .screen_size
+al C:fff0 .plot
+al C:fff3 .iobase
+al C:fff6 .unused_fff6
+al C:fffa .nmi_hw_vector
+al C:fffc .reset_hw_vector
+al C:fffe .irq_hw_vector
 vvv

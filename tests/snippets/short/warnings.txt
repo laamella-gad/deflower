@@ -35,9 +35,11 @@ warning: $c000: jsr $c00b (lC00B) goes into the middle of the instruction at $c0
 warning: $c003: jsr returns into data at $c006 (message)
 warning: $c007: jmp $c011 (table) goes into data
 warning: $c00c: jsr $1000 (l1000) goes into memory the image doesn't load
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 19 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 19 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 16, text 0, typed data 3, plain bytes 0, auto labels 3
 ~~~
 ; called by: load
 l1000 = $1000
@@ -52,9 +54,9 @@ message:
 		jmp table
 
 load:
-		lda #$60
 ; called by: entry
-lC00B = $c00b
+lC00B = * + 1
+		lda #$60
 		jsr l1000
 		rts 
 
@@ -67,10 +69,18 @@ table:
 		.byte	$02, $03
 ~~~
 --- test.map
+$1000 auto l1000 (called by: load)
 $c000-$c006 code entry
 $c006-$c007 byte message
 $c007-$c00a code
 $c00a-$c010 code load
+$c00b auto lC00B (called by: entry)
+$c010 auto lC010 (called by: entry)
 $c010-$c011 code lC010
 $c011-$c013 byte[2] table
+--- test.vs
+al C:c000 .entry
+al C:c006 .message
+al C:c00a .load
+al C:c011 .table
 vvv

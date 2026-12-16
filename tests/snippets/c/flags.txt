@@ -1,0 +1,133 @@
+>>> Issue 0176: an instruction whose flags nothing reads before they're set
+again is plain C, without them; a store always is. A cmp or bit then only
+keeps its read, as it may be I/O, a clc or sec nothing but the comment. The
+flags an rts leaves count for the callers: here bcs reads the carry clear
+sets. A routine code we don't see may call leaves all of them. <<<
+*=$c000
+
+entry:
+		jsr check
+		bcs entry
+		lda $d012
+		cmp $d011
+		bit $dc0d
+		ldx #$00
+		inx
+		stx $0400
+		lda #$01
+		clc
+		adc #$02
+		sta $0401
+		jsr plain
+		rts
+
+check:
+		clc
+		lda $d012
+		beq _done
+		sec
+_done:
+		rts
+
+plain:
+		lda #$00
+		tax
+		sec
+		lda #$01
+		cmp #$01
+		rts
+===
+deflower test.prg
+$c000 code entry
+$c020 code check
+$c028 code plain
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Writing test_out/test.c (0 untranslated)
+Verify test_out/test.asm: 49 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 49, text 0, typed data 0, plain bytes 0, auto labels 1
+~~~
+// test.c, written by Deflower from test.flo (issue 0174).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+void entry(void);
+void check(void);
+void plain(void);
+void test_goto(m6502_word address);
+
+void entry(void) {
+m6502_start:
+    jsr(0xc002); check();                           // jsr check
+    if (c) { M6502_LOOP(0xc003, 9); goto m6502_start; } // bcs entry
+    a = MEM(0xd012);                                // lda $d012
+    (void)MEM(0xd011);                              // cmp $d011
+    (void)MEM(0xdc0d);                              // bit $dc0d
+    x = 0x00;                                       // ldx #$00
+    x++;                                            // inx
+    MEM(0x0400) = x;                                // stx $0400
+    a = 0x01;                                       // lda #$01
+    clc();                                          // clc
+    adc_imm(0x02);                                  // adc #$02
+    MEM(0x0401) = a;                                // sta $0401
+    jsr(0xc01e); plain();                           // jsr plain
+    rts();                                          // rts
+}
+
+void check(void) {
+    clc();                                          // clc
+    lda_mem(0xd012);                                // lda $d012
+    if (z) goto lC027;                              // beq lC027
+    sec();                                          // sec
+lC027:
+    rts();                                          // rts
+}
+
+void plain(void) {
+    a = 0x00;                                       // lda #$00
+    x = a;                                          // tax
+    // sec
+    a = 0x01;                                       // lda #$01
+    cmp_imm(0x01);                                  // cmp #$01
+    rts();                                          // rts
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: entry(); return;
+    case 0xc020: check(); return;
+    case 0xc028: plain(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0x20, 0x20, 0xc0, 0xb0, 0xfb, 0xad, 0x12, 0xd0, // $c000 entry
+    0xcd, 0x11, 0xd0, 0x2c, 0x0d, 0xdc, 0xa2, 0x00, // $c008
+    0xe8, 0x8e, 0x00, 0x04, 0xa9, 0x01, 0x18, 0x69, // $c010
+    0x02, 0x8d, 0x01, 0x04, 0x20, 0x28, 0xc0, 0x60, // $c018
+    0x18, 0xad, 0x12, 0xd0, 0xf0, 0x01, 0x38,       // $c020 check
+    0x60,                                           // $c027 lC027
+    0xa9, 0x00, 0xaa, 0x38, 0xa9, 0x01, 0xc9, 0x01, // $c028 plain
+    0x60,                                           // $c030
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 49, test_c000},
+};
+const unsigned test_segment_count = 1;
+~~~
+--- test.map
+$c000-$c020 code entry
+$c020-$c028 code check
+$c028-$c031 code plain
+--- test.vs
+al C:c000 .entry
+al C:c020 .check
+al C:c028 .plain
+vvv

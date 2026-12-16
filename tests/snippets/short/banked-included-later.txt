@@ -1,0 +1,38 @@
+>>> Issue 0210: of two included banked names at one address, the later
+one wins, as with included labels and data lines. <<<
+*=$c000
+		jsr $ffd2
+		rts
+===
+deflower test.prg
+include first.flo
+include second.flo
+$c000 code start
+===
+; file: first.flo
+$ffd2 banked chrout
+===
+; file: second.flo
+$ffd2 banked print_char
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 4 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 4, text 0, typed data 0, plain bytes 0, auto labels 0
+~~~
+; called by: start
+print_char = $ffd2
+
+*=$c000
+
+start:
+		jsr print_char
+		rts 
+~~~
+--- test.map
+$c000-$c004 code start
+--- test.vs
+al C:c000 .start
+al C:ffd2 .print_char
+vvv

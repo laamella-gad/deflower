@@ -3,10 +3,12 @@
 ^^^
 warning: $0840: jmp $0116 (l0116) goes into memory the image doesn't load
 hint: $0822 copies $0876-$0945 to $00f7-$01c6: load 3dgolf.prg $0876-$0945 at $00f7
-Writing out/3dgolf.asm
-Writing out/3dgolf.map
-Verify out/3dgolf.asm: 66 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $0843-$717b
+Writing 3dgolf_out/3dgolf.asm
+Writing 3dgolf_out/3dgolf.map
+Writing 3dgolf_out/3dgolf.vs
+Verify 3dgolf_out/3dgolf.asm: 66 bytes emitted, 0 differ, 0 virtual, 1 gap
+  code 54, text 0, typed data 0, plain bytes 12, auto labels 6
+gap $0843-$717b ; after jmp $0116 at $0840; decodes to 9 instructions up to rts at $0853; read by $0817 (lda $0842, x), read by $0822 (lda $0875, x), read by $082e (lda $707b, x)
 ~~~
 ; jumped to by: start
 l0116 = $0116
@@ -39,12 +41,12 @@ l0822:
 ; jumped to by: start
 l082D:
 		dex 
+; modified by: start
+d0830 = * + 2
 		lda $707b, x	; operand set by start
 ; modified by: start
-d0830 = $0830
+d0833 = * + 2
 		sta $ec13, x	; operand set by start
-; modified by: start
-d0833 = $0833
 		txa 
 		bne l082D
 		dec d0833
@@ -54,7 +56,16 @@ d0833 = $0833
 		jmp l0116
 ~~~
 --- 3dgolf.map
+$00f7-$01c6 indexed by $0825 with x $01-$cf, 207 bytes
+$0200-$0234 indexed by $081a with x $01-$34, 52 bytes
 $0801-$080d byte[12] basic_stub
 $080d-$0843 code start
+$0830 auto d0830 (modified by: start)
+$0833 auto d0833 (modified by: start)
+$0843-$0877 indexed by $0817 with x $01-$34, 52 bytes
 $0843-$717b gap
+$0876-$0945 indexed by $0822 with x $01-$cf, 207 bytes
+--- 3dgolf.vs
+al C:0801 .basic_stub
+al C:080d .start
 vvv

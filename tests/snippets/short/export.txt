@@ -42,12 +42,14 @@ $c028 glyph_b
 $c030 word[2] table export table.prg
 $c034-$c036 tail
 ^^^
-Writing out/test.asm
-Writing out/font.bin
-Writing out/table.prg
-Writing out/test.map
-Verify out/test.asm: 39 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $c011-$c020
+Writing test_out/test.asm
+Writing test_out/font.bin
+Writing test_out/table.prg
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 39 bytes emitted, 0 differ, 0 virtual, 1 gap
+  code 17, text 0, typed data 4, plain bytes 18, auto labels 2
+gap $c011-$c020 ; after jmp ($c032) at $c00e; 15 zeroes; no references
 ~~~
 
 *=$c000
@@ -85,9 +87,17 @@ tail:
 --- table.prg
 0000: 30 c0 34 12 00 c0
 --- test.map
+$0400-$0408 indexed by $c005 with x $00-$07, 8 bytes
 $c000-$c011 code entry
 $c011-$c020 gap
 $c020-$c030 untyped[16] export font.bin font
 $c030-$c034 word[2] export table.prg table
+$c032 auto aC032 (read by: entry)
 $c034-$c036 untyped[2] tail
+--- test.vs
+al C:c000 .entry
+al C:c020 .font
+al C:c028 .glyph_b
+al C:c030 .table
+al C:c034 .tail
 vvv

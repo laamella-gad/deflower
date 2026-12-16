@@ -1,0 +1,112 @@
+>>> Issue 0199: a code line's routine leaves all flags read at its rts, even
+when a jsr calls it too, since code we don't see may call it: setc's sec
+is kept. <<<
+*=$c000
+start:
+        jsr setc
+        clc
+        lda #<setc
+        sta $fb
+        lda #>setc
+        sta $fc
+        jsr dispatch
+        bcs yes
+        lda #$00
+        sta $0200
+        rts
+yes:
+        lda #$01
+        sta $0200
+        rts
+dispatch:
+        jmp ($00fb)
+setc:
+        sec
+        rts
+===
+deflower test.prg
+$c000 code start
+$c01d dispatch
+$c020 code setc
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Writing test_out/test.c (0 untranslated)
+Verify test_out/test.asm: 34 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 34, text 0, typed data 0, plain bytes 0, auto labels 2
+~~~
+// test.c, written by Deflower from test.flo (issue 0174).
+// The instructions are m6502.h's, or plain C where nothing reads the flags
+// they set; the original after each one.
+
+#include "m6502.h"
+
+#define a00FB 0x00fb
+
+void start(void);
+void dispatch(void);
+void setc(void);
+void test_goto(m6502_word address);
+
+void start(void) {
+    jsr(0xc002); setc();                            // jsr setc
+    clc();                                          // clc
+    a = 0x20;                                       // lda #$20
+    MEM(a00FB) = a;                                 // sta a00FB
+    lda_imm(0xc0);                                  // lda #$c0
+    MEM(0xfc) = a;                                  // sta $fc
+    jsr(0xc00e); dispatch();                        // jsr dispatch
+    if (c) goto lC017;                              // bcs lC017
+    lda_imm(0x00);                                  // lda #$00
+    MEM(0x0200) = a;                                // sta $0200
+    rts();                                          // rts
+lC017:
+    lda_imm(0x01);                                  // lda #$01
+    MEM(0x0200) = a;                                // sta $0200
+    rts();                                          // rts
+}
+
+void dispatch(void) {
+    test_goto(m6502_vector(a00FB)); return;         // jmp (a00FB)
+}
+
+void setc(void) {
+    sec();                                          // sec
+    rts();                                          // rts
+}
+
+// A jmp or rts to a computed address: the routine there.
+void test_goto(m6502_word address) {
+    switch (address) {
+    case 0xc000: start(); return;
+    case 0xc01d: dispatch(); return;
+    case 0xc020: setc(); return;
+    }
+    m6502_untranslated(address, "a jump to an address without a routine");
+}
+
+static const m6502_byte test_c000[] = {
+    0x20, 0x20, 0xc0, 0x18, 0xa9, 0x20, 0x85, 0xfb, // $c000 start
+    0xa9, 0xc0, 0x85, 0xfc, 0x20, 0x1d, 0xc0, 0xb0, // $c008
+    0x06, 0xa9, 0x00, 0x8d, 0x00, 0x02, 0x60,       // $c010
+    0xa9, 0x01, 0x8d, 0x00, 0x02, 0x60,             // $c017 lC017
+    0x6c, 0xfb, 0x00,                               // $c01d dispatch
+    0x38, 0x60,                                     // $c020 setc
+};
+
+const M6502Segment test_segments[] = {
+    {0xc000, 34, test_c000},
+};
+const unsigned test_segment_count = 1;
+~~~
+--- test.map
+$00fb auto a00FB (read by: dispatch; written by: start)
+$c000-$c01d code start
+$c01d-$c020 code dispatch
+$c020-$c022 code setc
+--- test.vs
+al C:c000 .start
+al C:c01d .dispatch
+al C:c020 .setc
+vvv

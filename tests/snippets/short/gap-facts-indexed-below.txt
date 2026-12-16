@@ -1,0 +1,39 @@
+>>> Issue 0198: a gap above an array read through an indexed operand names
+that read, when only the rest of that array lies in between. <<<
+*=$c000
+		lda table, x
+		rts
+table:
+		.byte 1, 2
+		.byte 3, 4, 5, 6
+===
+deflower test.prg
+$c000 code start
+$c004 byte[2] table
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 6 bytes emitted, 0 differ, 0 virtual, 1 gap
+  code 4, text 0, typed data 2, plain bytes 0, auto labels 0
+gap $c006-$c00a ; after byte table; read by $c000 (lda $c004, x)
+~~~
+
+*=$c000
+
+start:
+		lda table, x
+		rts 
+
+; read by: start
+table:
+		.byte	$01, $02
+~~~
+--- test.map
+$c000-$c004 code start
+$c004-$c006 byte[2] table
+$c006-$c00a gap
+--- test.vs
+al C:c000 .start
+al C:c004 .table
+vvv

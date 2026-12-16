@@ -1,0 +1,5 @@
+>>> A .crt bank, across its two chips (issue 0150). <<<
+cartridge/easyflash.crt bank 1 $9ff8-$a008
+^^^
+9ff8: 00 00 00 00 00 00 00 00 ee 20 d0 4c 00 a0 00 00  ......... Pl. ..  @@@@@@@@. PL@ @@
+vvv

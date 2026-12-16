@@ -1,0 +1,47 @@
+>>> Issue 0165: an included [until n] or [lengthbyte] line on memory the
+program doesn't load only names the address, as a sized line does there,
+so an engine's names can be included by an overlay's run. The file's own
+until line keeps the error (short/untilmissing.txt). <<<
+*=$c000
+		lda $0ace
+		lda $e14e
+		lda $e200
+		rts
+===
+deflower test.prg
+include engine.flo
+$c000 code start
+===
+; file: engine.flo
+$0ace ascii[until $40] none_text
+$e14e byte[until $ff] direction_commands
+$e200 ascii[lengthbyte] title
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 10 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 10, text 0, typed data 0, plain bytes 0, auto labels 0
+~~~
+; read by: start
+none_text = $0ace
+*=$c000
+
+start:
+		lda none_text
+		lda direction_commands
+		lda title
+		rts 
+; read by: start
+direction_commands = $e14e
+; read by: start
+title = $e200
+~~~
+--- test.map
+$c000-$c00a code start
+--- test.vs
+al C:0ace .none_text
+al C:c000 .start
+al C:e14e .direction_commands
+al C:e200 .title
+vvv

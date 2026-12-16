@@ -1,0 +1,49 @@
+>>> Issue 0192: a run of 16 or more equal bytes in plain bytes prints as
+`.fill n, $xx`; a label or the end of an array ends the run, a shorter run and
+typed data stay `.byte`. Issue 0193: the .vs file lists the .flo file's labels
+for VICE's monitor, without the `_` local ones. <<<
+*=$c000
+		rts
+		.fill	20, 0
+		.fill	10, $ea
+		.fill	15, 1
+		.fill	17, $ff
+		.fill	16, 2
+===
+deflower test.prg
+$c000 code start
+$c001-$c03f buffer
+$c011 _middle
+$c03f byte[16] table
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 79 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 1, text 0, typed data 16, plain bytes 62, auto labels 0
+~~~
+
+*=$c000
+
+start:
+		rts 
+
+buffer:
+		.fill	16, $00
+		.byte	$00, $00, $00, $00, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $ea, $01, $01
+		.byte	$01, $01, $01, $01, $01, $01, $01, $01, $01, $01, $01, $01, $01
+		.fill	17, $ff
+_middle = $c011
+
+table:
+		.byte	$02, $02, $02, $02, $02, $02, $02, $02, $02, $02, $02, $02, $02, $02, $02, $02
+~~~
+--- test.map
+$c000-$c001 code start
+$c001-$c03f untyped[62] buffer
+$c03f-$c04f byte[16] table
+--- test.vs
+al C:c000 .start
+al C:c001 .buffer
+al C:c03f .table
+vvv

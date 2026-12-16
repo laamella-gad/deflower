@@ -26,10 +26,12 @@ $c000-$c00f unknown_block
 $c004 word carved_word
 $c008 code carved_code
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 15 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $c00f-$c010
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 15 bytes emitted, 0 differ, 0 virtual, 1 gap
+  code 1, text 0, typed data 2, plain bytes 12, auto labels 0
+gap $c00f-$c010 ; after untyped unknown_block; no references
 ~~~
 
 *=$c000
@@ -52,4 +54,8 @@ $c006-$c008 untyped[2] unknown_block + $6
 $c008-$c009 code carved_code
 $c009-$c00f untyped[6] unknown_block + $9
 $c00f-$c010 gap
+--- test.vs
+al C:c000 .unknown_block
+al C:c004 .carved_word
+al C:c008 .carved_code
 vvv

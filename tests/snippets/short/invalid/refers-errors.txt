@@ -1,0 +1,37 @@
+>>> A refers line needs an instruction with an address operand or an address
+setup, and a name it can print there (issue 0168). <<<
+*=$c000
+start:
+		lda #$00
+		sta $30
+		lda #$c1
+		sta $31
+		lda #$01
+		lda $c100
+		sta $c101
+		rts
+*=$c100
+		.byte 0
+		.byte 0
+===
+deflower test.prg
+$c000 code start
+$30 virtual addr pointer
+$c008 refers one
+$c00a refers here
+$c00d refers here
+$c000 refers far
+$c001 refers inside
+$c100 near
+$c101 far
+$c010 refers end
+^^^
+Refers line at $c000 names far, at $c101, but the address setup builds $c100
+Refers line at $c001: no instruction there
+Refers line at $c008: no instruction with an address operand or address setup there
+Refers line at $c00d: here is $c100 on another refers line, not $c101
+Refers line at $c010: no instruction with an address operand or address setup there
+Errors detected for test.asm, not writing output.
+~~~
+~~~
+vvv

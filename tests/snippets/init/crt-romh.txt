@@ -1,0 +1,19 @@
+>>> The ROMH chip of an EasyFlash bank 0 picked with from and size, at
+$e000: the hardware vectors are entries (issue 0150). <<<
+cartridge/easyflash.crt from $2000 size $2000
+^^^
+; easyflash.crt: EasyFlash cartridge "EASYFLASH TEST"
+; EXROM 1, GAME 0 at power-on: ultimax: $8000-$9fff and $e000-$ffff, BASIC and KERNAL out
+; 4 chips in banks 0-1
+; bank 0: ROM $8000-$a000, ROM $e000-$10000
+; loads at $e000-$10000
+; hardware vectors at $fffa: NMI $e00c, reset $e000, IRQ $e00c
+deflower easyflash.crt from $2000 size $2000
+$e00c code hardware_nmi
+$e000 code reset
+include c64_zeropage.flo
+include c64_system.flo
+include c64_basic_names.flo
+include c64_io.flo
+include c64_kernal_names.flo
+vvv

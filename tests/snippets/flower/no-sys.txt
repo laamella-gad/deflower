@@ -1,0 +1,11 @@
+>>> Without --run, a .prg needs a SYS in its first BASIC line. <<<
+
+*=$c000
+		rts
+===
+test.prg
+^^^
+No SYS in the first BASIC line of test.prg; give --run <address>
+exit 2
+~~~
+vvv

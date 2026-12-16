@@ -1,0 +1,56 @@
+>>> Issue 0157: a program that runs with BASIC and the KERNAL banked out
+includes c64_basic_names.flo and c64_kernal_names.flo, which name the ROMs'
+entry points without hiding the RAM under them. <<<
+*=$a000
+basic_part	lda #$35
+		sta $01
+		jmp $e000
+*=$e000
+kernal_part	lda #$37
+		sta $01
+		jsr $ffd2
+		jmp $a474
+===
+deflower test.prg
+include c64_basic_names.flo
+include c64_kernal_names.flo
+$a000 code basic_part
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 17 bytes emitted, 0 differ, 0 virtual, 1 gap
+  code 17, text 0, typed data 0, plain bytes 0, auto labels 1
+gap $a007-$e000 ; after jmp $e000 at $a004; 16377 zeroes; jumped to by $e007 (jmp $a474)
+~~~
+; prints READY. and waits for the next command
+; jumped to by: $e007
+basic_ready = $a474
+
+; called by: $e004
+chrout = $ffd2
+
+*=$a000
+
+basic_part:
+		lda #$35
+		sta $01
+		jmp lE000
+*=$e000
+
+; jumped to by: basic_part
+lE000:
+		lda #$37
+		sta $01
+		jsr chrout
+		jmp basic_ready
+~~~
+--- test.map
+$a000-$a007 code basic_part
+$a007-$e000 gap
+$e000-$e00a code lE000
+--- test.vs
+al C:a000 .basic_part
+al C:a474 .basic_ready
+al C:ffd2 .chrout
+vvv

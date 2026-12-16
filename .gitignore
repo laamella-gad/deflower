@@ -1,5 +1,6 @@
 .idea
 *.iml
-out
+*_out/
+out/
 /bin
 mpu6502/tests/klaus

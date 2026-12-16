@@ -1,8 +1,8 @@
 >>> Issue 0106: an instruction whose operand other code writes prints its
 operand as a number, with a comment naming who sets it, and the operand
-names nothing: no label, no cross-reference. A selfmod line names the
-operand anyway, plus or minus the distance to what the image holds. On an
-instruction nothing writes it still works, with a warning. <<<
+names nothing: no label, no cross-reference. A refers line (issue 0168)
+names the operand anyway, plus or minus the distance to what the image
+holds, as it does on an instruction nothing writes. <<<
 *=$c000
 		ldx #$00
 		lda #$c1
@@ -20,16 +20,17 @@ instruction nothing writes it still works, with a warning. <<<
 deflower test.prg
 $c000 code start
 ; the table the copy starts at
-$c00a selfmod table
-$c013 selfmod table_end
+$c00a refers table
+$c013 refers table_end
 $c100-$c104 byte table
 $c104 table_end
 ^^^
-warning: $c013: selfmod line, but no traced instruction writes the operand
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 27 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $c017-$c100
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 27 bytes emitted, 0 differ, 0 virtual, 1 gap
+  code 23, text 0, typed data 0, plain bytes 4, auto labels 1
+gap $c017-$c100 ; after rts at $c016; 233 zeroes; no references
 ~~~
 
 *=$c000
@@ -61,4 +62,8 @@ table_end = $c104
 $c000-$c017 code start
 $c017-$c100 gap
 $c100-$c104 byte[4] table
+--- test.vs
+al C:c000 .start
+al C:c100 .table
+al C:c104 .table_end
 vvv

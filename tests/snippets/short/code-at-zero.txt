@@ -1,0 +1,42 @@
+>>> Code at $0000 without a routine label names its referrer by address (issue 0195). <<<
+
+===
+deflower test.bin at $0000
+$0000 code _entry
+$0010 byte value
+===
+; file: test.bin
+*= $0000
+        lda $10
+        rts
+        .fill 14, 0
+        .byte 0
+^^^
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 4 bytes emitted, 0 differ, 0 virtual, 2 gaps
+  code 3, text 0, typed data 1, plain bytes 0, auto labels 0
+gap $0003-$0010 ; after rts at $0002; 13 zeroes; no references
+gap $0011-$0012 ; after byte value; no references
+~~~
+
+*=$0000
+
+_entry:
+		lda value
+		rts 
+*=$0010
+
+; read by: $0000
+value:
+		.byte	$00
+~~~
+--- test.map
+$0000-$0003 code _entry
+$0003-$0010 gap
+$0010-$0011 byte value
+$0011-$0012 gap
+--- test.vs
+al C:0010 .value
+vvv
