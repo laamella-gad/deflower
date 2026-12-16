@@ -2,52 +2,68 @@ Deflower disassembles 6502 binaries: it traces the code from the entry points
 in a .flo file, which also holds your labels, comments and data types.
 
 Usage:
-  deflower [--verify] [--watch] <file.flo>
-      Disassemble. Writes out/<binary>.asm and out/<binary>.map next to the
-      .flo file. --verify reassembles each .asm and reports the bytes that
-      differ and the gaps (memory nothing covers). --watch runs again on
-      every change, until Ctrl-C.
-  deflower --init <file> [<part>] [at <address>] [c128]
+  deflower [--verify] [--watch] [--c] <file.flo>
+      Disassemble. Writes <binary>.asm, <binary>.map and <binary>.vs (VICE
+      monitor labels) into <flo name>_out/ next to the .flo file (game.flo:
+      game_out/). --verify reassembles each .asm and reports the bytes that
+      differ and the gaps (memory nothing covers), with what is known about
+      each. --watch runs again on every change, until Ctrl-C. --c also
+      writes <binary>.c and m6502.h: the code as C, one call per instruction.
+  deflower --init <file> [bank <n>] [<part>] [at <address>] [c128]
       Write a .flo skeleton next to the file: what it knows, entry points,
       includes. c128: a C128 program; $10000-$20000: an x128 snapshot's
       RAM bank 1.
-  deflower --dump <file> [<options>] <start>-<end>
+  deflower --dump <file> [<options>] <start>-<end> ..
       Hex dump, with PETSCII and screen codes.
   deflower --dump <file.vsf> vic|colour
-      The VIC registers or the colour RAM of a snapshot.
-  deflower --find <file> [<options>] <address or bytes> [in <start>-<end>]
+      The VIC registers, named and decoded, or the colour RAM of a snapshot.
+  deflower --find <file> [<options>] <address or bytes> [in <start>-<end> ..]
       Search for an address (as word, rta or lo/hi tables) or a byte sequence.
-  deflower --strings <file> [<options>] [<start>-<end>] [min <n>]
+  deflower --info <file.vsf>
+      A snapshot's state: VICE version, CPU, banking, VIC, CIAs, modules.
+  deflower --strings <file> [<options>] [<start>-<end> ..] [min <n>]
       List text candidates as pastable .flo lines.
   deflower --help
       This text.
 
-  The file is a .vsf, .prg or .bin; the options are those of a deflower
-  line. Ranges are start-end, end exclusive. Numbers are decimal or $hex.
+  The file is a .vsf, .prg, .bin or .crt; the options are those of a
+  deflower line. Ranges are start-end, end exclusive. Numbers are decimal or $hex.
 
-Suggested loop: --init, then --watch --verify, read out/*.asm, annotate the
+Suggested loop: --init, then --watch --verify, read <flo name>_out/*.asm, annotate the
 .flo file, save, repeat.
 
 The .flo file, one statement per line:
-  deflower <file> [<part>] [at <address>]
-                              start a run on a .vsf, .prg (at: elsewhere)
-                              or .bin (at needed); the part is a place and
-                              a type, a .prg's addresses or a .bin's
+  deflower <file> [bank <n>] [<part>] [at <address>]
+                              start a run on a .vsf, .prg (at: elsewhere),
+                              .bin (at needed) or a .crt bank (bank 0 if not
+                              given; its chips joined, at its first chip's
+                              address); the part is a place and a type, a
+                              .prg's addresses or a .bin's or bank's
                               offsets: $378b-$3801, $50 byte[$2000], $3;
-                              a snapshot's bank: $10000-$20000
-  load <file> [<options>]     load one more .prg or .bin; a later file wins;
-                              load game.prg $378b-$3801 at $0111 traces code
-                              copied to where it runs
+                              a snapshot's bank: $10000-$20000; one .asm
+                              per run, so two runs of one file need two
+                              .flo files
+  load <file> [<options>]     load one more .prg, .bin or .crt bank; a later
+                              file wins; load game.prg $378b-$3801 at $0111
+                              traces code copied to where it runs
   include <file>              read another .flo file, or a built-in one:
                               c64.flo (c64_zeropage, c64_system, c64_io,
                               c64_basic, c64_kernal.flo), c128.flo (the
-                              same with c128_); its lines are weak
-  ; text   or   # text        comment on the next line's address
+                              same with c128_); its lines are weak;
+                              c64_basic_names.flo, c64_kernal_names.flo: the
+                              ROM entry points without the ROM, for code
+                              under it
+  <file>                      a path, relative to the .flo file it is in or
+                              absolute; "in quotes" it may have spaces
+  ; text   or   # text        comment on the next line's address; after
+                              a line, on that line's
   <address or range> [virtual] [<type>[<size>]] [<label>] [(<parameters>)]
       [noreturn] [export <file>.bin|.prg] [{]
   <address> banked <label>    a routine in ROM banked over the RAM, or one
                               only there at run time
-  <address> selfmod <label>   names a self-modified operand
+  <address> refers <label>    names the instruction's operand (also a
+                              self-modified one), or both immediates of an
+                              address setup; a new name becomes a define
   <address> [virtual] {       block: addresses inside are offsets
   }
 
@@ -55,7 +71,8 @@ The .flo file, one statement per line:
           ascii screencode
   sizes:  [n] ([40*21+5])  [until $xx]  [lengthbyte]
   A range without a type is a placeholder; an address without one only
-  labels it.
+  labels it. A label starting with _ is local to its routine (64tass's
+  cheap local label, seen up to the next label without _).
 
 Examples:
   deflower game.prg
