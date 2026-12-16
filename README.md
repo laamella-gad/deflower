@@ -4,9 +4,11 @@ Deflower semi-automatically disassembles 6502 binaries, made for the Commodore 6
 
 ## Building
 
-Deflower is written in [Turbo Pasthon](https://github.com/matozoid/turbo_pasthon) and needs nothing else; Pasthon builds Linux x86-64 programs so far. `PST` names the compiler; by default `pst` on the path, else `../turbo_pasthon/build/pst`.
+Each release has ready-made executables for Linux and Windows (x86-64): `deflower-linux-x86_64.tar.gz` and `deflower-windows-x86_64.zip`. The Windows one needs Windows 10 (version 1903) or later.
 
-- `pst release Deflower.pst -o bin/deflower` writes the executable.
+Deflower is written in [Turbo Pasthon](https://github.com/matozoid/turbo_pasthon) and needs nothing else. `PST` names the compiler; by default `pst` on the path, else `../turbo_pasthon/build/pst`.
+
+- `pst release Deflower.pst -o bin/deflower` writes the executable; `--target windows -o bin/deflower.exe` the Windows one.
 - The `./deflower` script runs it from anywhere, and rebuilds it first when it is missing or a source is newer.
 - `pst test . -r` runs the unit tests, and `pst run tests/SnippetTests.pst` the snippet tests, on a built `bin/deflower`.
 - `tools/flo.sh` regenerates the `.flo` parser from its grammar, `src/flo/flo.ldb`, with [Lindeboom](../lindeboom)'s Pasthon version (its sources in `LINDEBOOM_SRC`, else next to this project). The generated parser and Lindeboom's runtime are committed in `src/flo/`, so building needs no Lindeboom; a test fails when they are out of date with the grammar.

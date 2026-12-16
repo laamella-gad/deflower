@@ -1,0 +1,108 @@
+# Builds Deflower for Linux and Windows with Turbo Pasthon's master, runs the tests on Linux,
+# checks on Windows that the Windows build gives what the Linux build gives, and publishes
+# both for a version tag (v*).
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      # Side by side, as ./deflower and the tests expect Pasthon in ../turbo_pasthon.
+      - uses: actions/checkout@v4
+        with:
+          path: deflower
+      - uses: actions/checkout@v4
+        with:
+          repository: matozoid/turbo_pasthon
+          path: turbo_pasthon
+      - name: Build the Pasthon compiler
+        run: turbo_pasthon/scripts/bootstrap.sh
+      - name: Build Deflower for Linux and Windows
+        working-directory: deflower
+        run: |
+          mkdir -p bin
+          ../turbo_pasthon/build/pst release Deflower.pst -o bin/deflower
+          ../turbo_pasthon/build/pst release Deflower.pst --target windows -o bin/deflower.exe
+      - name: Check the formatting
+        working-directory: deflower
+        run: ../turbo_pasthon/build/pst fmt . -r --check
+      # The grammar test skips itself: Lindeboom's sources aren't here.
+      - name: Unit tests
+        working-directory: deflower
+        run: ../turbo_pasthon/build/pst test . -r
+      - name: Snippet tests
+        working-directory: deflower
+        run: ../turbo_pasthon/build/pst run tests/SnippetTests.pst
+      - name: Smoke results for the Windows job to compare
+        working-directory: deflower
+        run: tools/smoke.sh bin/deflower ../smoke-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deflower-linux-x86_64
+          path: deflower/bin/deflower
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deflower-windows-x86_64
+          path: deflower/bin/deflower.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke-linux
+          path: smoke-linux
+
+  # Wine has no icu.dll, which the Windows build loads, so this runs on Windows itself.
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    steps:
+      # The .flo files as they are in the repository, so the output can be compared.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: deflower-windows-x86_64
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: smoke-linux
+          path: smoke-linux
+      - name: Help
+        shell: bash
+        run: bin/deflower.exe --help
+      - name: The Windows build gives what the Linux build gives
+        shell: bash
+        run: |
+          tools/smoke.sh bin/deflower.exe smoke-windows
+          diff -r smoke-linux smoke-windows
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: deflower-linux-x86_64
+          path: linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: deflower-windows-x86_64
+          path: windows
+      - name: Package
+        run: |
+          chmod +x linux/deflower
+          cp README.md linux/ && cp README.md windows/
+          tar -czf deflower-linux-x86_64.tar.gz -C linux deflower README.md
+          (cd windows && zip -q ../deflower-windows-x86_64.zip deflower.exe README.md)
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" deflower-linux-x86_64.tar.gz deflower-windows-x86_64.zip --generate-notes
