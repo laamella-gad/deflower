@@ -41,3 +41,9 @@ Dead code that isn't declared data is still traced, so existing disassemblies do
 (`clc / bcc main_loop` before `player_state`). Tracking the flags across more instructions was tried and dropped as
 too much code for what it catches. Snippet `tests/snippets/short/bitskip.txt`; README "The output" describes both. The tools
 project of The Write Stuff 128 now runs without warnings.
+
+## Replaced
+
+The merge of the Nim line replaced this with the automatic hidden entries of
+[0161](0161-bit-skip-entry-depends-on-trace-order.md): a flow into a `bit`'s operand that decodes to an instruction ending with it
+keeps both, without a data line. The data-line form and `short/bitskip.txt` are gone.

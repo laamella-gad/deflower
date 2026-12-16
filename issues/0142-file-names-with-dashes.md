@@ -1,7 +1,6 @@
 ---
 title: Accept file names with a dash (VICE's snapshot names)
-status: open
-priority: medium
+status: done
 labels: enhancement
 ---
 
@@ -25,3 +24,9 @@ Done when:
 - In a `.flo` file a name with `-` works on `deflower`, `load` and `include` lines. It could be its own token after
   those words, or a quoted name, which [0127](0127-file-paths-in-flo-lines.md) would need anyway for directories.
 - Until then, the error says "file names can't contain '-': rename or copy the file".
+
+## Closing note
+
+Solved by the merge of the Nim line: a file name with a `.` or `/` in it may also hold `-`, `+` and `~` (the grammar's
+`FILE` and `PATH` tokens), and any name goes in double quotes. The command line takes its first argument as the file
+as it is. `--init vice-snapshot-1.prg` works and writes `deflower "vice-snapshot-1.prg"`.
