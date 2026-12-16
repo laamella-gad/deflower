@@ -3,7 +3,7 @@ unit Commands
 { The command line: `--help`, the usage and the exit codes; and that the generated unit with
   the help text and the built-in .flo files is up to date. }
 
-uses BuiltIns from "../src", Command from "../src", Disk from "../src", Files, Paths, Processes, Strings
+uses Command from "../src", Disk from "../src", Files, Paths, Processes, Strings
 
 type
     Printed = record
@@ -12,7 +12,6 @@ type
         errors: List[String]
 
 const
-    Source = "../src"
     Program = "../bin/deflower"
 
 { What the built program prints. }
@@ -54,9 +53,3 @@ test "bad arguments fail with 2"
     assert command(["a.flo", "b.flo"]) = 2
     assert command(["missing.flo"]) = 2
     assert command(["--dump", "missing.prg", "$0-$10"]) = 2
-
-{ Run `pst run tools/Embed.pst` when this fails. }
-test "the built-in files equal their sources"
-    assert HelpText = readText("{Source}/help.txt").get()
-    for name, text in BuiltInFiles do
-        assert text = readText("{Source}/includes/{name}").get()

@@ -3,7 +3,7 @@
 # Builds bin/deflower first when it is missing or a source is newer. PST is the Pasthon compiler.
 dir=$(cd "$(dirname "$0")" && pwd)
 bin="$dir/bin/deflower"
-if [ ! -x "$bin" ] || [ -n "$(find "$dir/Deflower.pst" "$dir/src" "$dir/mpu6502" -name '*.pst' -newer "$bin" | head -n 1)" ]; then
+if [ ! -x "$bin" ] || [ -n "$(find "$dir/Deflower.pst" "$dir/src" "$dir/mpu6502" -type f -newer "$bin" | head -n 1)" ]; then
     pst=${PST:-$(command -v pst || echo "$dir/../turbo_pasthon/build/pst")}
     mkdir -p "$dir/bin"
     (cd "$dir" && "$pst" release Deflower.pst -o "$bin") >&2 || exit 2

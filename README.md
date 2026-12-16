@@ -10,7 +10,7 @@ Deflower is written in [Turbo Pasthon](https://github.com/matozoid/turbo_pasthon
 - The `./deflower` script runs it from anywhere, and rebuilds it first when it is missing or a source is newer.
 - `pst test . -r` runs the unit tests, and `pst run tests/SnippetTests.pst` the snippet tests, on a built `bin/deflower`.
 - `tools/flo.sh` regenerates the `.flo` parser from its grammar, `src/flo/flo.ldb`, with [Lindeboom](../lindeboom)'s Pasthon version (its sources in `LINDEBOOM_SRC`, else next to this project). The generated parser and Lindeboom's runtime are committed in `src/flo/`, so building needs no Lindeboom; a test fails when they are out of date with the grammar.
-- `pst run tools/Embed.pst` regenerates `src/BuiltIns.pst`, which holds `src/help.txt` and the built-in `.flo` files of `src/includes/`, as Pasthon can't embed files; a test fails when it is out of date.
+- `src/help.txt` and the built-in `.flo` files of `src/includes/` are compiled in (`src/BuiltIns.pst`).
 
 ## Getting started
 
