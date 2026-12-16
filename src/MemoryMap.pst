@@ -1,9 +1,10 @@
 unit MemoryMap
 
-{ What covers each part of memory, for out/<binary>.map: one line per code run, array and
-  gap. }
+{ What covers each part of memory, for <binary>.map: one line per code run, array and gap,
+  with the zero-page pointers, the arrays loops index and the auto labels before them; and
+  the labels for VICE's monitor, for <binary>.vs. }
 
-uses Hex, Subjects
+uses Findings, Hex, Images, References, Specification from "../mpu6502", Strings, Subjects
 
 type
     { Loaded memory no area covers, the end exclusive. }
@@ -11,39 +12,47 @@ type
         export start: Integer
         export finish: Integer
 
+    { The first and last value of a loop's index register, and the register. }
+    LoopIndex = record
+        first: Integer
+        last: Integer
+        register: Register
+
+    { Memory from `start` to `finish`, exclusive. }
+    Span = record
+        start: Integer
+        finish: Integer
+
+    { A line that goes before what covers the memory at its address. }
+    Extra = record
+        address: Integer
+        text: String
+
 { Whether loaded memory has no area. An included virtual area dropped as unused still covers
   its memory. }
-function isGap(subject: Subject, address: Integer): Boolean
+export function isGap(subject: Subject, address: Integer): Boolean
     let location := subject.memory[address]
-    return location.loaded and location.area.isNone() and not location.droppedVirtual
+    return subject.image.loaded[address] and location.area.isNone() and not location.droppedVirtual
 
 export function rangeText(start, finish: Integer): String
     return "{asHexWord(start)}-{asHexWord(finish)}"
 
-function startsRoutine(subject: Subject, address: Integer): Boolean
-    return if subject.memory[address].label is Some(label) then not label.local else false
-
 { Whether an instruction that doesn't start a routine starts at the address. }
 function continuesCode(subject: Subject, address: Integer): Boolean
-    return subject.instructionAt(address).isSome() and not subject.startsRoutine(address)
+    return subject.instructionAt(address).isSome() and not (address in subject.facts.routineStarts)
 
 { Whether the element `count` places after `first` starts at the address. }
-function continuesArray(
-    subject: Subject,
-    first: Area,
-    count: Integer,
-    address: Integer,
-): Boolean
+function continuesArray(subject: Subject, first: Area, count: Integer, address: Integer): Boolean
     if subject.areaStartingAt(address) is Some(next) then
         return (
-            next.virtual = first.virtual
+            next.isVirtual() = first.isVirtual()
             and next.exported = first.exported
             and first.isInSameArray(Some(next), first.indexInArray + count)
         )
     return false
 
 function arrayText(area: Area, count: Integer): String
-    let virtual := if area.virtual then "virtual " else ""
+    let virtual := if area.isVirtual() then "virtual " else ""
     let typeName := if area.dataType = DataType.Unknown then "untyped" else name(area.dataType)
     let size := if count > 1 then "[{count}]" else ""
     let exported := if area.exported is Some(region) then " export {region.fileName}" else ""
@@ -52,36 +61,171 @@ function arrayText(area: Area, count: Integer): String
 function labelText(name: String): String
     return if name = "" then "" else " {name}"
 
+{ The first and last value of the index register of the loop that the branch closes, and the
+  register, or `None`: a loop counting x or y up from a constant to a `cpx`/`cpy` constant, or
+  down from a constant to 0. }
+function loopIndex(subject: Subject, branch: Area, loop: Integer): Option[LoopIndex]
+    let step := try subject.instructionBefore(branch.address)
+    let opcode := step.instruction().opcode
+    let branchOpcode := branch.instruction().opcode
+    var first := -1
+    var last := -1
+    var register := Register.X
+    if (opcode = Opcode.CPX or opcode = Opcode.CPY) and step.instruction().addressingMode = AddressingMode.Immediate then
+        if branchOpcode <> Opcode.BNE and branchOpcode <> Opcode.BCC then
+            return None
+        register := if opcode = Opcode.CPX then Register.X else Register.Y
+        let counter := try subject.instructionBefore(step.address)
+        let increment := if register = Register.X then Opcode.INX else Opcode.INY
+        if counter.instruction().opcode <> increment then
+            return None
+        first := subject.immediateLoadBefore(loop, register)
+        last := subject.image.byteAt(step.address + 1) - 1
+        if last = -1 and branchOpcode = Opcode.BNE then
+            { cpx #0: up to $ff, 256 times from 0. }
+            last := $FF
+    else if opcode = Opcode.DEX or opcode = Opcode.DEY then
+        if branchOpcode <> Opcode.BNE and branchOpcode <> Opcode.BPL then
+            return None
+        register := if opcode = Opcode.DEX then Register.X else Register.Y
+        last := subject.immediateLoadBefore(loop, register)
+        if last < 0 then
+            return None
+        if branchOpcode = Opcode.BPL then
+            first := 0
+            if last >= $80 then
+                return None
+        else
+            first := 1
+            if last = 0 then
+                last := $FF
+                first := 0
+    else
+        return None
+    if first < 0 or last < first then
+        return None
+    return Some(LoopIndex(first: first, last: last, register: register))
+
+{ The arrays the loops index: an absolute or zero-page access indexed with a loop's counter
+  inside it. Suggestions only, by start: a range inside one array already is left out, unless
+  that is an untouched_/unused_ range of the skeleton's. }
+function loopArrays(subject: Subject): List[Extra]
+    var keys: List[Span] := []
+    var found: Map[Span, List[String]] := [:]
+    for address := 0 to MemorySize - 1 do
+        let decoded := subject.instructionAt(address)
+        if decoded.isNone() then
+            continue
+        let branch := decoded.get()
+        case branch.instruction().opcode of
+            BNE, BCC, BPL: pass
+            else: continue
+        let loop := subject.target(branch)
+        if loop >= branch.address then
+            continue
+        let index := subject.loopIndex(branch, loop)
+        if index.isNone() then
+            continue
+        let first := index.get().first
+        let last := index.get().last
+        let register := index.get().register
+        let letter := if register = Register.X then "x" else "y"
+        var at := loop
+        while at < branch.address do
+            let inside := subject.instructionAt(at)
+            if inside.isNone() then
+                break
+            let area := inside.get()
+            let instruction := area.instruction()
+            let mode := instruction.addressingMode
+            let zeroPage := mode = AddressingMode.ZeroPageX or mode = AddressingMode.ZeroPageY
+            let indexed := (
+                if register = Register.X then mode = AddressingMode.AbsoluteX or mode = AddressingMode.ZeroPageX
+                else mode = AddressingMode.AbsoluteY or mode = AddressingMode.ZeroPageY
+            )
+            if indexed and instruction.memoryAccess <> MemoryAccess.Flow then
+                let base := subject.target(area)
+                let key := Span(start: base + first, finish: base + last + 1)
+                { A zero-page access wraps inside the zero page; such a range isn't one. }
+                if key.finish <= (if zeroPage then $100 else MemorySize) then
+                    if not (key in found) then
+                        found[key] := []
+                        add(var keys, key)
+                    let text := "{asHexWord(area.address)} with {letter} {asHexByte(first)}-{asHexByte(last)}"
+                    add(var found[key], text)
+            inc(var at, area.size)
+    var extras: List[Extra] := []
+    for key in keys do
+        let start := key.start
+        let finish := key.finish
+        if subject.peek(start) is Some(area) then
+            if area.isData() and not area.isSkeletonRange() and subject.endOfArray(area) >= finish then
+                continue
+        let size := finish - start
+        let bytes := if size = 1 then "byte" else "bytes"
+        let by := join(found[key], separator: ", ")
+        add(var extras, Extra(address: start, text: "{rangeText(start, finish)} indexed by {by}, {size} {bytes}"))
+    return extras
+
+{ The auto labels that start a routine or name data, with what refers to them: the spots
+  nobody has named yet. Branch and `jmp` targets inside a routine are left out. }
+function autoLabels(subject: Subject): List[Extra]
+    let references := crossReferences(subject)
+    var extras: List[Extra] := []
+    for address := 0 to MemorySize - 1 do
+        let label := subject.memory[address].label
+        if label is Some(l) and l.auto and startsRoutine(label) then
+            let referrers := labelLines(references, address)
+            let by := if length(referrers) > 0 then " ({join(referrers, separator: "; ")})" else ""
+            add(var extras, Extra(address: address, text: "{asHexWord(address)} auto {l.name}{by}"))
+    return extras
+
+{ The lines in address order; a zero-page pointer, an array a loop indexes and an auto label
+  before what covers their memory. }
 export function mapLines(subject: Subject): List[String]
+    var extras: List[Extra] := []
+    for pointer in subject.facts.zeroPagePointers do
+        let text := "{rangeText(pointer, pointer + 2)} pointer{labelText(subject.labelName(pointer))}"
+        add(var extras, Extra(address: pointer, text: text))
+    for extra in subject.loopArrays() do
+        add(var extras, extra)
+    for extra in subject.autoLabels() do
+        add(var extras, extra)
+    sort(var extras, key: extra => extra.address)
     var lines: List[String] := []
+    { The start address of each line. }
+    var starts: List[Integer] := []
     var address := 0
     while address < MemorySize do
         let start := address
         if subject.peek(address) is Some(first) then
             address := first.address + first.size
             if first.isInstruction() then
-                while subject.continuesCode(address) do
+                while address < MemorySize and subject.continuesCode(address) do
                     inc(var address, subject.peek(address).get().size)
-                add(
-                    var lines,
-                    "{rangeText(start, address)} code{labelText(subject.labelName(start))}",
-                )
+                add(var lines, "{rangeText(start, address)} code{labelText(subject.labelName(start))}")
             else
                 var count := 1
-                while subject.continuesArray(first, count, address: address) do
+                while address < MemorySize and subject.continuesArray(first, count, address: address) do
                     inc(var count)
                     inc(var address, first.size)
                 let label := labelText(subject.labelFor(first, first.address))
-                add(
-                    var lines,
-                    "{rangeText(first.address, address)} {arrayText(first, count)}{label}",
-                )
+                add(var lines, "{rangeText(first.address, address)} {arrayText(first, count)}{label}")
+            add(var starts, start)
         else
             let gap := subject.isGap(address)
-            while (address < MemorySize and subject.peek(address).isNone() and subject.isGap(address) = gap) do
+            while address < MemorySize and subject.peek(address).isNone() and subject.isGap(address) = gap do
                 inc(var address)
             if gap then
                 add(var lines, "{rangeText(start, address)} gap")
+                add(var starts, start)
+    var i := 0
+    for extra in extras do
+        while i < length(lines) and starts[i] < extra.address do
+            inc(var i)
+        insert(var lines, i, extra.text)
+        insert(var starts, i, extra.address)
+        inc(var i)
     return lines
 
 export function gaps(subject: Subject): List[Gap]
@@ -95,3 +239,17 @@ export function gaps(subject: Subject): List[Gap]
             add(var found, Gap(start: start, finish: address))
         inc(var address)
     return found
+
+{ The lines of <binary>.vs, a VICE monitor label file (`ll`): the labels from the .flo files
+  that the output prints, and the banked names it uses, in address order. Auto labels and `_`
+  locals, which repeat from routine to routine, are left out. }
+export function viceLabels(subject: Subject): List[String]
+    var lines: List[String] := []
+    for address := 0 to MemorySize - 1 do
+        let location := subject.memory[address]
+        let at := hexDigits(address, digits: 4)
+        if subject.isPrintedBanked(address) then
+            add(var lines, "al C:{at} .{location.banked.get().name}")
+        if location.label is Some(label) and not label.auto and not label.cheapLocal then
+            add(var lines, "al C:{at} .{label.name}")
+    return lines

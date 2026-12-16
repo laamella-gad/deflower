@@ -1,259 +1,384 @@
 unit FlowAnalyser
 
-{ Follows the 6502 control flow from the code entries, decodes the instructions it reaches,
-  and registers the data a routine's parameter list says follows each jsr to it. }
+{ Follows the 6502 control flow from the code entries, decoding the instructions it reaches
+  into instruction areas, and registers the data a routine's parameter list says follows each
+  jsr to it. Also records the banked flow targets (`usedBanked`) and, for the code it ends
+  with, `operandWriters`. }
 
-uses Hex, ByteManipulation from "../mpu6502", Specification from "../mpu6502", Strings, Subjects
+uses (
+    ByteManipulation from "../mpu6502", Findings, Hex, Images, Specification from "../mpu6502", Strings, Subjects,
+    Warnings
+)
 
-{ Whether the address holds data a .flo line declared. }
-function isDeclaredData(subject: Subject, address: Integer): Boolean
-    if address >= MemorySize then
-        return false
-    if subject.peek(address) is Some(area) then
-        return area.isData() and not area.isPlaceholder() and not area.virtual
-    return false
+type
+    { A branch the instruction before it decides, and the flow not traced from it: its
+      fall-through when it is always taken, its target when never. That flow is traced after
+      all when another flow reaches the branch, or when code writes the operand of the
+      immediate load that decided it. }
+    DecidedBranch = record
+        skipped: CodeEntry
+        { The address of the immediate load, or -1 for a branch decided by the branch before
+          it. }
+        load: Integer
 
-{ What an area at the address is called in a warning. }
-function areaText(area: Area, address: Integer): String
-    if area.isInstruction() then
-        return "the instruction at {asHexWord(area.address)}"
-    return "data at {asHexWord(address)}"
+    { The jsr, jmp, rta or code line a flow last started from, the instructions since and the
+      illegal opcodes among them. }
+    FlowStep = record
+        start: CodeEntry
+        steps: Integer
+        illegal: Integer
 
-{ Registers the routine's inline data after the jsr. The result is where the call returns
-  to, or `None` after a warning when the data doesn't fit. Data a .flo line declared there
-  wins. }
+    { The state of one trace of a Subject. }
+    Tracer = record
+        { A stack of the flows still to trace: the last one is traced first. }
+        entries: List[CodeEntry]
+        { The code line each decoded instruction's flow started from, for the warnings. }
+        flowRoots: Map[Integer, Integer] := [:]
+        { By decoded instruction. }
+        flowSteps: Map[Integer, FlowStep] := [:]
+        { The flow starts already warned about as reaching a brk or an illegal opcode soon, as
+          `flowKey`s. }
+        suspectFlows: Set[Integer] := []
+        { The branches the instruction before them decides, by address. }
+        decidedBranches: Map[Integer, DecidedBranch] := [:]
+
+const
+    { A brk, or a second illegal opcode, this few instructions after a flow's start says the
+      flow went into data. One illegal opcode alone is no sign: programs use lax and the
+      like. }
+    SuspectSteps = 8
+
+{ Registers the data a routine's parameter list says follows the jsr at `jsr`, from `start`
+  on, and gives where the call returns to: after that data. Data a .flo line already declared
+  there wins, and the call returns after it. `None`, with a warning, when the data doesn't
+  fit: no terminator before memory the image doesn't load, or running into an area. }
 function registerInlineData(
     var subject: Subject,
+    var tracer: Tracer,
     jsr: Integer,
     start: Integer,
     routine: Routine,
 ): Option[Integer]
     if length(routine.parameters) = 0 then
         return Some(start)
-    var address := start
-    while subject.isDeclaredData(address) do
-        inc(var address)
-    if address > start then
-        return Some(address)
+    if start < MemorySize and isDeclaredData(subject.peek(start)) then
+        var finish := start
+        while finish < MemorySize and isDeclaredData(subject.peek(finish)) do
+            inc(var finish)
+        return Some(finish)
     var areas: List[Area] := []
+    var names: List[String] := []
+    var address := start
     for parameter in routine.parameters do
+        let what := if parameter.name <> "" then parameter.name else name(parameter.dataType)
         let size := sizeInBytes(parameter.dataType)
         var amount := parameter.amount
         if parameter.terminator <> -1 then
-            let counted := subject.countUntil(
-                address,
-                elementSize: size,
-                terminator: parameter.terminator,
-            )
+            let counted := subject.image.countUntil(address, elementSize: size, terminator: parameter.terminator)
             if counted is Some(count) then
                 amount := count
             else
-                let what := if parameter.name <> "" then parameter.name else name(parameter.dataType)
+                let terminator := hexDigits(parameter.terminator, digits: 2)
                 warn(
-                    var subject,
+                    var subject.diagnostics,
                     jsr,
-                    "no {asHexByte(parameter.terminator)} ends {what} after the jsr before memory the image doesn't load",
+                    "no ${terminator} ends {what} after the jsr before memory the image doesn't load",
                 )
                 return None
         if parameter.lengthByte then
-            if not subject.isLoaded(address) then
-                warn(var subject, jsr, "the data after the jsr runs past the image")
+            if address >= MemorySize or not subject.image.loaded[address] then
+                warn(var subject.diagnostics, jsr, "the data after the jsr runs past the image")
                 return None
-            amount := 1 + subject.byteAt(address)
+            amount := 1 + subject.image.byteAt(address)
         for i := 0 to amount - 1 do
-            add(
-                var areas,
-                Area(
-                    address: address,
-                    size: size,
-                    dataType: parameter.dataType,
-                    indexInArray: i,
-                    terminator: parameter.terminator,
-                    lengthByte: parameter.lengthByte,
-                ),
-            )
+            var area := dataArea(address, parameter.dataType, virtual: false, arrayLabel: "", indexInArray: i)
+            area.terminator := parameter.terminator
+            area.lengthByte := parameter.lengthByte
+            add(var areas, area)
             inc(var address, size)
-            { Past the end of memory, the check below warns. }
-            if address >= MemorySize then
-                break
+        if parameter.name <> "" then
+            add(var names, parameter.name)
     for a := start to address - 1 do
-        if not subject.isLoaded(a) then
-            warn(var subject, jsr, "the data after the jsr runs past the image")
+        if a >= MemorySize or not subject.image.loaded[a] then
+            warn(var subject.diagnostics, jsr, "the data after the jsr runs past the image")
             return None
         if subject.peek(a) is Some(area) and not area.isPlaceholder() then
-            warn(var subject, jsr, "the data after the jsr runs into {areaText(area, a)}")
+            let what := (
+                if area.isInstruction() then "the instruction at {asHexWord(area.address)}"
+                else "data at {asHexWord(a)}"
+            )
+            warn(var subject.diagnostics, jsr, "the data after the jsr runs into {what}")
             return None
     for area in areas do
         registerArea(var subject, area)
     for area in areas do
-        addReturnAddress(var subject, area)
-    let names := for p in routine.parameters do if p.name <> "" then p.name else continue
+        addReturnAddress(var subject, var tracer.entries, area)
     if length(names) > 0 then
-        subject.callComments[jsr] := join(names, separator: ", ")
+        subject.facts.callParameters[jsr] := names
     return Some(address)
 
-{ Warns about flow into memory that isn't code to decode, at the instruction it comes from.
-  For a .flo code entry that is there, the warning says `entryProblem`. }
-procedure warnFlow(var subject: Subject, entry: CodeEntry, into: String, entryProblem: String)
-    if entry.source = -1 then
-        warn(var subject, entry.address, "code entry {entryProblem}")
-        return
-    var label := subject.labelName(entry.address)
-    if subject.peek(entry.address) is Some(area) then
-        label := subject.labelFor(area, entry.address)
-    let address := asHexWord(entry.address)
-    let target := if label = "" then address else "{address} ({label})"
-    var flow := "rta"
-    var text := "rta {target} goes into {into}"
-    if subject.peek(entry.source) is Some(origin) and origin.isInstruction() then
-        let mnemonic := mnemonicText(origin)
-        if entry.fallsThrough and mnemonic = "jsr" then
-            { Often a routine that reads inline data after its jsr. }
-            flow := "return"
-            text := "{mnemonic} returns into {into} at {target}"
-        else if entry.fallsThrough then
-            flow := "fall through"
-            text := "falls through into {into} at {target}"
-        else
-            flow := mnemonic
-            text := "{mnemonic} {target} goes into {into}"
-    add(
-        var subject.warnings,
-        Warning(
-            address: entry.source,
-            text: text,
-            target: Some(FlowTarget(address: entry.address, into: into)),
-            targetText: target,
-            flow: flow,
-        ),
-    )
-
-{ Whether the bytes after the opcode run into another area or past the image, which gives a
-  warning. }
-function runsIntoExistingArea(var subject: Subject, area: Area): Boolean
-    for address := area.address + 1 to area.address + area.size - 1 do
-        if not subject.isLoaded(address) then
-            warn(var subject, area.address, "the instruction runs past the image, not decoded")
-            return true
-        if subject.peek(address) is Some(existing) and not existing.isPlaceholder() then
-            let what := areaText(existing, address)
-            warn(var subject, area.address, "the instruction runs into {what}, not decoded")
-            return true
+{ Data a .flo line declared that is in the image. }
+function isDeclaredData(area: Option[Area]): Boolean
+    if area is Some(a) then
+        return a.isData() and not a.isPlaceholder() and not a.isVirtual()
     return false
 
-{ The BIT skip trick: an instruction falls through into a one-byte data line holding
-  `bit abs` ($2c) or `bit zp` ($24), whose operand bytes are another instruction that other
-  code jumps to. Executing the `bit` skips them, so the flow goes on after it. The result is
-  the size of the `bit`, or 0 when this isn't the trick. }
-function bitSkip(subject: Subject, entry: CodeEntry, area: Area): Integer
-    if not entry.fallsThrough or area.address <> entry.address or area.size <> 1 then
-        return 0
-    if not isInstruction(subject.peek(entry.source)) then
-        return 0
-    return case subject.byteAt(entry.address) of
-        $2C: 3
-        $24: 2
-        else: 0
+{ A flow target for a warning: "$3013 (l3013)". }
+function targetText(subject: Subject, address: Integer): String
+    var label := subject.labelName(address)
+    if label = "" and subject.peek(address) is Some(area) then
+        label := subject.labelFor(area, address)
+    return if label = "" then asHexWord(address) else "{asHexWord(address)} ({label})"
 
-{ Whether the branch is taken, when the instruction right before it sets its flag to a known
-  value: `lda #$00` and `beq`, `clc` and `bcc`. }
-function branchTaken(subject: Subject, branch: Area): Option[Boolean]
-    let mnemonic := branch.instruction().opcode
-    if subject.instructionAt(branch.address - 2) is Some(before) then
-        let load := before.instruction()
-        let loads := case load.opcode of
-            LDA, LDX, LDY: load.addressingMode = AddressingMode.Immediate
-            else: false
-        if loads then
-            let value := subject.byteAt(branch.address - 1)
-            case mnemonic of
-                BEQ: return Some(value = 0)
-                BNE: return Some(value <> 0)
-                BMI: return Some(value >= $80)
-                BPL: return Some(value < $80)
-                else: return None
-    let before := try subject.instructionAt(branch.address - 1)
-    case before.instruction().opcode of
-        CLC: return flagBranch(mnemonic, Opcode.BCC, notTaken: Opcode.BCS)
-        SEC: return flagBranch(mnemonic, Opcode.BCS, notTaken: Opcode.BCC)
-        CLV: return flagBranch(mnemonic, Opcode.BVC, notTaken: Opcode.BVS)
-        else: return None
+{ Warns about flow into memory that isn't code to decode, at the instruction the flow comes
+  from, or at a .flo code entry. }
+procedure warnFlow(var subject: Subject, entry: CodeEntry, into: String, entryProblem: String)
+    let target := subject.targetText(entry.address)
+    if entry.source = -1 then
+        warn(var subject.diagnostics, entry.address, "code entry {entryProblem}")
+        return
+    let origin := subject.peek(entry.source).get()
+    if origin.isData() then
+        warnFlowInto(
+            var subject.diagnostics,
+            entry.source,
+            text: "rta {target} goes into {into}",
+            target: entry.address,
+            targetText: target,
+            into: into,
+            flow: "rta",
+        )
+        return
+    let mnemonic := mnemonicText(origin)
+    var text := "{mnemonic} {target} goes into {into}"
+    var flow := mnemonic
+    if entry.fallsThrough and origin.instruction().opcode = Opcode.JSR then
+        { Often a routine that reads inline data after its jsr. }
+        text := "{mnemonic} returns into {into} at {target}"
+        flow := "return"
+    else if entry.fallsThrough then
+        text := "falls through into {into} at {target}"
+        flow := "fall through"
+    warnFlowInto(
+        var subject.diagnostics,
+        entry.source,
+        text: text,
+        target: entry.address,
+        targetText: target,
+        into: into,
+        flow: flow,
+    )
 
-function flagBranch(branch, taken: Opcode, notTaken: Opcode): Option[Boolean]
-    return if branch = taken then Some(true) else if branch = notTaken then Some(false) else None
+{ The code line the flow to `entry` started from, or -1. }
+function flowRoot(tracer: Tracer, entry: CodeEntry): Integer
+    if entry.source = -1 then
+        return entry.address
+    return getOr(get(tracer.flowRoots, entry.source), default: -1)
 
-{ Traces on after the jsr, past its inline data, and from its target. }
-procedure followCall(var subject: Subject, address: Integer, next: Integer)
-    let target := subject.wordAt(address + 1)
-    var returnAddress: Option[Integer] := Some(next)
-    if get(subject.routines, target) is Some(routine) then
-        returnAddress := registerInlineData(var subject, address, start: next, routine: routine)
-        if returnAddress is Some(after) and length(routine.parameters) > 0 then
-            subject.callsByReturnAddress[after] := address
-        if routine.noReturn then
-            returnAddress := None
-    if returnAddress is Some(after) then
-        addCodeEntry(var subject, after, source: address, fallsThrough: true)
-    addCallTarget(var subject, target, source: address)
+{ Names the code line a flow came from, for a warning where it went wrong. }
+function fromCodeLine(tracer: Tracer, entry: CodeEntry): String
+    let root := tracer.flowRoot(entry)
+    return if root < 0 or root = entry.address then "" else ", in the flow from the code line at {asHexWord(root)}"
 
-{ The operand of a `jmp (...)` is where the destination is stored: marks that as an .addr,
-  unless a .flo line declared it, and follows the address in it if the image loads it. }
-procedure followIndirectJump(var subject: Subject, address: Integer)
-    let pointer := subject.wordAt(address + 1)
-    ensureLabelled(var subject, pointer, prefix: "a")
-    var isFree := true
-    if subject.peek(pointer) is Some(existing) then
-        isFree := existing.isPlaceholder()
-    let loaded := subject.isLoaded(pointer, size: 2)
-    if isFree and pointer < MemorySize - 1 then
-        { A pointer the image doesn't load is set at run time: it has no bytes to print. }
-        let area := Area(address: pointer, size: 2, dataType: DataType.Addr, virtual: not loaded)
-        registerArea(var subject, area)
-    if loaded then
-        addCodeEntry(var subject, subject.wordAt(pointer), source: address)
+function flowKey(entry: CodeEntry): Integer
+    return (entry.source + 1) * $10000 + entry.address
 
-{ A branch that always or never goes is still traced the other way (dead code stays code),
-  except into declared data: that is a table after an always-taken branch. }
-procedure followBranch(var subject: Subject, branch: Area, next: Integer)
-    let target := subject.target(branch)
-    let taken := subject.branchTaken(branch)
-    if not (taken = Some(false) and subject.isDeclaredData(target)) then
-        addCodeEntry(var subject, target, source: branch.address)
-    if not (taken = Some(true) and subject.isDeclaredData(next)) then
-        addCodeEntry(var subject, next, source: branch.address, fallsThrough: true)
+{ Counts the instructions since the flow's last jsr, jmp, rta or code line, and warns there
+  when a brk or a second illegal opcode comes soon after: a guessed entry wandering into
+  graphics decodes those. }
+procedure countSteps(var subject: Subject, var tracer: Tracer, entry: CodeEntry, decoded: Area)
+    var step := FlowStep(start: entry, steps: 0, illegal: 0)
+    if entry.source <> -1 and subject.peek(entry.source) is Some(origin) and origin.isInstruction() then
+        let opcode := origin.instruction().opcode
+        if entry.fallsThrough or (opcode <> Opcode.JSR and opcode <> Opcode.JMP) then
+            if get(tracer.flowSteps, entry.source) is Some(before) then
+                step := before
+                inc(var step.steps)
+            else
+                return
+    if step.steps > SuspectSteps then
+        return
+    let instruction := decoded.instruction()
+    if instruction.illegal then
+        inc(var step.illegal)
+    tracer.flowSteps[decoded.address] := step
+    if instruction.opcode <> Opcode.BRK and step.illegal < 2 then
+        return
+    let start := step.start
+    if flowKey(start) in tracer.suspectFlows then
+        return
+    add(var tracer.suspectFlows, flowKey(start))
+    let what := if instruction.opcode = Opcode.BRK then "brk" else "a second illegal opcode, {mnemonicText(decoded)},"
+    var after := "right away"
+    if step.steps = 1 then
+        after := "after 1 instruction"
+    else if step.steps > 1 then
+        after := "after {step.steps} instructions"
+    let found := "{what} at {asHexWord(decoded.address)} {after}: data?"
+    if start.source = -1 then
+        warn(var subject.diagnostics, start.address, "code entry reaches {found}")
+    else
+        let source := subject.peek(start.source).get()
+        let flow := if source.isData() then "rta" else mnemonicText(source)
+        warn(var subject.diagnostics, start.source, "{flow} {subject.targetText(start.address)} reaches {found}")
 
-{ Flow into memory an area covers. A virtual one, like a KERNAL routine, is code that isn't
-  in the image, so going there is fine. }
-procedure enterArea(var subject: Subject, entry: CodeEntry, area: Area)
-    if area.isInstruction() then
-        if area.address <> entry.address then
-            let instruction := "the instruction at {asHexWord(area.address)}"
-            warnFlow(
-                var subject,
-                entry,
-                into: "the middle of {instruction}",
-                entryProblem: "is inside {instruction}",
+{ Whether a 2- or 3-byte instruction's bytes run into an area another line or flow already
+  owns, or past the memory the image loads; warns then, and it isn't decoded. A BIT skip whose
+  hidden entry was traced first takes the hidden instruction's bytes, which stays traced. }
+function runsIntoExistingArea(
+    var subject: Subject,
+    tracer: Tracer,
+    entry: CodeEntry,
+    address: Integer,
+    instruction: Instruction,
+): Boolean
+    let size := totalBytes(instruction.addressingMode)
+    for offset := 1 to size - 1 do
+        if address + offset > $FFFF or not subject.image.loaded[address + offset] then
+            warn(
+                var subject.diagnostics,
+                address,
+                "the instruction runs past the image, not decoded{tracer.fromCodeLine(entry)}",
             )
-    else if not area.virtual then
-        let skip := if entry.source = -1 then 0 else subject.bitSkip(entry, area)
-        if skip = 0 then
-            warnFlow(var subject, entry, into: "data", entryProblem: "is data")
-        else if entry.address + skip < MemorySize then
-            addCodeEntry(
-                var subject,
-                entry.address + skip,
-                source: entry.source,
-                fallsThrough: true,
+            return true
+        let found := subject.peek(address + offset)
+        if found is Some(existing) then
+            let hidden := (
+                instruction.opcode = Opcode.BIT
+                and existing.isInstruction()
+                and existing.address = address + offset
+                and existing.address + existing.size = address + size
             )
+            if hidden then
+                add(var subject.facts.hiddenEntries, existing.address)
+                for a := existing.address to existing.address + existing.size - 1 do
+                    subject.memory[a].area := None
+                continue
+            if not existing.isPlaceholder() then
+                let what := (
+                    if existing.isInstruction() then "the instruction at {asHexWord(existing.address)}"
+                    else "data at {asHexWord(address + offset)}"
+                )
+                warn(
+                    var subject.diagnostics,
+                    address,
+                    "the instruction runs into {what}, not decoded{tracer.fromCodeLine(entry)}",
+                )
+                return true
+    return false
 
-procedure analyseCodeEntry(var subject: Subject, entry: CodeEntry)
+{ The instruction at `address`, inside the operand bytes of the bit in `outer`, when it ends
+  where the bit ends: a BIT skip's hidden entry, as `$2c` before `lda #$03`. Other
+  instructions keep the warning: a flow into one is more often a mistake. }
+function hiddenInstruction(subject: Subject, outer: Area, address: Integer): Option[Instruction]
+    if outer.instruction().opcode <> Opcode.BIT or address <= outer.address or address >= outer.address + outer.size then
+        return None
+    let inner := try InstructionByNr[subject.image.byteAt(address)]
+    if address + totalBytes(inner.addressingMode) = outer.address + outer.size then
+        return Some(inner)
+    return None
+
+{ Follows the flow on from a hidden instruction, which keeps the bytes the outer instruction
+  owns. }
+procedure traceHidden(var subject: Subject, var tracer: Tracer, address: Integer, instruction: Instruction)
+    if address in subject.facts.hiddenEntries then
+        return
+    add(var subject.facts.hiddenEntries, address)
+    let next := (address + totalBytes(instruction.addressingMode)) and $FFFF
+    case instruction.opcode of
+        RTS, RTI, BRK:
+            return
+        else:
+            pass
+    if instruction.addressingMode = AddressingMode.Relative then
+        let target := branchTarget(address, offset: subject.image.byteAt(address + 1))
+        addCodeEntry(var subject, var tracer.entries, target, source: address)
+    addCodeEntry(var subject, var tracer.entries, next, source: address, fallsThrough: true)
+
+{ Marks a pointer at `address` as data, unless an area already covers it or the image doesn't
+  load it: then it only has its label. }
+procedure markFree(var subject: Subject, address: Integer, dataType: DataType)
+    let loaded := subject.image.loaded[address] and (sizeInBytes(dataType) = 1 or subject.image.loaded[address + 1])
+    let existing := subject.peek(address)
+    if loaded and (existing.isNone() or existing.isPlaceholder()) then
+        registerArea(var subject, dataArea(address, dataType, virtual: false, arrayLabel: "", indexInArray: 0))
+
+{ Two different branches on the same flag. }
+function opposite(a, b: Instruction): Boolean
+    return (
+        a.addressingMode = AddressingMode.Relative
+        and b.addressingMode = AddressingMode.Relative
+        and a.opcode <> b.opcode
+        and a.flagsRead = b.flagsRead
+    )
+
+{ 1 when the instruction the flow falls through from decides that the branch it reaches is
+  always taken, 0 when never, -1 when it doesn't decide it: an immediate load sets Z and N, and
+  a branch on the same flag with the opposite condition wasn't taken. }
+function decidedBranch(subject: Subject, entry: CodeEntry, branch: Instruction): Integer
+    if not entry.fallsThrough or entry.source < 0 then
+        return -1
+    let before := subject.peek(entry.source)
+    if not before.isInstruction() then
+        return -1
+    let previous := before.get().instruction()
+    if previous.isImmediateLoad() and not (entry.source in subject.refersNames) then
+        let value := subject.image.byteAt(entry.source + 1)
+        case branch.opcode of
+            BEQ: return if value = 0 then 1 else 0
+            BNE: return if value <> 0 then 1 else 0
+            BMI: return if value >= $80 then 1 else 0
+            BPL: return if value < $80 then 1 else 0
+            else: return -1
+    if opposite(previous, branch) then
+        return 1
+    return -1
+
+{ Traces the flow a decided branch skipped, which is real after all. }
+procedure undecide(var subject: Subject, var tracer: Tracer, address: Integer)
+    let skipped := tracer.decidedBranches[address].skipped
+    remove(var tracer.decidedBranches, address)
+    var area := subject.peek(address).get()
+    area.alwaysTaken := false
+    replaceArea(var subject, area)
+    addCodeEntry(var subject, var tracer.entries, skipped.address, source: address, fallsThrough: skipped.fallsThrough)
+
+{ Undecides the branches whose immediate load has an operand that traced code writes
+  (`writers`, by `findOperandWriters`): the image holds the value it had when it was taken. In
+  the order of their first writers. }
+function undecideSelfModified(var subject: Subject, var tracer: Tracer, writers: Map[Integer, List[Integer]]): Boolean
+    var undecided: List[Integer] := []
+    for address, branch in tracer.decidedBranches do
+        if branch.load <> -1 and branch.load in writers then
+            add(var undecided, address)
+    sort(var undecided, key: address => writers[tracer.decidedBranches[address].load][0] * $10000 + address)
+    for address in undecided do
+        undecide(var subject, var tracer, address)
+    return length(undecided) > 0
+
+procedure analyseCodeFlow(var subject: Subject, var tracer: Tracer, entry: CodeEntry)
     let address := entry.address
     let location := subject.memory[address]
     if location.area is Some(area) and not area.isPlaceholder() then
-        enterArea(var subject, entry, area)
+        if area.isInstruction() and area.address = address and address in tracer.decidedBranches then
+            { Another flow reaches a decided branch, so the flag isn't known after all: trace
+              what it skipped. }
+            undecide(var subject, var tracer, address)
+            return
+        { A virtual area, like a KERNAL routine, is code that isn't in the image, so calling it
+          is fine. }
+        if area.isData() and not area.isVirtual() then
+            warnFlow(var subject, entry, into: "data", entryProblem: "is data")
+        else if area.isInstruction() and area.address <> address then
+            if subject.hiddenInstruction(area, address) is Some(hidden) then
+                traceHidden(var subject, var tracer, address, hidden)
+                return
+            let instruction := "the instruction at {asHexWord(area.address)}"
+            warnFlow(var subject, entry, into: "the middle of {instruction}", entryProblem: "is inside {instruction}")
         return
-    if not location.loaded then
-        { A label from the .flo file says the user knows what is there. }
+    if not subject.image.loaded[address] then
+        { What is there at run time isn't in the image, so there is nothing to decode. The
+          target keeps its label; one from the .flo file says the user knows what is there. }
         var known := false
         if location.label is Some(label) then
             known := not label.auto
@@ -261,45 +386,116 @@ procedure analyseCodeEntry(var subject: Subject, entry: CodeEntry)
             let memory := "memory the image doesn't load"
             warnFlow(var subject, entry, into: memory, entryProblem: "is {memory}")
         return
-    let area := instructionArea(address, opcode: location.data)
-    if AddressingModes[location.data] = AddressingMode.Jam then
-        warn(var subject, address, "jam ({asHexByte(location.data)}), not decoded")
+    let opcode := subject.image.byteAt(address)
+    let found := InstructionByNr[opcode]
+    if found.isNone() then
+        let jam := "${hexDigits(opcode, digits: 2)}"
+        warn(var subject.diagnostics, address, "jam ({jam}), not decoded{tracer.fromCodeLine(entry)}")
         return
-    let instruction := area.instruction()
-    if runsIntoExistingArea(var subject, area) then
+    let instruction := found.get()
+    if runsIntoExistingArea(var subject, tracer, entry, address, instruction) then
         return
-    if instruction.addressingMode = AddressingMode.Relative then
-        let target := subject.target(area)
-        if target < 0 or target >= MemorySize then
-            warn(var subject, address, "the branch goes out of memory, not decoded")
-            return
-    registerArea(var subject, area)
-    let next := address + area.size
+    var decoded := instructionArea(address, opcode)
+    registerArea(var subject, decoded)
+    let root := tracer.flowRoot(entry)
+    if root >= 0 then
+        tracer.flowRoots[address] := root
+    countSteps(var subject, var tracer, entry, decoded)
+    let next := (address + decoded.size) and $FFFF
     case instruction.opcode of
         RTS, RTI, BRK:
             pass
         JSR:
-            followCall(var subject, address, next: next)
+            followCall(var subject, var tracer, address, next)
         JMP:
             if instruction.addressingMode = AddressingMode.Indirect then
-                followIndirectJump(var subject, address)
+                followIndirectJump(var subject, var tracer, address)
             else
-                addCodeEntry(var subject, subject.wordAt(address + 1), source: address)
+                addCodeEntry(var subject, var tracer.entries, subject.image.wordAt(address + 1), source: address)
+        BCC, BCS, BEQ, BMI, BNE, BPL, BVC, BVS:
+            let target := subject.target(decoded)
+            var load := -1
+            if entry.source >= 0 and subject.peek(entry.source) is Some(before) then
+                if before.isInstruction() and before.instruction().isImmediateLoad() then
+                    load := entry.source
+            let decision := subject.decidedBranch(entry, instruction)
+            if decision = 1 then
+                decoded.alwaysTaken := true
+                replaceArea(var subject, decoded)
+                let skipped := CodeEntry(address: next, source: address, fallsThrough: true)
+                tracer.decidedBranches[address] := DecidedBranch(skipped: skipped, load: load)
+                addCodeEntry(var subject, var tracer.entries, target, source: address)
+            else if decision = 0 then
+                let skipped := CodeEntry(address: target, source: address, fallsThrough: false)
+                tracer.decidedBranches[address] := DecidedBranch(skipped: skipped, load: load)
+                labelBranchTarget(var subject, target)
+                addCodeEntry(var subject, var tracer.entries, next, source: address, fallsThrough: true)
+            else
+                addCodeEntry(var subject, var tracer.entries, target, source: address)
+                addCodeEntry(var subject, var tracer.entries, next, source: address, fallsThrough: true)
         else:
-            if instruction.addressingMode = AddressingMode.Relative then
-                followBranch(var subject, area, next)
-            else
-                let refersToData := case instruction.addressingMode of
-                    Absolute, AbsoluteX, AbsoluteY: true
-                    else: false
-                if refersToData then
-                    labelDataReference(var subject, subject.wordAt(address + 1))
-                addCodeEntry(var subject, next, source: address, fallsThrough: true)
+            { Every control-flow instruction has its own case above, so an absolute operand
+              here is a data reference. }
+            case instruction.addressingMode of
+                Absolute, AbsoluteX, AbsoluteY:
+                    labelDataReference(var subject, subject.image.wordAt(address + 1))
+                else:
+                    pass
+            addCodeEntry(var subject, var tracer.entries, next, source: address, fallsThrough: true)
 
+{ Traces on after the jsr, past its inline data, and from its target. }
+procedure followCall(var subject: Subject, var tracer: Tracer, address: Integer, next: Integer)
+    let target := subject.image.wordAt(address + 1)
+    var returnAddress: Option[Integer] := Some(next)
+    let routine := get(subject.routines, target)
+    if routine is Some(r) then
+        returnAddress := registerInlineData(var subject, var tracer, address, start: next, routine: r)
+        if returnAddress is Some(after) and length(r.parameters) > 0 then
+            subject.facts.callsByReturnAddress[after] := address
+        if r.noReturn then
+            returnAddress := None
+    if returnAddress is Some(after) then
+        addCodeEntry(var subject, var tracer.entries, after, source: address, fallsThrough: true)
+    addCallTarget(var subject, var tracer.entries, target, source: address)
+
+{ The operand of a `jmp (...)` is where the destination address is stored, not the
+  destination: marks that as an .addr and follows the address stored there. A pointer a .flo
+  line already declared, like a virtual KERNAL vector, keeps its area, and one the image
+  doesn't load holds no address to follow and only gets a label. }
+procedure followIndirectJump(var subject: Subject, var tracer: Tracer, address: Integer)
+    let low := subject.image.wordAt(address + 1)
+    let high := pointerHighByte(low)
+    ensureLabelled(var subject, low, prefix: "a", insideRoutine: false)
+    if high = low + 1 then
+        markFree(var subject, low, DataType.Addr)
+    else
+        { The 6502 doesn't carry into the pointer's high byte, so the two bytes are a page
+          apart. }
+        let carried := asHexWord((low + 1) and $FFFF)
+        warn(
+            var subject.diagnostics,
+            address,
+            "jmp ({asHexWord(low)}) reads its high byte from {asHexWord(high)}, not {carried}, as the 6502 does",
+        )
+        ensureLabelled(var subject, high, prefix: "a", insideRoutine: false)
+        markFree(var subject, low, DataType.Byte)
+        markFree(var subject, high, DataType.Byte)
+    if subject.image.loaded[low] and subject.image.loaded[high] then
+        let destination := subject.image.byteAt(low) + subject.image.byteAt(high) * 256
+        addCodeEntry(var subject, var tracer.entries, destination, source: address)
+
+{ Traces from the code entries until no flow is left, also the ones decided branches skipped
+  that turn out to be real. }
 export procedure analyseCodeFlows(var subject: Subject)
-    while length(subject.codeEntries) > 0 do
-        let entry := subject.codeEntries[length(subject.codeEntries) - 1]
-        removeLast(var subject.codeEntries)
-        { The flow can run off the end of memory or branch out of it. }
-        if entry.address >= 0 and entry.address < MemorySize then
-            analyseCodeEntry(var subject, entry)
+    var tracer := Tracer(entries: subject.codeEntries)
+    while true do
+        while length(tracer.entries) > 0 do
+            let entry := tracer.entries[length(tracer.entries) - 1]
+            removeLast(var tracer.entries)
+            analyseCodeFlow(var subject, var tracer, entry)
+        { The code grows with every rerun, so the writers are found again; the last time, for
+          the code that stays, they are the fact. }
+        let writers := subject.findOperandWriters()
+        if not undecideSelfModified(var subject, var tracer, writers) then
+            subject.facts.operandWriters := writers
+            break

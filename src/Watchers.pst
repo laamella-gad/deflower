@@ -56,7 +56,7 @@ export function runOnce(var w: Watcher): Outcome
     let text := case outcome of
         Fine: "ok"
         NotVerified: "doesn't verify"
-        Failed: "failed, out/ unchanged"
+        Failed: "failed, {outputDirectoryName(w.path)}/ unchanged"
     let time := format(inZone(now(), systemZone().getOr(utc())), "HH:mm:ss")
     writeln("{time} {text}, watching {name(w.path)}")
     return outcome

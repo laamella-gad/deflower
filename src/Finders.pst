@@ -1,9 +1,13 @@
 unit Finders
 
-{ Look through the decoded code, after the flow analysis, for address setups,
-  self-modifying code and copy loops. }
+{ Passes over the decoded code, after the flow analysis: the zero-page pointers, the address
+  setups, the refers lines, the auto labels on self-modified operands, the routine starts and
+  the copy loops. }
 
-uses Hex, References, ByteManipulation from "../mpu6502", Specification from "../mpu6502", Subjects
+uses (
+    ByteManipulation from "../mpu6502", Findings, Hex, Images, Operands, Specification from "../mpu6502", Subjects,
+    Warnings
+)
 
 type
     { A loop that copies `source` to `target`, from offset `first` to `finish`, exclusive. }
@@ -13,12 +17,31 @@ type
         first: Integer
         finish: Integer
 
-{ Whether an addr element starts at the address: the only memory an address setup stores to,
-  since two adjacent bytes, even a word, can just as well hold two colours or a number. }
+{ Whether an addr element starts at the address, or a zero-page pointer: the only memory an
+  address setup stores to, since two adjacent bytes, even a word, can just as well hold two
+  colours, two characters or a number. }
 function isAddressVariable(subject: Subject, address: Integer): Boolean
     if subject.areaStartingAt(address) is Some(area) then
-        return area.isData() and area.dataType = DataType.Addr
-    return false
+        if area.isData() and area.dataType = DataType.Addr then
+            return true
+    return address in subject.facts.zeroPagePointers
+
+{ The zero-page pairs an instruction uses as a pointer, through `(zp), y` or `(zp, x)`, unless
+  a .flo line of the file's own declares either byte (an addr is one already; a word or a byte
+  says it isn't). }
+export procedure findZeroPagePointers(var subject: Subject)
+    var used: Set[Integer] := []
+    for address := 0 to MemorySize - 1 do
+        if subject.instructionAt(address) is Some(area) then
+            let mode := area.instruction().addressingMode
+            if mode = AddressingMode.IndY or mode = AddressingMode.IndX then
+                add(var used, subject.image.byteAt(address + 1))
+    for pointer := 0 to $FE do
+        if pointer in used and not ownData(subject, pointer) and not ownData(subject, pointer + 1) then
+            add(var subject.facts.zeroPagePointers, pointer)
+
+function ownData(subject: Subject, address: Integer): Boolean
+    return if subject.peek(address) is Some(area) then area.isOwnData() else false
 
 { Where the store puts the value the immediate load gave its register, or -1 when they
   aren't such a pair. }
@@ -52,9 +75,11 @@ function fourInstructions(subject: Subject, address: Integer): List[Area]
     return found
 
 { Finds the code that stores the two halves of a constant address: each half an immediate
-  load and a store of the same register, in either order, to the two bytes of an addr. The
-  built address is labelled like a data reference, after all matches are found, so a new
-  label doesn't end another match. }
+  load and a store of the same register, in either order, to the two bytes of an addr or a
+  zero-page pointer. An instruction is part of one match at most. The built address is
+  labelled like a data reference, after all matches are found, so a new label doesn't end
+  another match; a built address is a strong sign, so even a gap gets a name, printed as a
+  define there. Run after `findZeroPagePointers`. }
 export procedure findAddressSetups(var subject: Subject)
     var address := 0
     while address < MemorySize do
@@ -70,80 +95,126 @@ export procedure findAddressSetups(var subject: Subject)
             continue
         let low := if store1 < store2 then four[0].address else four[2].address
         let high := if store1 < store2 then four[2].address else four[0].address
-        let built := word(subject.byteAt(low + 1), subject.byteAt(high + 1))
-        subject.lowByteSetups[low] := built
-        subject.highByteSetups[high] := built
+        let built := word(subject.image.byteAt(low + 1), subject.image.byteAt(high + 1))
+        subject.facts.lowByteSetups[low] := built
+        subject.facts.highByteSetups[high] := built
         address := four[3].address + four[3].size
-    let setups := subject.lowByteSetups
+    let setups := subject.facts.lowByteSetups
     for _low, built in setups do
-        labelDataReference(var subject, built)
+        let gap := subject.peek(built).isNone() and subject.image.loaded[built]
+        if gap and subject.memory[built].label.isNone() then
+            ensureLabelled(var subject, built, prefix: "d", insideRoutine: false)
+        else
+            labelDataReference(var subject, built)
 
-{ Finds the label each selfmod line names, a .flo label or a banked name. A line that isn't
-  on an instruction with an address operand, or names no such label, is an error; one on an
-  instruction no traced code writes is a warning: that code may not be traced yet. }
-procedure resolveSelfModNames(var subject: Subject)
-    if length(subject.selfModNames) = 0 then
-        return
-    var addressByName: Map[String, Integer] := [:]
+{ The address of each .flo label and banked name. }
+function labelsByName(subject: Subject): Map[String, Integer]
+    var found: Map[String, Integer] := [:]
     for address := 0 to MemorySize - 1 do
-        if subject.memory[address].banked is Some(banked) and not (banked.name in addressByName) then
-            addressByName[banked.name] := address
+        if subject.memory[address].banked is Some(banked) and not (banked.name in found) then
+            found[banked.name] := address
         if subject.memory[address].label is Some(label) and not label.auto then
-            if not (label.name in addressByName) then
-                addressByName[label.name] := address
-    var addresses := for address in subject.selfModNames do address
+            if not (label.name in found) then
+                found[label.name] := address
+    return found
+
+{ The other immediate of the address setup whose low or high byte the immediate at `address`
+  loads, or -1. }
+function setupPartner(subject: Subject, address: Integer): Integer
+    let isLow := address in subject.facts.lowByteSetups
+    if not isLow and not (address in subject.facts.highByteSetups) then
+        return -1
+    let built := if isLow then subject.facts.lowByteSetups[address] else subject.facts.highByteSetups[address]
+    let others := if isLow then subject.facts.highByteSetups else subject.facts.lowByteSetups
+    { The four instructions of a setup take at most 10 bytes. }
+    for other := address - 10 to address + 10 do
+        if get(others, other) = Some(built) then
+            return other
+    return -1
+
+{ Finds what each refers line names, into `Facts.refers`: a label or banked name, or else a
+  name of its own for the operand's address, into `refersDefines`. On an address setup's
+  immediate the name goes on both its immediates. On self-modifying code it must be a label.
+  A line on anything else is an error. Run after the address setups, with `operandWriters`
+  known. }
+export procedure resolveRefersNames(var subject: Subject)
+    let addressByName := subject.labelsByName()
+    var addresses := for address in subject.refersNames do address
     sort(var addresses)
     for address in addresses do
-        let name := subject.selfModNames[address]
-        let what := "Selfmod line at {asHexWord(address)}"
-        var fits := false
-        if subject.instructionAt(address) is Some(area) then
-            fits := (subject.target(area) <> -1 and area.instruction().addressingMode <> AddressingMode.Relative)
-        if not fits then
-            add(var subject.errors, "{what}: no instruction with an address operand there")
-        else if get(addressByName, name) is Some(labelAddress) then
-            if not subject.operandModified(address) then
-                warn(
-                    var subject,
-                    address,
-                    "selfmod line, but no traced instruction writes the operand",
+        { The partner of an address setup half resolved before has its name. }
+        var name := subject.refersNames[address]
+        if get(subject.facts.refers, address) is Some(resolved) then
+            name := resolved.name
+        let place := "Refers line at {asHexWord(address)}"
+        let found := subject.instructionAt(address)
+        if found.isNone() then
+            add(var subject.diagnostics.errors, "{place}: no instruction there")
+            continue
+        let area := found.get()
+        let partner := subject.setupPartner(address)
+        var value := -1
+        if partner <> -1 then
+            if get(subject.facts.lowByteSetups, address) is Some(built) then
+                value := built
+            else
+                value := subject.facts.highByteSetups[address]
+        else if area.instruction().addressingMode <> AddressingMode.Relative then
+            value := subject.target(area)
+        if value = -1 then
+            add(
+                var subject.diagnostics.errors,
+                "{place}: no instruction with an address operand or address setup there",
+            )
+            continue
+        let modified := partner = -1 and subject.facts.operandModified(address)
+        if modified and not (name in addressByName) then
+            { The operand is only what the image holds when the code sets it, so a name of its
+              own would name nothing. }
+            add(var subject.diagnostics.errors, "{place} names {name}, which is no label, on an operand code sets")
+            continue
+        var labelAddress := value
+        if get(addressByName, name) is Some(named) then
+            labelAddress := named
+        else if get(subject.facts.refersDefines, name) is Some(defined) then
+            if defined <> value then
+                add(
+                    var subject.diagnostics.errors,
+                    "{place}: {name} is {asHexWord(defined)} on another refers line, not {asHexWord(value)}",
                 )
-            subject.selfModLabels[address] := labelAddress
-            if subject.memory[labelAddress].banked is Some(banked) and banked.name = name then
-                add(var subject.usedBanked, labelAddress)
+                continue
         else
-            add(var subject.errors, "{what} names {name}, which is no label")
+            subject.facts.refersDefines[name] := value
+        if partner <> -1 and labelAddress <> value then
+            { `<label + 1` reads differently in 64tass and mpu6502. }
+            add(
+                var subject.diagnostics.errors,
+                "{place} names {name}, at {asHexWord(labelAddress)}, but the address setup builds {asHexWord(value)}",
+            )
+            continue
+        let resolved := ResolvedRefers(name: name, labelAddress: labelAddress)
+        subject.facts.refers[address] := resolved
+        if partner <> -1 then
+            subject.facts.refers[partner] := resolved
 
-{ Records each instruction whose operand bytes an instruction writes to, with the writers.
-  Such an operand holds whatever it held when the image was taken, so it names nothing: the
-  auto labels only it made are dropped. A branch offset stays, since its target is code
-  either way. }
-export procedure findSelfModifications(var subject: Subject)
-    for address := 0 to MemorySize - 1 do
-        if subject.instructionAt(address) is Some(writer) then
-            let target := subject.target(writer)
-            if target <> -1 and changesTarget(writer.instruction()) then
-                addWriter(var subject, address, target: target)
-    resolveSelfModNames(var subject)
-    if length(subject.operandWriters) = 0 then
-        return
+{ Drops the auto labels the tracing put on what a self-modified operand (`operandWriters`)
+  names, unless something else refers there: the operand holds whatever it held when the
+  image was taken, so it names nothing. Run after the refers lines are resolved. }
+export procedure dropSelfModifiedAutoLabels(var subject: Subject)
     let referenced := subject.referencedAddresses()
-    let modified := for address in subject.operandWriters do address
-    for address in modified do
-        if subject.peek(address) is Some(area) then
-            let target := subject.target(area)
-            if target <> -1 and not (target in referenced) then
-                if subject.memory[target].label is Some(label) and label.auto then
-                    subject.memory[target].label := None
+    for address, _writers in subject.facts.operandWriters do
+        let target := subject.target(subject.peek(address).get())
+        if target <> -1 and not (target in referenced) then
+            if subject.memory[target].label is Some(label) and label.auto then
+                subject.memory[target].label := None
 
-procedure addWriter(var subject: Subject, writer: Integer, target: Integer)
-    if subject.peek(target) is Some(written) and written.isInstruction() then
-        if written.address = target or written.instruction().addressingMode = AddressingMode.Relative then
-            return
-        if not (written.address in subject.operandWriters) then
-            subject.operandWriters[written.address] := []
-        { The writers come in the order of their addresses. }
-        add(var subject.operandWriters[written.address], writer)
+{ The routine starts, into `Facts.routineStarts`. Run once the labels are final. }
+export procedure findRoutineStarts(var subject: Subject)
+    subject.facts.routineStarts := []
+    for address := 0 to MemorySize - 1 do
+        if startsRoutine(subject.memory[address].label) then
+            if subject.instructionAt(address).isSome() or address in subject.facts.hiddenEntries then
+                add(var subject.facts.routineStarts, address)
 
 { The copy loop whose load is the instruction at the address: `lda source, x|y`, maybe a
   `beq` out on a zero byte, `sta target` on the same index, the index stepped and a branch
@@ -182,10 +253,10 @@ function copyLoop(subject: Subject, loadAt: Integer): Option[CopyLoop]
                     return None
                 if (instruction.opcode = Opcode.CPX) <> byX then
                     return None
-                compare := subject.byteAt(address + 1)
+                compare := subject.image.byteAt(address + 1)
             BNE, BPL, JMP:
                 let back := (
-                    if instruction.opcode = Opcode.JMP then subject.wordAt(address + 1)
+                    if instruction.opcode = Opcode.JMP then subject.image.wordAt(address + 1)
                     else subject.target(area)
                 )
                 if back > loadAt or target = -1 or step = 0 then
@@ -197,9 +268,9 @@ function copyLoop(subject: Subject, loadAt: Integer): Option[CopyLoop]
                     return None
                 if before.instruction().addressingMode <> AddressingMode.Immediate then
                     return None
-                let start := subject.byteAt(back - 1)
+                let start := subject.image.byteAt(back - 1)
                 var loop := CopyLoop(
-                    source: subject.wordAt(loadAt + 1),
+                    source: subject.image.wordAt(loadAt + 1),
                     target: target,
                     first: start,
                     finish: start,
@@ -208,8 +279,8 @@ function copyLoop(subject: Subject, loadAt: Integer): Option[CopyLoop]
                     if step <> 1 then
                         return None
                     while (
-                        subject.isLoaded(loop.source + loop.finish)
-                        and subject.byteAt(loop.source + loop.finish) <> 0
+                        subject.image.isLoaded(loop.source + loop.finish)
+                        and subject.image.byteAt(loop.source + loop.finish) <> 0
                     ) do
                         inc(var loop.finish)
                 else if instruction.opcode = Opcode.BNE and step = 1 then
@@ -239,7 +310,7 @@ export procedure findCopyLoops(var subject: Subject)
                 JSR, JMP: area.instruction().addressingMode = AddressingMode.Absolute
                 else: false
             if call then
-                add(var called, subject.wordAt(address + 1))
+                add(var called, subject.image.wordAt(address + 1))
     for address := 0 to MemorySize - 1 do
         if copyLoop(subject, address) is Some(loop) then
             hintCopyLoop(var subject, address, loop, called)
@@ -258,13 +329,13 @@ procedure hintCopyLoop(
     var calledThere := false
     for a := at to at + size - 1 do
         calledThere := calledThere or a in called
-    if not calledThere or not subject.isLoaded(start, size: size) then
+    if not calledThere or not subject.image.isLoaded(start, size: size) then
         return
-    if subject.isLoaded(at, size: size) then
+    if subject.image.isLoaded(at, size: size) then
         return
     let block := "{asHexWord(start)}-{asHexWord(start + size)}"
     var line := "hint: {asHexWord(address)} copies {block} to {asHexWord(at)}-{asHexWord(at + size)}"
-    for file in subject.loadedFiles do
+    for file in subject.image.files do
         if file.plain and start >= file.start and start + size <= file.finish then
             line := "{line}: load {file.name} {block} at {asHexWord(at)}"
-    add(var subject.hints, Hint(address: address, text: line))
+    add(var subject.diagnostics.hints, Hint(address: address, text: line))

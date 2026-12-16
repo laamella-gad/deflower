@@ -5,26 +5,35 @@ grammar Flo;
 
 file        : statement* EOF ;
 
-// One statement per line. A comment attaches to the next annotation line.
+// One statement per line. A comment on a line of its own attaches to the
+// next annotation line, one after an annotation to that line.
 statement   : COMMENT? NL                                    # blank
-            | 'deflower' image NL                            # deflower
-            | 'load' image NL                                # load
-            | 'include' file=ID NL                           # include
-            | '}' NL                                         # endBlock
-            | annotation NL                                  # line
+            | 'deflower' image COMMENT? NL                   # deflower
+            | 'load' image COMMENT? NL                       # load
+            | 'include' file=fileName COMMENT? NL            # include
+            | '}' COMMENT? NL                                # endBlock
+            | annotation COMMENT? NL                         # line
             ;
 
 // A file to load into memory: a .vsf as a whole, a .prg at its own address
-// unless 'at' says otherwise, a .bin at the 'at' address. A place picks a
-// part: a .prg's addresses, a .bin's offsets; a type sizes it like a data
-// line, and without an end or a type the part runs to the end of the file.
-image       : file=ID (part=place size=dataType?)? ('at' address=number)? ;
+// unless 'at' says otherwise, a .bin at the 'at' address, a .crt bank at its
+// chips' address unless 'at' says otherwise. A place picks a part: a .prg's
+// addresses, a .bin's offsets; a type sizes it like a data line, and without
+// an end or a type the part runs to the end of the file.
+image       : file=fileName ('bank' bank=number)? (part=place size=dataType?)?
+              ('at' address=number)? ;
 
-annotation  : at=place 'virtual'? 'banked'? 'selfmod'? type=dataType? label=name?
-              parameters? 'noreturn'? ('export' exportFile=ID)? '{'? ;
+// A file name, a path relative to the .flo file or an absolute one; in
+// quotes it may hold any character but a quote.
+fileName    : ID | FILE | PATH | STRING ;
+// An export file goes into the output directory, so it has no directory.
+exportName  : ID | FILE ;
+
+annotation  : at=place 'virtual'? 'banked'? 'refers'? type=dataType? label=name?
+              parameters? 'noreturn'? ('export' exportFile=exportName)? '{'? ;
 
 // The words of the 'load' line are only keywords there.
-name        : ID | 'load' | 'at' ;
+name        : ID | 'load' | 'bank' | 'at' ;
 
 // A range's end is exclusive.
 place       : start=number ('-' end=number)? ;
@@ -46,6 +55,11 @@ parameter   : dataType label=name? ;
 HEX     : '$' [0-9a-fA-F]+ ;
 INT     : [0-9]+ ;
 ID      : [A-Za-z0-9._?]+ ;
+// A name with a '.' that ID can't hold, like vice-snapshot-1.vsf; with no
+// '.' it would take a decimal range like 10-20.
+FILE    : [A-Za-z0-9._?~+-]* '.' [A-Za-z0-9._?~+-]* ;
+PATH    : [A-Za-z0-9._?~+-]* '/' [A-Za-z0-9._?~/+-]* ;
+STRING  : '"' ~["\r\n]* '"' ;
 COMMENT : [;#] ~[\r\n]* ;
 NL      : [\r\n]+ ;
 WS      : [ \t]+ -> skip ;

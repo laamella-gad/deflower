@@ -21,9 +21,11 @@ deflower test.prg
 $1c0d code start
 include c128.flo
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 30 bytes emitted, 0 differ, 54016 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 30 bytes emitted, 0 differ, 54016 virtual, 0 gaps
+  code 30, text 0, typed data 0, plain bytes 0, auto labels 0
 ~~~
 ; RAM routines the KERNAL installs: read, write and compare a byte in another bank, and
 ; call or jump to an address in one
@@ -90,4 +92,15 @@ $1c0d-$1c2b code start
 $d030-$d031 virtual byte vic_clock
 $d506-$d507 virtual byte mmu_ram_configuration
 $ff00-$ff01 virtual byte mmu_configuration_ff00
+--- test.vs
+al C:002d .basic_start
+al C:02a2 .fetch
+al C:0314 .irq_vector
+al C:1c0d .start
+al C:4003 .basic_warm_start
+al C:d030 .vic_clock
+al C:d506 .mmu_ram_configuration
+al C:ff00 .mmu_configuration_ff00
+al C:ff6e .jsrfar
+al C:ffd2 .chrout
 vvv

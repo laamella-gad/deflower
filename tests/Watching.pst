@@ -1,6 +1,6 @@
 unit Watching
 
-{ Which changes bring a new run of `--watch`, and what a run with errors does to `out/`; and
+{ Which changes bring a new run of `--watch`, and what a run with errors does to the output directory; and
   Verify's report on an .asm that differs, which Deflower's own output has no known way to
   do. }
 
@@ -31,7 +31,7 @@ function setUp(): Path
     return directory
 
 function written(directory: Path): String
-    return readText(resolved(directory, "out/test.asm")).get()
+    return readText(resolved(directory, "test_out/test.asm")).get()
 
 test "a change to the .flo file brings a new run"
     let directory := setUp()
@@ -59,7 +59,7 @@ test "included files and binaries are watched"
     assert find(written(directory), sub: "#$02").isSome()
     assert removeTree(directory).isOk()
 
-test "a run with errors leaves out/ as it was"
+test "a run with errors leaves test_out/ as it was"
     let directory := setUp()
     var w := watcher(resolved(directory, "test.flo"), false)
     assert runOnce(var w) = Outcome.Fine
@@ -91,15 +91,16 @@ test "verify reports the bytes that differ and the gaps"
     assert writeBytesTo(resolved(directory, "test.prg"), data).isOk()
     change(directory, name: "test.flo", text: "deflower test.prg\n")
     var files: List[Path] := []
-    let subjects := configure(resolved(directory, "test.flo"), var files).get()
+    let jobs := configure(resolved(directory, "test.flo"), var files).get()
     let source := "*=$c000\n\t\tlda #$02\n\t\trts\n*=$c004\n\t\t.byte $00\n"
     change(directory, name: "test.asm", text: source)
-    let report := verify(subjects[0], resolved(directory, "test.asm"), name: "test.asm")
+    let report := verify(jobs[0].subject, resolved(directory, "test.asm"), name: "test.asm")
     assert not report.fine
     assert report.lines = [
         "Verify test.asm: 4 bytes emitted, 2 differ, 0 virtual, 1 gap",
+        "  code 0, text 0, typed data 0, plain bytes 0, auto labels 0",
         "differ $c001 expected $01 got $02",
         "differ $c004 expected nothing got $00",
-        "gap $c000-$c004",
+        "gap $c000-$c004 ; decodes to 2 instructions up to rts at $c002; no references",
     ]
     assert removeTree(directory).isOk()

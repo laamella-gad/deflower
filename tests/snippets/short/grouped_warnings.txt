@@ -14,9 +14,11 @@ deflower test.prg
 $c000 code entry
 ^^^
 warning: $0250 (l0250): 4 flows go into memory the image doesn't load: jsr $c000, $c003, $c008; jmp $c00b
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 14 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 14 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 14, text 0, typed data 0, plain bytes 0, auto labels 1
 ~~~
 ; called by: entry
 ; jumped to by: entry
@@ -31,5 +33,8 @@ entry:
 		jmp l0250
 ~~~
 --- test.map
+$0250 auto l0250 (called by: entry; jumped to by: entry)
 $c000-$c00e code entry
+--- test.vs
+al C:c000 .entry
 vvv

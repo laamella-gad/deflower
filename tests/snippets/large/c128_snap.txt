@@ -1,10 +1,12 @@
 >>> An x128 snapshot in a run (issue 0132): bank 0, as --init sets it up. <<<
 c128_snap/c128_snap.flo
 ^^^
-Writing out/c128_snap.asm
-Writing out/c128_snap.map
-Verify out/c128_snap.asm: 0 bytes emitted, 0 differ, 64893 virtual, 1 gap
-gap $1c05-$1e88
+Writing c128_snap_out/c128_snap.asm
+Writing c128_snap_out/c128_snap.map
+Writing c128_snap_out/c128_snap.vs
+Verify c128_snap_out/c128_snap.asm: 0 bytes emitted, 0 differ, 64893 virtual, 1 gap
+  code 0, text 0, typed data 0, plain bytes 0, auto labels 0
+gap $1c05-$1e88 ; after byte untouched_1300; no references
 ~~~
 
 .virtual $1300
@@ -21,4 +23,7 @@ untouched_1e88:
 $1300-$1c05 virtual byte[2309] untouched_1300
 $1c05-$1e88 gap
 $1e88-$4000 virtual byte[8568] untouched_1e88
+--- c128_snap.vs
+al C:1300 .untouched_1300
+al C:1e88 .untouched_1e88
 vvv

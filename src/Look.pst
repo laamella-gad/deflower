@@ -3,7 +3,7 @@ unit Look
 { The tools that look at a .vsf, .prg or .bin file without a .flo file: `--dump`, `--find`
   and `--strings`. }
 
-uses FloReader, Hex, Loaders, Paths, Snapshots, Strings, Subjects
+uses FloLines, FloReader, Hex, Images, Loaders, Paths, Snapshots, Strings, Subjects
 
 type
     { A character set: the character of a byte, or `None` for a control code or graphic. }

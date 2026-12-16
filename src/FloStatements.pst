@@ -5,7 +5,7 @@ unit FloStatements
 
 uses (
     FloParser from "flo", FloTree from "flo", LindeboomDiagnostics from "flo/lindeboomRuntime",
-    LindeboomParser from "flo/lindeboomRuntime", Strings, Subjects
+    LindeboomParser from "flo/lindeboomRuntime", FloLines, Strings, Subjects
 )
 
 type
@@ -44,7 +44,7 @@ type
         export addressEnd: Integer := -1
         export virtual: Boolean := false
         export banked: Boolean := false
-        export selfMod: Boolean := false
+        export refers: Boolean := false
         export spec: Option[TypeSpec] := None
         export name: String := ""
         export parameters: Option[List[RawParameter]] := None
@@ -59,6 +59,8 @@ type
     export Statement = record
         export line: Integer
         export content: StatementContent
+        { The comment after the line's last part, or "". }
+        export trailing: String := ""
 
     { A message for a line. }
     Problem = record
@@ -69,9 +71,9 @@ const
     DataTypes = dataTypes()
     { The parts a message can expect, in the order of a line. }
     PartOrder = [
-        "an address", "deflower", "load", "include", "'}'", "a range", "at", "'-'", "virtual", "banked", "selfmod",
-        "a type", "a size", "a label", "parameters", "noreturn", "export", "a file name", "'\{'", "a number", "until",
-        "lengthbyte", "'*'", "'+'", "']'", "','", "')'", "a comment", "the end of the line",
+        "an address", "deflower", "load", "include", "'}'", "bank", "a range", "at", "'-'", "virtual", "banked",
+        "refers", "a type", "a size", "a label", "parameters", "noreturn", "export", "a file name", "'\{'", "a number",
+        "until", "lengthbyte", "'*'", "'+'", "']'", "','", "')'", "the end of the line",
     ]
     LargestNumber = $FFFFFFFF
     LargestSize = $7FFFFFFF
@@ -136,8 +138,17 @@ procedure sizePart(var image: ImageFile, spec: TypeSpec)
     else if spec.size.counted then
         image.problem := "a part of a file has an end or a size, not both"
 
+{ The text of a file name node, without the quotes around it. }
+function fileName(n: FloNode): String
+    let text := text(n)
+    if startsWith(text, prefix: "\"") then
+        return slice(text, 1, byteLength(text) - 1)
+    return text
+
 function image(n: FloNode): Result[ImageFile, String]
-    var image := ImageFile(name: text(file(n)))
+    var image := ImageFile(name: fileName(file(n)))
+    if bank(n) is Some(bank) then
+        image.bank := try number(bank)
     if part(n) is Some(place) then
         image.first := try number(start(place))
         if end(place) is Some(finish) then
@@ -155,7 +166,7 @@ function annotationLine(n: FloNode): Result[AnnotationLine, String]
         line.addressEnd := try number(finish)
     line.virtual := has(n, FloTokenKind.Virtual)
     line.banked := has(n, FloTokenKind.Banked)
-    line.selfMod := has(n, FloTokenKind.Selfmod)
+    line.refers := has(n, FloTokenKind.Refers)
     line.noReturn := has(n, FloTokenKind.Noreturn)
     line.opensBlock := has(n, FloTokenKind.LBrace)
     if typePart(n) is Some(dataType) then
@@ -173,23 +184,27 @@ function annotationLine(n: FloNode): Result[AnnotationLine, String]
             line.parameters := Some(list)
     return Ok(line)
 
-{ The statement of a statement node, or `None` for a blank line. }
-function build(n: FloNode): Result[Option[StatementContent], String]
+{ A comment token's text without the ';' or '#' and one space after it. }
+function commentText(comment: FloNode): String
+    let text := slice(text(comment), 1, byteLength(text(comment)))
+    let start := if startsWith(text, prefix: " ") then 1 else 0
+    return slice(text, start, byteLength(text))
+
+{ The statement of a statement node, and the comment after it, or `None` for a blank line. }
+function build(n: FloNode): Result[Option[Statement], String]
     var content: StatementContent := BlockEnd
     case n.kind of
         Blank:
             if tokenSon(n, FloTokenKind.COMMENT) is Some(comment) then
-                let text := slice(text(comment), 1, byteLength(text(comment)))
-                let start := if startsWith(text, prefix: " ") then 1 else 0
-                content := CommentLine(text: slice(text, start, byteLength(text)))
-            else
-                return Ok(None)
+                return Ok(Some(Statement(line: pos(n).line, content: CommentLine(text: commentText(comment)))))
+            return Ok(None)
         Deflower: content := DeflowerLine(image: try image(n.sons[1]))
         Load: content := LoadLine(image: try image(n.sons[1]))
-        Include: content := IncludeLine(file: text(file(n)))
+        Include: content := IncludeLine(file: fileName(file(n)))
         EndBlock: content := BlockEnd
         else: content := try annotationLine(n.sons[0])
-    return Ok(Some(content))
+    let trailing := if tokenSon(n, FloTokenKind.COMMENT) is Some(comment) then commentText(comment) else ""
+    return Ok(Some(Statement(line: pos(n).line, content: content, trailing: trailing)))
 
 { Messages. }
 
@@ -206,24 +221,39 @@ function partName(kind: FloTokenKind, expected: List[FloTokenKind], codeLine: Bo
         LParen: if codeLine then "parameters" else ""
         Noreturn: if codeLine then "noreturn" else ""
         HEX, INT: if lineStart then "an address" else if FloTokenKind.At in expected then "a range" else "a number"
-        ID: if expected = [FloTokenKind.ID] then "a file name" else "a label"
-        { A blank or comment line is no fix for a line that starts wrong. }
-        COMMENT: if lineStart then "" else "a comment"
+        ID: if FloTokenKind.FILE in expected then "a file name" else "a label"
+        FILE, PATH, STRING: "a file name"
+        { A comment can end any line, so it is no fix for one. }
+        COMMENT: ""
         NL: if lineStart then "" else "the end of the line"
         { The words of the load line can be labels too. }
-        Load, At: if FloTokenKind.ID in expected then "a label" else lowerCase("{kind}")
-        Deflower, Include, Virtual, Banked, Selfmod, Export, Until, Lengthbyte: lowerCase("{kind}")
+        Load, Bank, At: if FloTokenKind.ID in expected then "a label" else lowerCase("{kind}")
+        Deflower, Include, Virtual, Banked, Refers, Export, Until, Lengthbyte: lowerCase("{kind}")
         else: FloNames.tokens[Integer(kind)]
 
 { "expected a type, a label or the end of the line, found 'x'". }
 function describe(e: SyntaxError, lines: List[String]): String
     if not e.hasToken then
+        if e.text = "\"" then
+            return "a quoted file name needs a closing quote on its line"
         var text := replace(e.text, target: "\n", replacement: "\\n")
         text := replace(text, target: "\r", replacement: "\\r")
         return "unexpected '{replace(text, target: "\t", replacement: "\\t")}'"
     let expected := for kind in e.expected do FloTokenKind(kind)
     let before := join(for c in take(chars(lines[e.pos.line - 1]), e.pos.column - 1) do "{c}")
-    let codeLine := "code" in split(replace(before, target: "\t", replacement: " "), separator: " ")
+    var words: List[String] := []
+    for word in split(replace(before, target: "\t", replacement: " "), separator: " ") do
+        if word <> "" then
+            add(var words, word)
+    let codeLine := "code" in words
+    { An export file goes into the output directory, so it has no directory. }
+    let found := FloTokenKind(e.found)
+    if found = FloTokenKind.PATH and FloTokenKind.FILE in expected and not (FloTokenKind.PATH in expected) then
+        return "expected a file name without a directory, found '{e.text}'"
+    { Without a '.' or '/', a '-' can't be part of a file name. }
+    let spaced := endsWith(before, suffix: " ") or endsWith(before, suffix: "\t")
+    if e.text = "-" and length(words) = 2 and words[0] in ["deflower", "load", "include"] and not spaced then
+        return "a file name with '-' needs a '.' or '/' in it, or quotes"
     var names: Set[String] := []
     for kind in expected do
         add(var names, partName(kind, expected, codeLine))
@@ -233,11 +263,11 @@ function describe(e: SyntaxError, lines: List[String]): String
         if last = 0 then parts[0]
         else "{join(for i := 0 to last - 1 do parts[i], separator: ", ")} or {parts[last]}"
     )
-    let found := case FloTokenKind(e.found) of
+    let foundText := case found of
         NL: "the end of the line"
         EOF: "the end of the file"
         else: "'{e.text}'"
-    return "expected {list}, found {found}"
+    return "expected {list}, found {foundText}"
 
 { The first message of each line, in order, as "line N: ...". }
 function firstPerLine(problems: List[Problem]): List[String]
@@ -269,8 +299,8 @@ export function parseFlo(text: String): Result[List[Statement], List[String]]
         if n.kind <> FloNodeKind.Token then
             case build(n) of
                 Ok(found):
-                    if found is Some(content) then
-                        add(var statements, Statement(line: pos(n).line, content: content))
+                    if found is Some(statement) then
+                        add(var statements, statement)
                 Err(message):
                     add(var problems, Problem(pos: pos(n), message: message))
     if length(problems) > 0 then

@@ -32,12 +32,16 @@ fade:
 		rts 
 		.byte	$01
 ^^^
-Writing out/loader.asm
-Writing out/loader.map
-Verify out/loader.asm: 12 bytes emitted, 0 differ, 0 virtual, 0 gaps
-Writing out/main.asm
-Writing out/main.map
-Verify out/main.asm: 8 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/loader.asm
+Writing test_out/loader.map
+Writing test_out/loader.vs
+Verify test_out/loader.asm: 12 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 12, text 0, typed data 0, plain bytes 0, auto labels 0
+Writing test_out/main.asm
+Writing test_out/main.map
+Writing test_out/main.vs
+Verify test_out/main.asm: 8 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 7, text 0, typed data 1, plain bytes 0, auto labels 0
 ~~~
 --- loader.asm
 
@@ -53,7 +57,8 @@ boot:
 fade:
 		rts 
 ; jumped to by: boot
-start = $1c52--- main.asm
+start = $1c52
+--- main.asm
 ; called by: start
 boot = $0801
 ; called by: start
@@ -71,7 +76,16 @@ value:
 --- loader.map
 $0801-$080c code boot
 $080c-$080d code fade
+--- loader.vs
+al C:0801 .boot
+al C:080c .fade
+al C:1c52 .start
 --- main.map
 $1c52-$1c59 code start
 $1c59-$1c5a byte value
+--- main.vs
+al C:0801 .boot
+al C:080c .own_fade
+al C:1c52 .start
+al C:1c59 .value
 vvv

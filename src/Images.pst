@@ -1,0 +1,83 @@
+unit Images
+
+{ The bytes a run's files load into the 64K, and which addresses they load: fixed once the
+  files are loaded. }
+
+uses Hex
+
+const
+    export MemorySize = $10000
+
+type
+    { Where a file loaded. `plain` is for a whole .prg at its own address. }
+    export LoadedFile = record
+        export name: String
+        export start: Integer
+        export finish: Integer
+        export plain: Boolean
+
+    { The 64K memory image: each byte, and whether a file loaded it. Memory no file loads is
+      unknown, not zero. }
+    export Image = record
+        export bytes: List[Integer]
+        export loaded: List[Boolean]
+        { The files loaded, in order. }
+        export files: List[LoadedFile] := []
+
+export function image(): Image
+    return Image(bytes: for i := 1 to MemorySize do 0, loaded: for i := 1 to MemorySize do false)
+
+{ Copies `data`, read from the file `source`, into memory from `start` on. The result is what
+  is wrong, or `None`. }
+export function store(var image: Image, start: Integer, data: List[Byte], source: String): Option[String]
+    let count := length(data)
+    if start + count > MemorySize then
+        return Some("{source}: {count} bytes loaded at {asHexWord(start)} run past $ffff")
+    for i := 0 to count - 1 do
+        image.bytes[start + i] := Integer(data[i])
+        image.loaded[start + i] := true
+    return None
+
+export function byteAt(image: Image, address: Integer): Integer
+    return image.bytes[address]
+
+{ The value of these bytes, little endian. Bytes past the end of memory are 0. }
+export function valueAt(image: Image, address: Integer, size: Integer): Integer
+    var value := 0
+    for i := min(size, MemorySize - address) - 1 downto 0 do
+        value := value shl 8 or image.byteAt(address + i)
+    return value
+
+{ The word at the address; its high byte wraps around to $0000 after $ffff. }
+export function wordAt(image: Image, address: Integer): Integer
+    return image.byteAt(address) + 256 * image.byteAt((address + 1) and $FFFF)
+
+{ Whether the image loaded all these bytes. }
+export function isLoaded(image: Image, address: Integer, size: Integer := 1): Boolean
+    for a := address to address + size - 1 do
+        if a >= MemorySize or not image.loaded[a] then
+            return false
+    return true
+
+{ The number of elements from `start` on, up to and including the first one that holds
+  `terminator`. `None` when memory the image doesn't load comes first. }
+export function countUntil(image: Image, start: Integer, elementSize: Integer, terminator: Integer): Option[Integer]
+    var count := 1
+    while image.isLoaded(start, size: elementSize) do
+        if image.valueAt(start, size: elementSize) = terminator then
+            return Some(count)
+        inc(var start, elementSize)
+        inc(var count)
+    return None
+
+test "a word wraps around $ffff"
+    var memory := image()
+    _ := store(var memory, $FFFF, data: [Byte($34)], source: "a")
+    _ := store(var memory, 0, data: [Byte($12)], source: "b")
+    assert memory.wordAt($FFFF) = $1234
+
+test "count until"
+    var memory := image()
+    _ := store(var memory, $C000, data: [Byte(1), Byte(2), Byte(0)], source: "a")
+    assert memory.countUntil($C000, elementSize: 1, terminator: 0) = Some(3)
+    assert memory.countUntil($C000, elementSize: 1, terminator: 7).isNone()

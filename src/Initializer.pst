@@ -5,7 +5,7 @@ unit Initializer
   VICE's power-on pattern or only zeroes, and the includes that match the banking. }
 
 uses (
-    ByteManipulation from "../mpu6502", Disk, Files, Hex, IO, Loaders, Paths, Snapshots,
+    ByteManipulation from "../mpu6502", Disk, Files, FloLines, Hex, IO, Images, Loaders, Paths, Snapshots,
     Specification from "../mpu6502", Strings, Subjects
 )
 
@@ -580,10 +580,10 @@ export function skeleton(
     var s := Skeleton(memory: try readMemoryImage(path, image), c128: c128)
     if image.isSnapshot() then
         let snapshot := try readSnapshot(path)
-        let ram := try snapshot.ram(image.bank())
+        let ram := try snapshot.ram(image.snapshotBank())
         s.memory := for b in ram do Integer(b)
         if snapshot.isC128() then
-            _ := try readC128Snapshot(var s, snapshot, name: image.name, bank: image.bank())
+            _ := try readC128Snapshot(var s, snapshot, name: image.name, bank: image.snapshotBank())
         else
             s.c128 := false
             _ := try readC64Snapshot(var s, snapshot, name: image.name)

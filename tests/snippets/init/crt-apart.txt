@@ -1,5 +1,5 @@
 >>> A .crt bank whose chips don't join needs from and size (issue 0150). <<<
 cartridge/easyflash.crt
 ^^^
-easyflash.crt bank 0 has chips at $8000-$a000 and $e000-$10000, which don't join: pick one with from and size
+easyflash.crt bank 0 has chips at $8000-$a000 and $e000-$10000, which don't join: pick a part of one
 vvv

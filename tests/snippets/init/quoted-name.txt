@@ -1,10 +1,10 @@
 >>> Issue 0127: a file name with a character a plain name can't have, here
 a '-', is quoted in the deflower line. <<<
-bin/stub-copy.bin at $0801 from 3
+bin/stub-copy.bin $3 at $0801
 ^^^
 ; stub-copy.bin: loads at $0801-$0841
 ; BASIC stub: SYS 2061
-deflower "stub-copy.bin" at $0801 from $3
+deflower "stub-copy.bin" $3 at $0801
 $080d code start
 $0801-$080d byte basic_stub
 include c64.flo

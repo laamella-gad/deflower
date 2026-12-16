@@ -1,6 +1,6 @@
->>> from and size pick a part of a .prg, from an address of the memory it
+>>> A place picks a part of a .prg, by the addresses of the memory it
 loads, and at loads the part elsewhere, as drive code copied to the 1541
-runs at another address (issue 0163). The load line takes them too. <<<
+runs at another address (issues 0133, 0163). The load line takes them too. <<<
 *=$c000
 start:
 		rts
@@ -8,8 +8,8 @@ start:
 drive:
 		.byte $4c, $00, $03	; jmp $0300 at $0300
 ===
-deflower test.prg at $0300 from $c002 size 3
-load test.prg size 1
+deflower test.prg $c002-$c005 at $0300
+load test.prg $c000-$c001
 $0300 code drive
 $c000 code start
 ^^^

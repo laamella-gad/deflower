@@ -74,8 +74,7 @@ $c042 code target
 $c043 addr table
 $c045 addr vector
 ^^^
-warning: $c025: jmp $0000 (l0000) goes into memory the image doesn't load
-warning: $c028: jsr $0000 (l0000) goes into memory the image doesn't load
+warning: $0000 (l0000): 2 flows go into memory the image doesn't load: jmp $c025; jsr $c028
 Writing test_out/test.asm
 Writing test_out/test.map
 Writing test_out/test.vs

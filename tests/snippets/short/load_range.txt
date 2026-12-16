@@ -24,10 +24,12 @@ $c010-$c014 byte moved_source
 load test.prg $c010-$c014 at $0111
 $0111 code flash
 ^^^
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 23 bytes emitted, 0 differ, 0 virtual, 1 gap
-gap $c00f-$c010
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 23 bytes emitted, 0 differ, 0 virtual, 1 gap
+  code 19, text 0, typed data 0, plain bytes 4, auto labels 1
+gap $c00f-$c010 ; after rts at $c00e; no references
 ~~~
 
 *=$0111
@@ -56,8 +58,13 @@ moved_source:
 		.byte	$ee, $20, $d0, $60
 ~~~
 --- test.map
+$0111-$0115 indexed by $c005 with y $00-$03, 4 bytes
 $0111-$0115 code flash
 $c000-$c00f code entry
 $c00f-$c010 gap
 $c010-$c014 byte[4] moved_source
+--- test.vs
+al C:0111 .flash
+al C:c000 .entry
+al C:c010 .moved_source
 vvv

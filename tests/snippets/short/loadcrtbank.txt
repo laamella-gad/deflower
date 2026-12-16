@@ -1,9 +1,9 @@
->>> bank picks a bank of a .crt, at moves it, from and size pick part of it,
-on deflower and load lines (issue 0150). <<<
+>>> bank picks a bank of a .crt, at moves it, a place picks part of it by
+offsets, on deflower and load lines (issues 0133, 0150). <<<
 
 ===
 deflower test.crt bank 1
-load test.crt bank 2 at $c000 from 1 size 3
+load test.crt bank 2 $1-$4 at $c000
 $8000 code start
 $c000 byte[3] table
 ===

@@ -1,10 +1,10 @@
 unit Subjects
 
-{ The memory being disassembled and everything known about it: per address the byte, the
-  area it belongs to, a label and a comment; the code entries still to trace; and the
-  errors and warnings found so far. }
+{ The memory being disassembled and its model: per address the area it belongs to, a label, a
+  comment and a banked name, what the .flo lines say besides, and the queries on them. The
+  Subject also holds the loaded image, the facts the later passes find and the diagnostics. }
 
-uses Hex, Strings, ByteManipulation from "../mpu6502", Specification from "../mpu6502"
+uses ByteManipulation from "../mpu6502", Findings, Hex, Images, Specification from "../mpu6502", Strings, Warnings
 
 type
     { The type of a data element. `Screencode` and `Ascii` are text, in Commodore screen
@@ -16,12 +16,25 @@ type
         Screencode, Ascii, Byte, Word, Long, Dword, Addr, Rta, Sbyte, Sword, Slong, Sdword, Unknown,
     )
 
+    { Where what a .flo line says comes from: the file's own lines, or an included file's,
+      numbered in file order. The default is own, as is everything Deflower makes up. `wins`
+      decides between two. }
+    export Origin = record
+        { 0 for an own line, else 1 + the included line's index. }
+        order: Integer := 0
+
     export Label = record
         export name: String
-        { A place inside a routine: an auto label of a branch or jmp target no jsr calls. }
-        export local: Boolean := false
-        { From an included file. }
-        export included: Boolean := false
+        { A name starting with `_`: a 64tass cheap local label, which doesn't start a scope
+          and repeats from scope to scope. }
+        export cheapLocal: Boolean := false
+        { An auto label on a branch or jmp target that no jsr calls: a place inside a routine
+          rather than the start of one. }
+        export insideRoutine: Boolean := false
+        export origin: Origin := Origin()
+        { The label of a code line, which names its code whether anything refers to it or
+          not. }
+        export codeLine: Boolean := false
         { Made up by Deflower: lXXXX, dXXXX or aXXXX. }
         export auto: Boolean := false
 
@@ -53,147 +66,70 @@ type
         export address: Integer
         export source: Integer
         export fallsThrough: Boolean
-
-    { The target a suspect flow goes to. Flows from several places into the same target and
-      kind of memory print as one line. }
-    export FlowTarget = record
-        export address: Integer
-        { What is there, like "data". }
-        export into: String
-
-    export Warning = record
-        export address: Integer
-        export text: String
-        export target: Option[FlowTarget] := None
-        { The target as the warning names it: "$0250 (l0250)". }
-        export targetText: String := ""
-        { How the flow gets there: a mnemonic, "fall through", "return" or "rta". }
-        export flow: String := ""
-
-    { A line to paste, and the address it is about. }
-    export Hint = record
-        export address: Integer
-        export text: String
-
-    { One annotation line of a .flo file. }
-    export Annotation = record
-        export address: Integer
-        { The exclusive end of a range, or -1. }
-        export addressEnd: Integer := -1
-        { A code line, which has no data type. }
-        export code: Boolean := false
-        export dataType: DataType := DataType.Unknown
-        export virtual: Boolean := false
-        { The number of elements, unless there is an end. }
-        export amount: Integer := 1
-        export terminator: Integer := -1
-        export lengthByte: Boolean := false
-        { "" for none. }
-        export name: String := ""
-        export comment: List[String] := []
-        { From an included file: weak, the including file's own lines win over it. }
-        export included: Boolean := false
-        { "" for none. }
-        export exportFile: String := ""
-        { What a code line with a parameter list or `noreturn` says. }
-        export routine: Option[Routine] := None
-        { Names a flow target in memory banked in over the RAM. }
-        export banked: Boolean := false
-        { Names the operand of the self-modified instruction at the address. }
-        export selfMod: Boolean := false
-
-    { A file to load, with its options; -1 for one not given. }
-    export ImageFile = record
-        export name: String
-        { `at`. }
-        export address: Integer := -1
-        { The part to load, the end exclusive: a .prg's addresses, a .bin's offsets or a
-          snapshot's 24-bit addresses. }
-        export first: Integer := -1
-        export last: Integer := -1
-        { What is wrong with the part as written, or "". }
-        export problem: String := ""
-
-    { Where a file loaded. `plain` is for a whole .prg at its own address. }
-    export LoadedFile = record
-        export name: String
-        export start: Integer
-        export finish: Integer
-        export plain: Boolean
-
-    { One `deflower` line and the lines that belong to it. }
-    export DeflowerRun = record
-        export image: ImageFile
-        export loads: List[ImageFile]
-        export annotations: List[Annotation]
+        { A code line's origin. }
+        export origin: Origin := Origin()
 
     { The memory one data element or one instruction covers. Each address belongs to at most
       one area. }
     export Area = record
         export address: Integer
         export size: Integer
-        { The instruction's opcode, or -1 for data. The fields after it are data's. }
+        { The instruction's opcode, or -1 for data. }
         export opcode: Integer := -1
+        { A branch the instruction before it decides is taken: it ends the flow like a jmp. }
+        export alwaysTaken: Boolean := false
+        { The fields from here on are data's. }
         export dataType: DataType := DataType.Unknown
         export virtual: Boolean := false
         { The label of the array this element is in, "" for none, and its place there. }
         export arrayLabel: String := ""
         export indexInArray: Integer := 0
-        export included: Boolean := false
+        { The origin of the line that declared the element. }
+        export origin: Origin := Origin()
         export exported: Option[ExportRegion] := None
         export terminator: Integer := -1
         export lengthByte: Boolean := false
+        { An element of an untyped range or of a `byte` range without a size: memory only
+          covered, not understood. }
+        export plain: Boolean := false
 
     export Location = record
-        export data: Integer := 0
-        { Whether the image put the byte here; the rest is unknown, not zero. }
-        export loaded: Boolean := false
         export area: Option[Area] := None
         export label: Option[Label] := None
         export comment: List[String] := []
-        export commentIncluded: Boolean := false
+        { The origin of the comment's (last) line. }
+        export commentOrigin: Origin := Origin()
         { An included virtual area covered this, but was dropped as unused: no gap. }
         export droppedVirtual: Boolean := false
-        { What is banked in over the RAM here, for a jsr, jmp or branch. }
+        { What is banked in over the RAM here, for a jsr, jmp or branch, and its comment. }
         export banked: Option[Label] := None
         export bankedComment: List[String] := []
 
+    { The run's image, its model, the facts found and the diagnostics. }
     export Subject = record
+        export image: Image
         export memory: List[Location]
-        export outputFileName: String
-        { A stack: the last one is traced first. }
+        { The flows to trace that the .flo lines give, in order: the code lines and where rta
+          elements return to. }
         export codeEntries: List[CodeEntry] := []
-        export errors: List[String] := []
-        export warnings: List[Warning] := []
-        export hints: List[Hint] := []
-        export loadedFiles: List[LoadedFile] := []
-        export exports: List[ExportRegion] := []
+        { The addresses of the code lines, own and included: entry points code we don't see may
+          call. }
+        export codeLines: Set[Integer] := []
         { What the code lines say about calls, by address. }
         export routines: Map[Integer, Routine] := [:]
-        { The parameter names to print after a jsr, by its address. }
-        export callComments: Map[Integer, String] := [:]
-        { The jsr that returns to an address, after its inline data. }
-        export callsByReturnAddress: Map[Integer, Integer] := [:]
-        { The address an address setup builds, by the address of the immediate load of its
-          low byte and of its high byte. }
-        export lowByteSetups: Map[Integer, Integer] := [:]
-        export highByteSetups: Map[Integer, Integer] := [:]
-        { The banked targets something goes to. }
-        export usedBanked: Set[Integer] := []
-        { The instructions that write an instruction's operand, sorted, by the address of the
-          instruction they change. }
-        export operandWriters: Map[Integer, List[Integer]] := [:]
-        { The label a selfmod line names, by the address of the instruction, and that label's
-          address once it is found. }
-        export selfModNames: Map[Integer, String] := [:]
-        export selfModLabels: Map[Integer, Integer] := [:]
+        { The name a refers line gives the operand of an instruction, by its address;
+          `Facts.refers` holds what it resolves to. }
+        export refersNames: Map[Integer, String] := [:]
+        export exports: List[ExportRegion] := []
+        export facts: Facts := Facts()
+        export diagnostics: Diagnostics := Diagnostics()
 
 const
-    export MemorySize = $10000
+    export OwnOrigin = Origin(order: 0)
 
-export function subject(outputFileName: String): Subject
+export function subject(): Subject
     let blank := Location()
-    return Subject(memory: for i := 1 to MemorySize do blank, outputFileName: outputFileName)
+    return Subject(image: image(), memory: for i := 1 to MemorySize do blank)
 
 export function name(dataType: DataType): String
     return lowerCase("{dataType}")
@@ -205,11 +141,59 @@ export function sizeInBytes(dataType: DataType): Integer
         Dword, Sdword: 4
         else: 1
 
+{ Labels and origins. }
+
+export function autoLabel(name: String, insideRoutine: Boolean): Label
+    return Label(name: name, insideRoutine: insideRoutine, auto: true)
+
+{ A label from a .flo file; a leading `_` makes it a cheap local one. }
+export function label(name: String, origin: Origin): Label
+    return Label(name: name, cheapLocal: startsWith(name, prefix: "_"), origin: origin)
+
+{ Whether the label, on code, starts a routine: neither a cheap local label nor an auto label
+  inside a routine. }
+export function startsRoutine(label: Option[Label]): Boolean
+    if label is Some(l) then
+        return not l.cheapLocal and not l.insideRoutine
+    return false
+
+{ The origin of the included line at this index in its run's lines. }
+export function includedOrigin(index: Integer): Origin
+    return Origin(order: index + 1)
+
+{ Whether it is the .flo file's own lines', not an included file's. }
+export function isOwn(origin: Origin): Boolean
+    return origin.order = 0
+
+{ Whether what a line of origin `new` says replaces what one of origin `old` said at the same
+  place: an own line wins over any line, an included one only over an earlier included one.
+  Included lines are weak. }
+export function wins(new, old: Origin): Boolean
+    return new.isOwn() or not old.isOwn() and new.order >= old.order
+
 { 2 for a .prg file, which starts with its load address. }
 export function headerSize(region: ExportRegion): Integer
     return if endsWith(region.fileName, suffix: ".prg") then 2 else 0
 
 { Areas. }
+
+export function dataArea(
+    address: Integer,
+    dataType: DataType,
+    virtual: Boolean,
+    arrayLabel: String,
+    indexInArray: Integer,
+    origin: Origin := OwnOrigin,
+): Area
+    return Area(
+        address: address,
+        size: sizeInBytes(dataType),
+        dataType: dataType,
+        virtual: virtual,
+        arrayLabel: arrayLabel,
+        indexInArray: indexInArray,
+        origin: origin,
+    )
 
 export function instructionArea(address: Integer, opcode: Integer): Area
     return Area(address: address, size: totalBytes(AddressingModes[opcode]), opcode: opcode)
@@ -233,7 +217,10 @@ export function isInstruction(area: Option[Area]): Boolean
         return isInstruction(a)
     return false
 
-function describe(area: Area): String
+export function lastOccupiedAddress(area: Area): Integer
+    return area.address + area.size - 1
+
+export function describe(area: Area): String
     let start := "{asHexWord(area.address)} {area.size}"
     if area.isInstruction() then
         return "{start} {mnemonicText(area)}"
@@ -245,22 +232,53 @@ function describe(area: Area): String
 export function mnemonicText(area: Area): String
     return lowerCase("{area.instruction().opcode}")
 
+function exportFileName(area: Area): String
+    return if area.exported is Some(region) then region.fileName else ""
+
 { Whether two areas describe the same memory in the same way, so that repeating an
   annotation is no conflict. }
 export function sameArea(a, b: Area): Boolean
     if a.address <> b.address or a.size <> b.size or a.opcode <> b.opcode then
         return false
-    return a.dataType = b.dataType and a.virtual = b.virtual and a.exported = b.exported
+    if a.isInstruction() then
+        return true
+    return a.dataType = b.dataType and a.virtual = b.virtual and a.exportFileName() = b.exportFileName()
+
+{ A data element an included file declared: what the analysis leaves alone, and drops when
+  nothing uses it. }
+export function isIncludedData(area: Area): Boolean
+    return area.isData() and not area.origin.isOwn()
+
+export function isIncludedData(area: Option[Area]): Boolean
+    if area is Some(a) then
+        return isIncludedData(a)
+    return false
 
 { Memory that isn't understood yet, which any later annotation may narrow and the flow
   analyser may decode. An exported range is fixed data, even without a type. }
 export function isPlaceholder(area: Area): Boolean
     return area.isData() and area.dataType = DataType.Unknown and area.exported.isNone()
 
-{ Whether execution can't fall through to the next instruction. }
+export function isPlaceholder(area: Option[Area]): Boolean
+    if area is Some(a) then
+        return isPlaceholder(a)
+    return false
+
+{ A typed data element the analysis can't override: one of the .flo file's own lines or one
+  it found itself. }
+export function isOwnData(area: Area): Boolean
+    return area.isData() and area.origin.isOwn() and not area.isPlaceholder()
+
+export function isVirtual(area: Area): Boolean
+    return area.isData() and area.virtual
+
+{ Whether execution can't fall through to the next instruction: jmp, rts, rti and brk, and a
+  branch that is always taken. }
 export function endsFlow(area: Area): Boolean
     if area.isData() then
         return false
+    if area.alwaysTaken then
+        return true
     return case area.instruction().opcode of
         JMP, RTS, RTI, BRK: true
         else: false
@@ -284,24 +302,16 @@ export function labelName(subject: Subject, address: Integer): String
     return if subject.memory[address].label is Some(label) then label.name else ""
 
 export function byteAt(subject: Subject, address: Integer): Integer
-    return subject.memory[address].data
-
-{ The value of these bytes, little endian. Bytes past the end of memory are 0. }
-export function valueAt(subject: Subject, address: Integer, size: Integer): Integer
-    var value := 0
-    for i := min(size, MemorySize - address) - 1 downto 0 do
-        value := value shl 8 or subject.byteAt(address + i)
-    return value
+    return subject.image.byteAt(address)
 
 export function wordAt(subject: Subject, address: Integer): Integer
-    return subject.valueAt(address, size: 2)
+    return subject.image.wordAt(address)
 
-{ Whether the image loaded all these bytes. }
+export function valueAt(subject: Subject, address: Integer, size: Integer): Integer
+    return subject.image.valueAt(address, size)
+
 export function isLoaded(subject: Subject, address: Integer, size: Integer := 1): Boolean
-    for a := address to address + size - 1 do
-        if a >= MemorySize or not subject.memory[a].loaded then
-            return false
-    return true
+    return subject.image.isLoaded(address, size)
 
 { What an operand calls `address` inside the area, or "": the label on the address itself,
   else its array's label or the label on the instruction, plus the offset. }
@@ -315,9 +325,12 @@ export function labelFor(subject: Subject, area: Area, address: Integer): String
             return area.arrayLabel
         return "{area.arrayLabel} + ${hex(offset)}"
     let label := subject.labelName(area.address)
-    return if label = "" then "" else "{label} + {address - area.address}"
+    if label = "" or address = area.address then
+        return label
+    return "{label} + {address - area.address}"
 
-{ The address of the label `labelFor` names `address` by, or -1. }
+{ The address of the label `labelFor` names `address` by, or -1: the place a reference to
+  `address` is listed as a cross-reference. }
 export function labelAddressFor(subject: Subject, area: Area, address: Integer): Integer
     if subject.memory[address].label.isSome() then
         return address
@@ -325,416 +338,129 @@ export function labelAddressFor(subject: Subject, area: Area, address: Integer):
         return if area.arrayLabel <> "" then area.arrayStart() else -1
     return if subject.memory[area.address].label.isSome() then area.address else -1
 
-{ The label on `address` itself, or "" also when an operand would add an offset. }
-export function exactLabel(subject: Subject, address: Integer): String
-    if subject.peek(address) is Some(area) then
-        let label := subject.labelFor(area, address)
-        return if find(label, sub: " ").isSome() then "" else label
-    return subject.labelName(address)
+{ Whether an area starts at the address; gives it. }
+export function areaStartingAt(subject: Subject, address: Integer): Option[Area]
+    if address < 0 or address >= MemorySize then
+        return None
+    let area := try subject.peek(address)
+    return if area.address = address then Some(area) else None
 
-{ The address the instruction's operand names, or -1 for none. For an indirect mode that is
-  the pointer. }
-export function target(subject: Subject, area: Area): Integer
-    let start := area.address + 1
-    return case area.instruction().addressingMode of
-        ZeroPage, ZeroPageX, ZeroPageY, IndX, IndY: subject.byteAt(start)
-        Absolute, AbsoluteX, AbsoluteY, Indirect: subject.wordAt(start)
-        Relative: start + 1 + toSignedByte(subject.byteAt(start))
-        Immediate, Jam, Accumulator, None: -1
+export function instructionAt(subject: Subject, address: Integer): Option[Area]
+    let area := try subject.areaStartingAt(address)
+    return if area.isInstruction() then Some(area) else None
 
-{ Where an rts through the rta value at `address` returns to. }
-export function returnAddressAt(subject: Subject, address: Integer): Integer
-    return (subject.wordAt(address) + 1) and $FFFF
-
-{ The number of elements from `start` on, up to and including the first one that holds
-  `terminator`. `None` when memory the image doesn't load comes first. }
-export function countUntil(
-    subject: Subject,
-    start: Integer,
-    elementSize: Integer,
-    terminator: Integer,
-): Option[Integer]
-    var count := 1
-    while subject.isLoaded(start, size: elementSize) do
-        if subject.valueAt(start, size: elementSize) = terminator then
-            return Some(count)
-        inc(var start, elementSize)
-        inc(var count)
-    return None
-
-{ Warnings. }
-
-export procedure warn(var subject: Subject, address: Integer, text: String)
-    add(var subject.warnings, Warning(address: address, text: text))
-
-{ The warnings to print, sorted by address. }
-export function warningLines(subject: Subject): List[String]
-    var groups: Map[FlowTarget, List[Warning]] := [:]
-    for warning in subject.warnings do
-        if warning.target is Some(target) then
-            if not (target in groups) then
-                groups[target] := []
-            add(var groups[target], warning)
-    var found: List[Hint] := []
-    for warning in subject.warnings do
-        var grouped := false
-        if warning.target is Some(target) then
-            grouped := length(groups[target]) > 1
-        if not grouped then
-            let text := "warning: {asHexWord(warning.address)}: {warning.text}"
-            add(var found, Hint(address: warning.address, text: text))
-    for target, members in groups do
-        if length(members) > 1 then
-            add(var found, Hint(address: target.address, text: groupLine(target, members)))
-    sort(var found, key: line => line.address)
-    var lines: List[String] := []
-    for line in found do
-        if not (line.text in lines) then
-            add(var lines, line.text)
-    return lines
-
-{ One line for several flows into one target, by how they get there. }
-function groupLine(target: FlowTarget, members: List[Warning]): String
-    { The text of the flow found first. }
-    let targetText := members[0].targetText
-    sort(var members, key: member => member.address)
-    var sites: Map[String, List[String]] := [:]
-    var count := 0
-    for member in members do
-        if not (member.flow in sites) then
-            sites[member.flow] := []
-        let site := asHexWord(member.address)
-        if not (site in sites[member.flow]) then
-            add(var sites[member.flow], site)
-            inc(var count)
-    let flows := for flow, places in sites do "{flow} {join(places, separator: ", ")}"
-    return ("warning: {targetText}: {count} flows go into {target.into}: {join(flows, separator: "; ")}")
+{ Where `jmp (pointer)` reads the high byte of its destination: the next address, but in the
+  same page, as on the 6502. }
+export function pointerHighByte(pointer: Integer): Integer
+    return (pointer and $FF00) or ((pointer + 1) and $FF)
 
 { Filling the memory. }
-
-{ Copies `data`, read from the file `source`, into memory. The result is what is wrong, or
-  `None`. }
-export function store(
-    var subject: Subject,
-    start: Integer,
-    data: List[Byte],
-    source: String,
-): Option[String]
-    let count := length(data)
-    if start + count > MemorySize then
-        return Some("{source}: {count} bytes loaded at {asHexWord(start)} run past $ffff")
-    for i := 0 to count - 1 do
-        subject.memory[start + i] := Location(data: Integer(data[i]), loaded: true)
-    return None
 
 export procedure registerArea(var subject: Subject, area: Area)
     for address := area.address to area.address + area.size - 1 do
         if subject.peek(address) is Some(existing) then
             if not sameArea(existing, area) and not existing.isPlaceholder() then
                 add(
-                    var subject.errors,
+                    var subject.diagnostics.errors,
                     "Area conflict at {asHexWord(address)}: {describe(area)} overwrites {describe(existing)}",
                 )
         subject.memory[address].area := Some(area)
 
-export procedure ensureLabelled(
-    var subject: Subject,
-    address: Integer,
-    prefix: String,
-    local: Boolean := false,
-)
+{ Writes a changed area back to every address it covers. }
+export procedure replaceArea(var subject: Subject, area: Area)
+    for address := area.address to area.address + area.size - 1 do
+        subject.memory[address].area := Some(area)
+
+export procedure ensureLabelled(var subject: Subject, address: Integer, prefix: String, insideRoutine: Boolean)
     if subject.memory[address].label.isNone() then
         let name := "{prefix}{hexText(address, digits: 4)}"
-        subject.memory[address].label := Some(Label(name: name, local: local, auto: true))
+        subject.memory[address].label := Some(autoLabel(name, insideRoutine))
+
+{ Labels a branch target that isn't traced, as tracing it would. }
+export procedure labelBranchTarget(var subject: Subject, address: Integer)
+    if subject.memory[address].banked.isNone() then
+        ensureLabelled(var subject, address, prefix: "l", insideRoutine: true)
 
 { Labels the target of a data reference, unless it is free memory, an area from an included
   file or already has a name. }
 export procedure labelDataReference(var subject: Subject, target: Integer)
     if subject.peek(target) is Some(area) then
-        let included := area.isData() and area.included
-        if not included and subject.labelFor(area, target) = "" then
-            ensureLabelled(var subject, target, prefix: "d")
+        if not area.isIncludedData() and subject.labelFor(area, target) = "" then
+            ensureLabelled(var subject, target, prefix: "d", insideRoutine: false)
 
-{ Code to trace, also when an area covers it: the analyser then warns. `fallsThrough` is for
-  the instruction after `source`; other targets get a label. }
+{ Code to trace at `address`, reached from the instruction at `source`, onto `entries`. Pushed
+  even onto memory an area covers, so the analyser can warn about a jump into data or into the
+  middle of an instruction; it only decodes free memory and placeholders. A target that isn't
+  `fallsThrough` gets a label. }
 export procedure addCodeEntry(
     var subject: Subject,
+    var entries: List[CodeEntry],
     address: Integer,
     source: Integer,
     fallsThrough: Boolean := false,
 )
     if not fallsThrough then
         if subject.memory[address].banked.isSome() then
-            { Something else is there. }
-            add(var subject.usedBanked, address)
+            { Something else is banked in there. }
+            add(var subject.facts.usedBanked, address)
             return
-        ensureLabelled(var subject, address, prefix: "l", local: true)
-    add(
-        var subject.codeEntries,
-        CodeEntry(address: address, source: source, fallsThrough: fallsThrough),
-    )
+        ensureLabelled(var subject, address, prefix: "l", insideRoutine: true)
+    add(var entries, CodeEntry(address: address, source: source, fallsThrough: fallsThrough))
 
-{ Code to trace that starts a routine, so its label isn't local. }
-export procedure addCallTarget(var subject: Subject, address: Integer, source: Integer)
-    addCodeEntry(var subject, address, source: source)
+{ A jsr target: code to trace, and the start of a routine, so its label starts a routine even
+  when a branch or jmp labelled it first. }
+export procedure addCallTarget(var subject: Subject, var entries: List[CodeEntry], address: Integer, source: Integer)
+    addCodeEntry(var subject, var entries, address, source: source)
     if subject.memory[address].banked.isNone() then
-        if subject.memory[address].label is Some(label) and label.local then
-            subject.memory[address].label := Some(Label(name: label.name, auto: true))
+        if subject.memory[address].label is Some(label) and label.insideRoutine then
+            subject.memory[address].label := Some(autoLabel(label.name, insideRoutine: false))
 
-{ Traces where an rta element returns to: the entries of a dispatch table are routines. }
-export procedure addReturnAddress(var subject: Subject, area: Area)
+{ Where an rts through the rta value at `address` returns to. }
+export function returnAddressAt(subject: Subject, address: Integer): Integer
+    return (subject.image.wordAt(address) + 1) and $FFFF
+
+{ Traces where an rta element returns to, as the start of a routine: an rts dispatch table's
+  entries are its handlers. }
+export procedure addReturnAddress(var subject: Subject, var entries: List[CodeEntry], area: Area)
     if area.dataType = DataType.Rta and not area.virtual then
         let returnAddress := subject.returnAddressAt(area.address)
-        addCallTarget(var subject, returnAddress, source: area.address)
+        addCallTarget(var subject, var entries, returnAddress, source: area.address)
 
-{ Applying the annotations. }
-
-{ The region, or `None` after an error: the file must hold bytes the image loaded. }
-function exportRegion(
-    var subject: Subject,
-    fileName: String,
-    start,
-    finish: Integer,
-): Option[ExportRegion]
-    let what := "Exported {fileName} at {asHexWord(start)}"
-    if finish > MemorySize then
-        add(var subject.errors, "{what} runs past $ffff")
-        return None
-    for address := start to finish - 1 do
-        if not subject.isLoaded(address) then
-            add(
-                var subject.errors,
-                "{what} holds memory the image doesn't load, at {asHexWord(address)}",
-            )
-            return None
-    let region := ExportRegion(fileName: fileName, start: start, finish: finish)
-    add(var subject.exports, region)
-    return Some(region)
-
-{ The contents of the region's file. }
+{ The contents of the region's file: the bytes as the image loaded them, after the start
+  address for a .prg file. }
 export function bytesOf(subject: Subject, region: ExportRegion): List[Byte]
     var data: List[Byte] := []
     if region.headerSize() = 2 then
         data := [Byte(region.start and $FF), Byte(region.start shr 8)]
     for address := region.start to region.finish - 1 do
-        add(var data, Byte(subject.byteAt(address)))
+        add(var data, Byte(subject.image.byteAt(address)))
     return data
 
-{ Whether an area of the including file covers the address but starts before it, like the
-  high byte of a word: an included name there would replace the word's in the operands. }
-function insideOwnArea(subject: Subject, address: Integer): Boolean
-    if subject.peek(address) is Some(area) then
-        return area.address <> address and not (area.isData() and area.included)
-    return false
+{ The address the instruction's operand names, or -1 for none. For an indirect mode that is the
+  pointer, not where it points. A branch wraps around $ffff. }
+export function target(subject: Subject, area: Area): Integer
+    let start := area.address + 1
+    return case area.instruction().addressingMode of
+        ZeroPage, ZeroPageX, ZeroPageY, IndX, IndY: subject.image.byteAt(start)
+        Absolute, AbsoluteX, AbsoluteY, Indirect: subject.image.wordAt(start)
+        Relative: branchTarget(area.address, offset: subject.image.byteAt(start))
+        Immediate, Jam, Accumulator, None: -1
 
-function overlapsOwnArea(subject: Subject, area: Area): Boolean
-    for address := area.address to area.address + area.size - 1 do
-        if subject.peek(address) is Some(existing) then
-            if not (existing.isData() and existing.included) then
-                return true
-    return false
-
-{ Applies one annotation line. An included one is weak and must come after the including
-  file's own: its label and comment only go where there are none yet, and an element that
-  overlaps an area of the including file is dropped. }
-export procedure annotate(var subject: Subject, annotation: Annotation)
-    let address := annotation.address
-    if address >= MemorySize then
-        add(var subject.errors, "Address {asHexWord(address)} is past $ffff")
-        return
-    if annotation.banked then
-        if not (annotation.included and subject.memory[address].banked.isSome()) then
-            let label := Label(name: annotation.name, included: annotation.included)
-            subject.memory[address].banked := Some(label)
-            subject.memory[address].bankedComment := annotation.comment
-        return
-    if annotation.selfMod then
-        if not (address in subject.selfModNames) then
-            subject.selfModNames[address] := annotation.name
-        if length(subject.memory[address].comment) = 0 then
-            setComment(var subject, annotation)
-        return
-    annotateLocation(var subject, annotation)
-    if annotation.code then
-        add(var subject.codeEntries, CodeEntry(address: address, source: -1, fallsThrough: false))
-        if annotation.routine is Some(routine) and not (address in subject.routines) then
-            subject.routines[address] := routine
-    else if annotation.dataType <> DataType.Unknown or annotation.addressEnd <> -1 then
-        annotateData(var subject, annotation)
-    else if annotation.virtual then
-        { Without a type and a range it is just a label or comment. }
-        add(var subject.errors, "Virtual address {asHexWord(address)} needs a type or a range")
-
-procedure setComment(var subject: Subject, annotation: Annotation)
-    subject.memory[annotation.address].comment := annotation.comment
-    subject.memory[annotation.address].commentIncluded := annotation.included
-
-{ Puts the line's label and comment on its address. An included comment describes the
-  included label, so it only goes where that does; an included label with the banked name of
-  its address names the same routine in the ROM. }
-procedure annotateLocation(var subject: Subject, annotation: Annotation)
-    let location := subject.memory[annotation.address]
-    let included := annotation.included
-    var losesLabel := false
-    if included then
-        losesLabel := subject.insideOwnArea(annotation.address)
-        if location.label is Some(label) and not label.included then
-            losesLabel := true
-        if location.banked is Some(banked) and banked.name = annotation.name then
-            losesLabel := true
-    if annotation.name <> "" and not losesLabel and not (included and location.label.isSome()) then
-        let label := Label(name: annotation.name, included: included)
-        subject.memory[annotation.address].label := Some(label)
-    let commented := included and length(location.comment) > 0
-    if length(annotation.comment) > 0 and not losesLabel and not commented then
-        setComment(var subject, annotation)
-
-{ The number of elements of a data line, or `None` after an error. }
-function elementCount(var subject: Subject, annotation: Annotation): Option[Integer]
-    let address := annotation.address
-    let size := sizeInBytes(annotation.dataType)
-    let typeName := name(annotation.dataType)
-    var amount := annotation.amount
-    if annotation.addressEnd <> -1 then
-        amount := (annotation.addressEnd - address) div size
-    else if annotation.terminator <> -1 then
-        let counted := subject.countUntil(
-            address,
-            elementSize: size,
-            terminator: annotation.terminator,
-        )
-        if counted is Some(count) then
-            amount := count
-        else
-            let terminator := asHexByte(annotation.terminator)
-            add(
-                var subject.errors,
-                "No {typeName} ending in {terminator} at {asHexWord(address)} before memory the image doesn't load",
-            )
-            return None
-    else if annotation.lengthByte then
-        if not subject.isLoaded(address) then
-            add(
-                var subject.errors,
-                "No length byte for {typeName} at {asHexWord(address)}: memory the image doesn't load",
-            )
-            return None
-        amount := 1 + subject.byteAt(address)
-    if amount <= 0 then
-        add(var subject.errors, "Zero-size {typeName} at {asHexWord(address)}")
-        return None
-    return Some(amount)
-
-{ Registers one area per element. An element the image doesn't fully load is virtual, so its
-  bytes aren't printed as zeroes. }
-procedure annotateData(var subject: Subject, annotation: Annotation)
-    let address := annotation.address
-    let size := sizeInBytes(annotation.dataType)
-    var amount := 0
-    if elementCount(var subject, annotation) is Some(count) then
-        amount := count
-    else
-        return
-    let finish := address + amount * size
-    var region: Option[ExportRegion] := None
-    if annotation.exportFile <> "" then
-        region := exportRegion(var subject, annotation.exportFile, start: address, finish: finish)
-        if region.isNone() then
-            return
-    if finish > MemorySize then
-        add(
-            var subject.errors,
-            "{name(annotation.dataType)} at {asHexWord(address)} runs past $ffff",
-        )
-        return
-    var unloaded: List[String] := []
-    var unloadedStart := -1
-    for i := 0 to amount - 1 do
-        let start := address + i * size
-        let loaded := subject.isLoaded(start, size: size)
-        if not loaded and not annotation.virtual and unloadedStart = -1 then
-            unloadedStart := start
-        else if loaded and unloadedStart <> -1 then
-            add(var unloaded, "{asHexWord(unloadedStart)}-{asHexWord(start)}")
-            unloadedStart := -1
-        let area := Area(
-            address: start,
-            size: size,
-            dataType: annotation.dataType,
-            virtual: annotation.virtual or not loaded,
-            arrayLabel: annotation.name,
-            indexInArray: i,
-            included: annotation.included,
-            exported: region,
-            terminator: annotation.terminator,
-            lengthByte: annotation.lengthByte,
-        )
-        if not annotation.included or not subject.overlapsOwnArea(area) then
-            registerArea(var subject, area)
-            addReturnAddress(var subject, area)
-    if unloadedStart <> -1 then
-        add(var unloaded, "{asHexWord(unloadedStart)}-{asHexWord(finish)}")
-    if length(unloaded) > 0 and not annotation.included then
-        let label := if annotation.name = "" then "" else " {annotation.name}"
-        let ranges := join(unloaded, separator: ", ")
-        warn(
-            var subject,
-            address,
-            "{name(annotation.dataType)}{label}: the image doesn't load {ranges}, printed as virtual",
-        )
-
-procedure dropBanked(var subject: Subject, address: Integer)
-    subject.memory[address].banked := None
-    subject.memory[address].bankedComment := []
-
-{ Settles the banked names after all lines are applied. An included one gives way to the
-  file's own label of the same name there, which already names the routine, and to its own
-  code line. An own banked line next to an own code line is an error. }
-export procedure checkBankedCodeEntries(var subject: Subject)
-    for address := 0 to MemorySize - 1 do
-        if subject.memory[address].banked is Some(banked) and banked.included then
-            if subject.memory[address].label is Some(label) then
-                if not label.included and label.name = banked.name then
-                    dropBanked(var subject, address)
-    for entry in subject.codeEntries do
-        if entry.source = -1 and subject.memory[entry.address].banked is Some(banked) then
-            if banked.included then
-                dropBanked(var subject, entry.address)
-            else
-                add(
-                    var subject.errors,
-                    "Banked {banked.name} at {asHexWord(entry.address)} is also a code entry",
-                )
-
-{ The target of the jsr, jmp or branch in `area` when it goes to what is banked in there, or
-  -1. }
+{ The target of the jsr, jmp or branch in `area` when a banked line names it, or -1: the flow
+  goes to what is banked in there, not to the RAM. }
 export function bankedTarget(subject: Subject, area: Area): Integer
     let instruction := area.instruction()
-    let call := instruction.opcode = Opcode.JSR or instruction.opcode = Opcode.JMP
-    let direct := call and instruction.addressingMode = AddressingMode.Absolute
-    if direct or instruction.addressingMode = AddressingMode.Relative then
+    let flow := instruction.memoryAccess = MemoryAccess.Flow and instruction.addressingMode <> AddressingMode.Indirect
+    if flow then
         let address := subject.target(area)
         if subject.memory[address].banked.isSome() then
             return address
     return -1
 
-{ The banked name for an address as a value, as in an .addr, or "" when there is none or the
-  RAM has a label on the address itself. }
-export function bankedValueName(subject: Subject, address: Integer): String
-    if subject.memory[address].banked is Some(banked) and subject.exactLabel(address) = "" then
-        return banked.name
-    return ""
-
-{ Whether the banked name at the address is printed: an included one only when used. }
-export function isPrintedBanked(subject: Subject, address: Integer): Boolean
-    if subject.memory[address].banked is Some(banked) then
-        return not banked.included or address in subject.usedBanked
-    return false
-
 { Runs and arrays. }
 
 export function isVirtualAt(subject: Subject, address: Integer): Boolean
-    return if subject.peek(address) is Some(area) then area.virtual else false
+    return if subject.peek(address) is Some(area) then area.isVirtual() else false
 
 { Whether the address has a label or a comment. }
 export function isAnnotated(subject: Subject, address: Integer): Boolean
@@ -750,7 +476,7 @@ export function firstAnnotatedInside(subject: Subject, start, finish: Integer): 
     return finish
 
 { Whether the run of data `area` is in goes on at the address. }
-function continuesRun(subject: Subject, area: Area, address: Integer): Boolean
+export function continuesRun(subject: Subject, area: Area, address: Integer): Boolean
     if address >= MemorySize or subject.isAnnotated(address) then
         return false
     if subject.peek(address) is Some(next) then
@@ -758,7 +484,7 @@ function continuesRun(subject: Subject, area: Area, address: Integer): Boolean
             next.isData()
             and next.address = address
             and next.dataType = area.dataType
-            and next.virtual = area.virtual
+            and next.isVirtual() = area.isVirtual()
         )
     return false
 
@@ -773,7 +499,7 @@ export function continuesArray(subject: Subject, area: Area, address: Integer): 
     if location.area is Some(next) then
         return (
             next.address = address
-            and next.virtual = area.virtual
+            and next.isVirtual() = area.isVirtual()
             and area.isInSameArray(location.area, area.indexInArray + 1)
         )
     return false
@@ -797,147 +523,84 @@ export function endOfArray(subject: Subject, element: Area): Integer
         inc(var index)
     return finish
 
-{ After the flow analysis. }
+{ Whether the banked name at the address is printed: one of the .flo file's own, or an
+  included one the flow goes to. }
+export function isPrintedBanked(subject: Subject, address: Integer): Boolean
+    if subject.memory[address].banked is Some(banked) then
+        return banked.origin.isOwn() or address in subject.facts.usedBanked
+    return false
 
-{ Reports every label that is defined at more than one address. }
-export procedure reportDuplicateLabels(var subject: Subject)
-    var firstAddress: Map[String, Integer] := [:]
+{ Instructions. }
+
+{ Whether the instruction writes or modifies the memory its operand names (`target`), not only
+  a pointer there. }
+export function changesTarget(instruction: Instruction): Boolean
+    let access := instruction.memoryAccess
+    let mode := instruction.addressingMode
+    let indirect := mode = AddressingMode.IndX or mode = AddressingMode.IndY or mode = AddressingMode.Indirect
+    return (access = MemoryAccess.Write or access = MemoryAccess.ReadModifyWrite) and not indirect
+
+{ The instructions that write or modify another instruction's operand bytes, sorted, by the
+  address of the instruction they change. A branch offset doesn't count: its target is code
+  either way. }
+export function findOperandWriters(subject: Subject): Map[Integer, List[Integer]]
+    var writers: Map[Integer, List[Integer]] := [:]
     for address := 0 to MemorySize - 1 do
-        var names: List[String] := []
-        if subject.memory[address].label is Some(label) then
-            add(var names, label.name)
-        if subject.memory[address].banked is Some(banked) and subject.isPrintedBanked(address) then
-            add(var names, banked.name)
-        for name in names do
-            if get(firstAddress, name) is Some(first) then
-                add(
-                    var subject.errors,
-                    "Duplicate label {name} at {asHexWord(address)}, already defined at {asHexWord(first)}",
-                )
-            else
-                firstAddress[name] := address
+        if subject.instructionAt(address) is Some(writer) and writer.instruction().changesTarget() then
+            let target := subject.target(writer)
+            if subject.peek(target) is Some(written) then
+                let relative := written.isInstruction() and written.instruction().addressingMode = AddressingMode.Relative
+                if written.isInstruction() and written.address <> target and not relative then
+                    if not (written.address in writers) then
+                        writers[written.address] := []
+                    if not (address in writers[written.address]) then
+                        add(var writers[written.address], address)
+                        sort(var writers[written.address])
+    return writers
 
-{ Whether another instruction writes the operand of the one at the address, so that it names
-  nothing. }
-export function operandModified(subject: Subject, address: Integer): Boolean
-    return address in subject.operandWriters
-
-{ Whether an area starts at the address; gives it. }
-export function areaStartingAt(subject: Subject, address: Integer): Option[Area]
-    if address < 0 or address >= MemorySize then
-        return None
-    let area := try subject.peek(address)
-    return if area.address = address then Some(area) else None
-
-export function instructionAt(subject: Subject, address: Integer): Option[Area]
-    let area := try subject.areaStartingAt(address)
-    return if area.isInstruction() then Some(area) else None
-
-{ Every address an operand names, an .addr holds, an .rta returns to, or an address setup
-  builds when its label would be on that address itself. }
-export function referencedAddresses(subject: Subject): Set[Integer]
-    var found: Set[Integer] := []
-    for address := 0 to MemorySize - 1 do
-        if subject.areaStartingAt(address) is Some(area) then
-            if area.isInstruction() then
-                let target := subject.target(area)
-                if get(subject.selfModLabels, address) is Some(named) then
-                    add(var found, named)
-                else if (target <> -1 and subject.bankedTarget(area) = -1 and not subject.operandModified(address)) then
-                    add(var found, target)
-            else if area.dataType = DataType.Addr and not area.virtual then
-                add(var found, subject.wordAt(address))
-            else if area.dataType = DataType.Rta and not area.virtual then
-                add(var found, subject.returnAddressAt(address))
-    for _low, built in subject.lowByteSetups do
-        if subject.peek(built) is Some(area) then
-            if subject.labelAddressFor(area, built) = built then
-                add(var found, built)
-        else
-            add(var found, built)
-    return found
-
-function includedVirtualArea(subject: Subject, address: Integer): Option[Area]
-    let area := try subject.peek(address)
-    return if area.included and area.virtual then Some(area) else None
-
-{ Drops what included files declared but nothing uses: a virtual array without a name or that
-  nothing points into, and a label no operand or .addr value prints, with its comment. They
-  still stopped the tracing before this. }
-export procedure dropUnusedIncludes(var subject: Subject)
-    let targets := subject.referencedAddresses()
-    var usedArrays: Set[Integer] := []
-    for target in targets do
-        if subject.includedVirtualArea(target) is Some(area) and area.arrayLabel <> "" then
-            add(var usedArrays, area.arrayStart())
-    for address := 0 to MemorySize - 1 do
-        if subject.includedVirtualArea(address) is Some(area) then
-            if not (area.arrayStart() in usedArrays) then
-                subject.memory[address].area := None
-                subject.memory[address].droppedVirtual := true
-    var labelAddresses: Set[Integer] := []
-    for target in targets do
-        if subject.peek(target) is Some(area) then
-            add(var labelAddresses, subject.labelAddressFor(area, target))
-        else
-            add(var labelAddresses, target)
-    for address := 0 to MemorySize - 1 do
-        dropUnusedLabel(var subject, address, used: address in labelAddresses)
-    for _low, built in subject.lowByteSetups do
-        if subject.bankedValueName(built) <> "" then
-            add(var subject.usedBanked, built)
-    for address := 0 to MemorySize - 1 do
-        if subject.areaStartingAt(address) is Some(area) then
-            if area.dataType = DataType.Addr and not area.virtual then
-                let value := subject.wordAt(address)
-                if subject.bankedValueName(value) <> "" then
-                    add(var subject.usedBanked, value)
-
-procedure dropUnusedLabel(var subject: Subject, address: Integer, used: Boolean)
-    if subject.peek(address) is Some(area) and area.included and not area.virtual then
-        return
-    if subject.memory[address].label is Some(label) and label.included and not used then
-        subject.memory[address].label := None
-    if subject.memory[address].commentIncluded then
-        let label := subject.memory[address].label
-        if label is Some(l) and l.included then
-            return
-        subject.memory[address].comment := []
-        subject.memory[address].commentIncluded := false
-
-function isSkeletonRange(area: Area): Boolean
+{ `lda #`, `ldx #` and `ldy #`: one register set to the operand. }
+export function isImmediateLoad(instruction: Instruction): Boolean
     return (
-        area.virtual
-        and not area.included
-        and (startsWith(area.arrayLabel, prefix: "untouched_") or startsWith(area.arrayLabel, prefix: "unused_"))
+        instruction.addressingMode = AddressingMode.Immediate
+        and length(instruction.registersRead) = 0
+        and length(instruction.registersWritten) = 1
     )
 
-{ Warns about the untouched_ and unused_ ranges of an --init skeleton that an instruction's
-  operand names: they are virtual, so a wrong one hides what the program uses there. }
-export procedure warnUsedSkeletonRanges(var subject: Subject)
-    var users: Map[Integer, List[String]] := [:]
-    for address := 0 to MemorySize - 1 do
-        if subject.instructionAt(address) is Some(area) then
-            let target := subject.target(area)
-            let named := (
-                target <> -1
-                and subject.bankedTarget(area) = -1
-                and not subject.operandModified(address)
-                and not (address in subject.selfModLabels)
-            )
-            if named and subject.peek(target) is Some(range) and range.isSkeletonRange() then
-                { An included label names what is really there, like a routine in the ROM. }
-                var elsewhere := false
-                if subject.memory[target].label is Some(label) then
-                    elsewhere := label.included
-                if not elsewhere then
-                    let start := range.arrayStart()
-                    if not (start in users) then
-                        users[start] := []
-                    add(var users[start], asHexWord(address))
-    var starts := for start in users do start
-    sort(var starts)
-    for start in starts do
-        if subject.peek(start) is Some(range) then
-            let list := join(users[start], separator: ", ")
-            warn(var subject, start, "{range.arrayLabel} is used by {list}")
+{ The decoded instruction that ends right before `address`. }
+export function instructionBefore(subject: Subject, address: Integer): Option[Area]
+    for size := 1 to 3 do
+        if address - size >= 0 and subject.instructionAt(address - size) is Some(area) and area.size = size then
+            return Some(area)
+    return None
+
+{ The constant an immediate load puts in `register` in the code that runs straight into
+  `address`, or -1. Looking back, an instruction that may change the register, a jsr, the end of
+  a flow, a label (code entered there) or a hidden instruction's entry gives -1, and so does a
+  load whose operand code writes. A branch that falls through leaves the register as it is. }
+export function immediateLoadBefore(subject: Subject, address: Integer, register: Register): Integer
+    while true do
+        let found := subject.instructionBefore(address)
+        if found.isNone() then
+            return -1
+        let area := found.get()
+        if area.endsFlow() then
+            return -1
+        for inside := area.address + 1 to area.address + area.size - 1 do
+            if inside in subject.facts.hiddenEntries then
+                return -1
+        let instruction := area.instruction()
+        if instruction.isImmediateLoad() and register in instruction.registersWritten then
+            return if subject.facts.operandModified(area.address) then -1 else subject.image.byteAt(area.address + 1)
+        let changes := register in instruction.registersWritten or instruction.opcode = Opcode.JSR
+        if changes or subject.memory[area.address].label.isSome() then
+            return -1
+        address := area.address
+    return -1
+
+{ An untouched_ or unused_ range of the .flo file's own, as --init writes them. }
+export function isSkeletonRange(area: Area): Boolean
+    return (
+        area.isVirtual()
+        and area.origin.isOwn()
+        and (startsWith(area.arrayLabel, prefix: "untouched_") or startsWith(area.arrayLabel, prefix: "unused_"))
+    )

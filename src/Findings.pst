@@ -1,0 +1,53 @@
+unit Findings
+
+{ What the passes after the annotations find out about the program: derived from the model,
+  read by the later passes and the writers. }
+
+type
+    { What a refers line names an instruction's operand by. }
+    export ResolvedRefers = record
+        export name: String
+        { The address the name stands for: its label's, or the operand's for a name of its
+          own. }
+        export labelAddress: Integer
+
+    export Facts = record
+        { The zero-page pairs used through `(zp), y` or `(zp, x)` that no .flo line of the
+          file's own declares: addresses for the address setups, listed in the map. }
+        export zeroPagePointers: List[Integer] := []
+        { The parameter names of the inline data after each jsr a parameter list declared it
+          for, by the jsr's address. }
+        export callParameters: Map[Integer, List[String]] := [:]
+        { The instructions hidden in the operand bytes of another one, like a BIT skip's,
+          traced but printed only as a label. }
+        export hiddenEntries: Set[Integer] := []
+        { The jsr each call with inline data returns from, by the address it returns to,
+          after the data. }
+        export callsByReturnAddress: Map[Integer, Integer] := [:]
+        { The address an address setup builds, by the address of the immediate load of its low
+          byte, and of its high byte. }
+        export lowByteSetups: Map[Integer, Integer] := [:]
+        export highByteSetups: Map[Integer, Integer] := [:]
+        { The banked targets a jsr, jmp, branch or rta goes to. }
+        export usedBanked: Set[Integer] := []
+        { The instructions that write or modify an instruction's operand, by the address of the
+          instruction they change, sorted. }
+        export operandWriters: Map[Integer, List[Integer]] := [:]
+        { The resolved refers lines, by the instruction's address; both immediates of an
+          address setup. }
+        export refers: Map[Integer, ResolvedRefers] := [:]
+        { The names refers lines bring in, which name no label, with the address each
+          defines. }
+        export refersDefines: Map[String, Integer] := [:]
+        { The code that starts a routine: the first bytes of the instructions, hidden ones too,
+          whose label starts a routine. The cross-references name a referrer by it, the map
+          splits code at it and the C writer starts its functions there. }
+        export routineStarts: Set[Integer] := []
+        { The labels printed as `label:` that aren't cheap local, by address: each starts the
+          64tass scope of the cheap local labels after it. }
+        export scopeStarts: List[Integer] := []
+
+{ Whether another instruction writes the operand of the one at the address, so that it names
+  nothing. }
+export function operandModified(facts: Facts, address: Integer): Boolean
+    return address in facts.operandWriters

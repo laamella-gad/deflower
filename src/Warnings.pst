@@ -1,0 +1,96 @@
+unit Warnings
+
+{ The errors, warnings and hints a run collects. An error stops the run's output; a warning
+  doesn't. }
+
+uses Hex, Strings
+
+type
+    { The target a suspect flow goes to. Flows from several places into the same target and
+      kind of memory print as one line. }
+    export FlowTarget = record
+        export address: Integer
+        { What is there, like "data". }
+        export into: String
+
+    export Warning = record
+        export address: Integer
+        export text: String
+        export target: Option[FlowTarget] := None
+        { The target as the warning names it: "$0250 (l0250)". }
+        export targetText: String := ""
+        { How the flow gets there: a mnemonic, "fall through", "return" or "rta". }
+        export flow: String := ""
+
+    { A line to paste, and the address it is about. }
+    export Hint = record
+        export address: Integer
+        export text: String
+
+    export Diagnostics = record
+        export errors: List[String] := []
+        export warnings: List[Warning] := []
+        export hints: List[Hint] := []
+
+export procedure warn(var diagnostics: Diagnostics, address: Integer, text: String)
+    add(var diagnostics.warnings, Warning(address: address, text: text))
+
+{ A warning about a flow from `address` into memory that isn't code: `into` says what, `flow`
+  how it gets there. }
+export procedure warnFlowInto(
+    var diagnostics: Diagnostics,
+    address: Integer,
+    text: String,
+    target: Integer,
+    targetText: String,
+    into: String,
+    flow: String,
+)
+    let flowTarget := FlowTarget(address: target, into: into)
+    add(
+        var diagnostics.warnings,
+        Warning(address: address, text: text, target: Some(flowTarget), targetText: targetText, flow: flow),
+    )
+
+{ The warnings to print, sorted by address. }
+export function warningLines(warnings: List[Warning]): List[String]
+    var groups: Map[FlowTarget, List[Warning]] := [:]
+    for warning in warnings do
+        if warning.target is Some(target) then
+            if not (target in groups) then
+                groups[target] := []
+            add(var groups[target], warning)
+    var found: List[Hint] := []
+    for warning in warnings do
+        var grouped := false
+        if warning.target is Some(target) then
+            grouped := length(groups[target]) > 1
+        if not grouped then
+            let text := "warning: {asHexWord(warning.address)}: {warning.text}"
+            add(var found, Hint(address: warning.address, text: text))
+    for target, members in groups do
+        if length(members) > 1 then
+            add(var found, Hint(address: target.address, text: groupLine(target, members)))
+    sort(var found, key: line => line.address)
+    var lines: List[String] := []
+    for line in found do
+        if not (line.text in lines) then
+            add(var lines, line.text)
+    return lines
+
+{ One line for several flows into one target, by how they get there. }
+function groupLine(target: FlowTarget, members: List[Warning]): String
+    { The text of the flow found first. }
+    let targetText := members[0].targetText
+    sort(var members, key: member => member.address)
+    var sites: Map[String, List[String]] := [:]
+    var count := 0
+    for member in members do
+        if not (member.flow in sites) then
+            sites[member.flow] := []
+        let site := asHexWord(member.address)
+        if not (site in sites[member.flow]) then
+            add(var sites[member.flow], site)
+            inc(var count)
+    let flows := for flow, places in sites do "{flow} {join(places, separator: ", ")}"
+    return ("warning: {targetText}: {count} flows go into {target.into}: {join(flows, separator: "; ")}")

@@ -1,0 +1,58 @@
+unit FloLines
+
+{ A .flo file's runs and annotation lines as parsed, before they are applied to a Subject
+  (`Annotators`). }
+
+uses Subjects
+
+type
+    { One annotation line of a .flo file. }
+    export Annotation = record
+        export address: Integer
+        { The exclusive end of a range, or -1. }
+        export addressEnd: Integer := -1
+        { A code line, which has no data type. }
+        export code: Boolean := false
+        export dataType: DataType := DataType.Unknown
+        export virtual: Boolean := false
+        { The number of elements, unless there is an end. }
+        export amount: Integer := 1
+        { Whether the line gives a size: a number, `until` or `lengthbyte`. }
+        export sized: Boolean := false
+        export terminator: Integer := -1
+        export lengthByte: Boolean := false
+        { "" for none. }
+        export name: String := ""
+        { The comment lines above the line, then the one after it. }
+        export comment: List[String] := []
+        { The file's own line, or an included file's, which is weak (`wins`). }
+        export origin: Origin := OwnOrigin
+        { "" for none. }
+        export exportFile: String := ""
+        { What a code line with a parameter list or `noreturn` says. }
+        export routine: Option[Routine] := None
+        { Names a flow target in memory banked in over the RAM. }
+        export banked: Boolean := false
+        { The name the operand of the instruction at the address refers to. }
+        export refers: Boolean := false
+
+    { A file to load, with its options; -1 for one not given. }
+    export ImageFile = record
+        { Relative to the .flo file's directory, unless absolute. }
+        export name: String
+        { The bank of a .crt to load. }
+        export bank: Integer := -1
+        { `at`: where it loads; a .prg's or a .crt chip's own address otherwise. }
+        export address: Integer := -1
+        { The part to load, the end exclusive: a .prg's addresses, a .bin's or a .crt bank's
+          offsets, or a snapshot's 24-bit addresses. }
+        export first: Integer := -1
+        export last: Integer := -1
+        { What is wrong with the part as written, or "". }
+        export problem: String := ""
+
+    { One `deflower` line and the lines that belong to it. }
+    export DeflowerRun = record
+        export image: ImageFile
+        export loads: List[ImageFile]
+        export annotations: List[Annotation]

@@ -7,18 +7,19 @@ uses (LindeboomParser from "lindeboomRuntime")
 
 type
     export FloTokenKind = (
-        EOF, Deflower, Load, Include, RBrace, At, Virtual, Banked, Selfmod, Noreturn, Export,
+        EOF, Deflower, Load, Include, RBrace, Bank, At, Virtual, Banked, Refers, Noreturn, Export,
         LBrace, Minus, LBracket, RBracket, Screencode, Ascii, Byte, Word, Long, Dword, Addr, Rta,
         Sbyte, Sword, Slong, Sdword, Code, Until, Lengthbyte, Star, Plus, LParen, Comma, RParen,
-        HEX, INT, ID, COMMENT, NL, WS
+        HEX, INT, ID, FILE, PATH, STRING, COMMENT, NL, WS
     )
     export FloNodeKind = (
-        Token, Error, File, Blank, Deflower, Load, Include, EndBlock, Line, Image, Annotation, Name,
-        Place, Number, DataType, TypeName, Until, LengthByte, Count, Parameters, Parameter
+        Token, Error, File, Blank, Deflower, Load, Include, EndBlock, Line, Image, FileName,
+        ExportName, Annotation, Name, Place, Number, DataType, TypeName, Until, LengthByte, Count,
+        Parameters, Parameter
     )
     export FloLabel = (
-        Unlabelled, File, Part, Size, Address, At, Type, Label, ExportFile, Start, End, Terminator,
-        Op
+        Unlabelled, File, Bank, Part, Size, Address, At, Type, Label, ExportFile, Start, End,
+        Terminator, Op
     )
     export FloNode = ParseNode[FloNodeKind, FloLabel, FloTokenKind]
 
@@ -27,19 +28,20 @@ const
     export FloNames = TreeNames(
         nodes: [
             "token", "error", "file", "blank", "deflower", "load", "include", "endBlock", "line",
-            "image", "annotation", "name", "place", "number", "dataType", "typeName", "until",
-            "lengthByte", "count", "parameters", "parameter"
+            "image", "fileName", "exportName", "annotation", "name", "place", "number", "dataType",
+            "typeName", "until", "lengthByte", "count", "parameters", "parameter"
         ],
         labels: [
-            "", "file", "part", "size", "address", "at", "type", "label", "exportFile", "start",
-            "end", "terminator", "op"
+            "", "file", "bank", "part", "size", "address", "at", "type", "label", "exportFile",
+            "start", "end", "terminator", "op"
         ],
         tokens: [
-            "EOF", "'deflower'", "'load'", "'include'", "'}'", "'at'", "'virtual'", "'banked'",
-            "'selfmod'", "'noreturn'", "'export'", "'\{'", "'-'", "'['", "']'", "'screencode'",
-            "'ascii'", "'byte'", "'word'", "'long'", "'dword'", "'addr'", "'rta'", "'sbyte'",
-            "'sword'", "'slong'", "'sdword'", "'code'", "'until'", "'lengthbyte'", "'*'", "'+'",
-            "'('", "','", "')'", "HEX", "INT", "ID", "COMMENT", "NL", "WS"
+            "EOF", "'deflower'", "'load'", "'include'", "'}'", "'bank'", "'at'", "'virtual'",
+            "'banked'", "'refers'", "'noreturn'", "'export'", "'\{'", "'-'", "'['", "']'",
+            "'screencode'", "'ascii'", "'byte'", "'word'", "'long'", "'dword'", "'addr'", "'rta'",
+            "'sbyte'", "'sword'", "'slong'", "'sdword'", "'code'", "'until'", "'lengthbyte'", "'*'",
+            "'+'", "'('", "','", "')'", "HEX", "INT", "ID", "FILE", "PATH", "STRING", "COMMENT",
+            "NL", "WS"
         ],
     )
 
@@ -49,6 +51,9 @@ export function treeText(n: FloNode): String
 
 export function file(n: FloNode): FloNode
     return theSon(n, FloLabel.File)
+
+export function bank(n: FloNode): Option[FloNode]
+    return son(n, FloLabel.Bank)
 
 export function part(n: FloNode): Option[FloNode]
     return son(n, FloLabel.Part)

@@ -46,9 +46,11 @@ warning: $c023: jsr $0111 (l0111) goes into memory the image doesn't load
 warning: $c026: jsr $0270 (l0270) goes into memory the image doesn't load
 hint: $c002 copies $c02a-$c02e to $0111-$0115: load test.prg $c02a-$c02e at $0111
 hint: $c00d copies $c02e-$c032 to $0270-$0274: load test.prg $c02e-$c032 at $0270
-Writing out/test.asm
-Writing out/test.map
-Verify out/test.asm: 51 bytes emitted, 0 differ, 0 virtual, 0 gaps
+Writing test_out/test.asm
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 51 bytes emitted, 0 differ, 0 virtual, 0 gaps
+  code 42, text 0, typed data 0, plain bytes 9, auto labels 6
 ~~~
 ; called by: entry
 ; written by: entry
@@ -95,7 +97,15 @@ block_b:
 		.byte	$ee, $21, $d0, $60, $00
 ~~~
 --- test.map
+$0111-$0115 indexed by $c005 with y $00-$03, 4 bytes
+$0111 auto l0111 (called by: entry; written by: entry)
+$0270 auto l0270 (called by: entry; written by: entry)
+$0400-$0402 indexed by $c01d with y $00-$01, 2 bytes
 $c000-$c02a code entry
 $c02a-$c02e byte[4] block_a
 $c02e-$c033 byte[5] block_b
+--- test.vs
+al C:c000 .entry
+al C:c02a .block_a
+al C:c02e .block_b
 vvv

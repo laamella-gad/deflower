@@ -2,14 +2,16 @@
 c128_snap/c128_snap_bank1.flo
 ^^^
 warning: $1300: untouched_1300 is used by $ff42
-Writing out/c128_snap.asm
-Writing out/c128_snap.map
-Verify out/c128_snap.asm: 60 bytes emitted, 0 differ, 60821 virtual, 5 gaps
-gap $0100-$0314
-gap $031a-$1300
-gap $fee5-$ff05
-gap $ff33-$ff3d
-gap $fff5-$10000
+Writing c128_snap_bank1_out/c128_snap.asm
+Writing c128_snap_bank1_out/c128_snap.map
+Writing c128_snap_bank1_out/c128_snap.vs
+Verify c128_snap_bank1_out/c128_snap.asm: 60 bytes emitted, 0 differ, 60821 virtual, 5 gaps
+  code 54, text 0, typed data 6, plain bytes 0, auto labels 8
+gap $0100-$0314 ; read by $ff26 (lda $0105, x)
+gap $031a-$1300 ; after addr a0318; no references
+gap $fee5-$ff05 ; after byte untouched_1300; read by $ff0b (lda $ff00), written by $ff11 (sta $ff00), read by $ff1c (lda $ff00) and 2 more
+gap $ff33-$ff3d ; after jmp ($0314) at $ff30; decodes to 8 instructions up to rti at $ff3c; no references
+gap $fff5-$10000 ; after byte untouched_ff45; no references
 ~~~
 
 *=$0314
@@ -84,8 +86,11 @@ untouched_ff45:
 ~~~
 --- c128_snap.map
 $0100-$0314 gap
+$0314 auto a0314 (read by: hardware_irq)
 $0314-$0316 addr a0314
+$0316 auto a0316 (read by: hardware_irq)
 $0316-$0318 addr a0316
+$0318 auto a0318 (read by: hardware_nmi)
 $0318-$031a addr a0318
 $031a-$1300 gap
 $1300-$fee5 virtual byte[60389] untouched_1300
@@ -96,4 +101,10 @@ $ff33-$ff3d gap
 $ff3d-$ff45 code reset
 $ff45-$fff5 virtual byte[176] untouched_ff45
 $fff5-$10000 gap
+--- c128_snap.vs
+al C:1300 .untouched_1300
+al C:ff05 .hardware_nmi
+al C:ff17 .hardware_irq
+al C:ff3d .reset
+al C:ff45 .untouched_ff45
 vvv
