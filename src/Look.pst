@@ -132,14 +132,14 @@ function dump(s: Search): List[String]
 function text(characters: List[Char]): String
     return join(for c in characters do "{c}")
 
-function vicModule(path: String): Result[VicII, String]
+function vicModule(path: Path): Result[VicII, String]
     let snapshot := try readSnapshot(path)
     if snapshot.vic() is Some(vic) then
         return Ok(vic)
     return Err("{path} has no VIC-II module, or one of another version than 1.3")
 
 { The 64 VIC registers of a snapshot, 16 a line. }
-function dumpRegisters(path: String): Result[List[String], String]
+function dumpRegisters(path: Path): Result[List[String], String]
     let vic := try vicModule(path)
     var lines: List[String] := []
     for line := 0 to 3 do
@@ -149,7 +149,7 @@ function dumpRegisters(path: String): Result[List[String], String]
     return Ok(lines)
 
 { The colour RAM of a snapshot: a line of 40 digits, the low nibbles, for each screen row. }
-function dumpColourRam(path: String): Result[List[String], String]
+function dumpColourRam(path: Path): Result[List[String], String]
     let vic := try vicModule(path)
     if length(vic.colourRam) = 0 then
         return Err("{path} has no colour RAM in its VIC-II module")
@@ -359,7 +359,7 @@ function inOtherBank(word: String): Boolean
   sizing it, "at". A place is the part when a type or "at" follows it, when it is in another
   bank, or with `alone` when nothing else may follow; else it is the tool's own range. }
 export function takeImage(
-    path: String,
+    path: Path,
     arguments: List[String],
     alone: Boolean := false,
 ): Result[ImageArguments, String]
@@ -371,7 +371,7 @@ export function takeImage(
             taken := if count > 1 and isType(arguments[1]) then 2 else 1
     if count >= taken + 2 and arguments[taken] = "at" then
         inc(var taken, 2)
-    let words := concat([baseName(path)], for i := 0 to taken - 1 do arguments[i])
+    let words := concat([name(path)], for i := 0 to taken - 1 do arguments[i])
     let image := try readImageText(join(words, separator: " "))
     return Ok(ImageArguments(image: image, rest: for i := taken to count - 1 do arguments[i]))
 
@@ -389,7 +389,7 @@ function takeOption(var arguments: List[String], keyword: String): String
   or a bad file. }
 export function look(
     flag: String,
-    path: String,
+    path: Path,
     arguments: List[String],
 ): Result[List[String], String]
     let taken := try takeImage(path, arguments)

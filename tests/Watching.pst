@@ -13,29 +13,29 @@ const
     Flo = "deflower test.prg\ninclude labels.flo\n$c000 code start\n"
 
 { Writes the file with a modification time later than any it had. }
-procedure change(directory: String, name: String, text: String)
+procedure change(directory: Path, name: String, text: String)
     _ := wait([after(20)])
-    assert writeText(joinPath(directory, name), text: text).isOk()
+    assert writeText(resolved(directory, name), text: text).isOk()
 
-procedure changeProgram(directory: String, value: Byte)
+procedure changeProgram(directory: Path, value: Byte)
     _ := wait([after(20)])
     let data: List[Byte] := [$00, $C0, $A9, value, $60]
-    assert writeBytesTo(joinPath(directory, "test.prg"), data).isOk()
+    assert writeBytesTo(resolved(directory, "test.prg"), data).isOk()
 
 { A directory with a .flo file, a file it includes and a program: lda #$01, rts at $c000. }
-function setUp(): String
+function setUp(): Path
     let directory := tempDir().get()
     changeProgram(directory, 1)
     change(directory, name: "labels.flo", text: "$c001 virtual byte unused\n")
     change(directory, name: "test.flo", text: Flo)
     return directory
 
-function written(directory: String): String
-    return readText(joinPath(directory, "out/test.asm")).get()
+function written(directory: Path): String
+    return readText(resolved(directory, "out/test.asm")).get()
 
 test "a change to the .flo file brings a new run"
     let directory := setUp()
-    var w := watcher(joinPath(directory, "test.flo"), false)
+    var w := watcher(resolved(directory, "test.flo"), false)
     assert runOnce(var w) = Outcome.Fine
     assert find(written(directory), sub: "start").isSome()
     assert not w.changed()
@@ -48,7 +48,7 @@ test "a change to the .flo file brings a new run"
 
 test "included files and binaries are watched"
     let directory := setUp()
-    var w := watcher(joinPath(directory, "test.flo"), false)
+    var w := watcher(resolved(directory, "test.flo"), false)
     assert runOnce(var w) = Outcome.Fine
     change(directory, name: "labels.flo", text: "$c002 virtual byte unused\n")
     assert w.changed()
@@ -61,7 +61,7 @@ test "included files and binaries are watched"
 
 test "a run with errors leaves out/ as it was"
     let directory := setUp()
-    var w := watcher(joinPath(directory, "test.flo"), false)
+    var w := watcher(resolved(directory, "test.flo"), false)
     assert runOnce(var w) = Outcome.Fine
     let before := written(directory)
     change(directory, name: "test.flo", text: "{Flo}$c001 byte start\n")
@@ -77,8 +77,8 @@ test "a run with errors leaves out/ as it was"
 
 test "a missing binary fails the run, and its appearing brings a new one"
     let directory := setUp()
-    assert removeFile(joinPath(directory, "test.prg")).isOk()
-    var w := watcher(joinPath(directory, "test.flo"), false)
+    assert removeFile(resolved(directory, "test.prg")).isOk()
+    var w := watcher(resolved(directory, "test.flo"), false)
     assert runOnce(var w) = Outcome.Failed
     changeProgram(directory, 1)
     assert w.changed()
@@ -88,13 +88,13 @@ test "a missing binary fails the run, and its appearing brings a new one"
 test "verify reports the bytes that differ and the gaps"
     let directory := setUp()
     let data: List[Byte] := [$00, $C0, $A9, $01, $60, $FF]
-    assert writeBytesTo(joinPath(directory, "test.prg"), data).isOk()
+    assert writeBytesTo(resolved(directory, "test.prg"), data).isOk()
     change(directory, name: "test.flo", text: "deflower test.prg\n")
-    var files: List[String] := []
-    let subjects := configure(joinPath(directory, "test.flo"), var files).get()
+    var files: List[Path] := []
+    let subjects := configure(resolved(directory, "test.flo"), var files).get()
     let source := "*=$c000\n\t\tlda #$02\n\t\trts\n*=$c004\n\t\t.byte $00\n"
     change(directory, name: "test.asm", text: source)
-    let report := verify(subjects[0], joinPath(directory, "test.asm"), name: "test.asm")
+    let report := verify(subjects[0], resolved(directory, "test.asm"), name: "test.asm")
     assert not report.fine
     assert report.lines = [
         "Verify test.asm: 4 bytes emitted, 2 differ, 0 virtual, 1 gap",

@@ -20,19 +20,19 @@ type
 
 { The file's name without its extension. }
 function outputName(image: ImageFile): String
-    let name := stem(image.name)
-    return if name = "" then baseName(image.name) else name
+    let file := path(image.name)
+    return if stem(file) = "" then name(file) else stem(file)
 
 { Loads the run's file, then its load lines' files on top, each winning where it overlaps the
   earlier ones. }
 function loadFiles(
     var subject: Subject,
     run: DeflowerRun,
-    directory: String,
-    var files: List[String],
+    directory: Path,
+    var files: List[Path],
 ): Result[Done, String]
     for image in concat([run.image], run.loads) do
-        let path := joinPath(directory, image.name)
+        let path := resolved(directory, image.name)
         if not (path in files) then
             add(var files, path)
         _ := try loadImage(var subject, path, image)
@@ -76,12 +76,12 @@ procedure shareLabels(var subjects: List[Subject])
 
 { The subjects of the .flo file. Adds the paths of the files they are made from, besides the
   .flo file itself, to `files`, as far as it gets when it fails. }
-export function configure(path: String, var files: List[String]): Result[List[Subject], String]
+export function configure(path: Path, var files: List[Path]): Result[List[Subject], String]
     var subjects: List[Subject] := []
     let runs := try readFlo(path, var files)
     for run in runs do
         var subject := subject("{outputName(run.image)}.asm")
-        _ := try loadFiles(var subject, run, dirName(path), var files)
+        _ := try loadFiles(var subject, run, parent(path), var files)
         var annotations := run.annotations
         sort(var annotations, key: order)
         for annotation in annotations do
@@ -100,25 +100,25 @@ procedure analyse(var subject: Subject)
     dropUnusedIncludes(var subject)
     reportDuplicateLabels(var subject)
 
-function writeOutput(directory: String, name: String, data: List[Byte]): Result[Done, String]
-    writeln("Writing {joinPath("out", name)}")
-    return writeBytesTo(joinPath(directory, name), data)
+function writeOutput(directory: Path, name: String, data: List[Byte]): Result[Done, String]
+    writeln("Writing out/{name}")
+    return writeBytesTo(resolved(directory, name), data)
 
 { Writes the .asm, the exported binaries and the .map. }
-function write(subject: Subject, directory: String): Result[Done, String]
+function write(subject: Subject, directory: Path): Result[Done, String]
     let name := subject.outputFileName
     _ := try writeOutput(directory, name: name, data: bytes(writeAssembly(subject)))
     for region in subject.exports do
         _ := try writeOutput(directory, name: region.fileName, data: subject.bytesOf(region))
     let map := join(for line in mapLines(subject) do "{line}\n")
-    return writeOutput(directory, name: withExtension(name, ext: ".map"), data: bytes(map))
+    return writeOutput(directory, name: "{stem(path(name))}.map", data: bytes(map))
 
 { `run`, or the problem that stopped it. }
 function tryRun(
-    path: String,
+    path: Path,
     verifying: Boolean,
     keepOnError: Boolean,
-    var files: List[String],
+    var files: List[Path],
 ): Result[Outcome, String]
     var subjects := try configure(path, var files)
     if length(subjects) = 0 then
@@ -128,7 +128,7 @@ function tryRun(
         analyse(var subjects[i])
         failed := failed or length(subjects[i].errors) > 0
     let writing := not (keepOnError and failed)
-    let directory := joinPath(dirName(path), "out")
+    let directory := resolved(parent(path), "out")
     { Once for all runs, so that one doesn't delete another's output. }
     if writing then
         if fileInfo(directory).isOk() then
@@ -147,8 +147,8 @@ function tryRun(
         else if writing then
             _ := try write(subject, directory)
             if verifying then
-                let name := joinPath("out", subject.outputFileName)
-                let asmFile := joinPath(directory, subject.outputFileName)
+                let name := "out/{subject.outputFileName}"
+                let asmFile := resolved(directory, subject.outputFileName)
                 let report := verify(subject, asmFile, name: name)
                 for line in report.lines do
                     writeln(line)
@@ -160,10 +160,10 @@ function tryRun(
   `keepOnError`, an error in any of its runs leaves `out/` as it was, rather than only
   skipping that run's output. }
 export function run(
-    path: String,
+    path: Path,
     verifying: Boolean,
     keepOnError: Boolean,
-    var files: List[String],
+    var files: List[Path],
 ): Outcome
     case tryRun(path, verifying, keepOnError: keepOnError, files: var files) of
         Ok(outcome):

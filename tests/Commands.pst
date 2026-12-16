@@ -1,7 +1,6 @@
 unit Commands
 
-{ The command line: `--help`, the usage and the exit codes; and that the generated unit with
-  the help text and the built-in .flo files is up to date. }
+{ The command line: `--help`, the usage and the exit codes. }
 
 uses Command from "../src", Disk from "../src", Files, Paths, Processes, Strings
 
@@ -17,9 +16,9 @@ const
 { What the built program prints. }
 function printed(args: List[String]): Printed
     let directory := tempDir().get()
-    let output := joinPath(directory, "output")
-    let errors := joinPath(directory, "errors")
-    let status := run(Program, args, output: output, errors: errors).get()
+    let output := resolved(directory, "output")
+    let errors := resolved(directory, "errors")
+    let status := run(path(Program), args, output: Some(output), errors: Some(errors)).get()
     let result := Printed(
         status: status,
         output: lines(readText(output).get()),

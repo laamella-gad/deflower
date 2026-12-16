@@ -5,20 +5,20 @@ unit Disk
 uses Files, Paths
 
 { The text of the file; invalid UTF-8 is replaced with U+FFFD. }
-export function readText(path: String): Result[String, String]
+export function readText(path: Path): Result[String, String]
     return readAll(try open(path))
 
-export function readBytes(path: String): Result[List[Byte], String]
+export function readBytes(path: Path): Result[List[Byte], String]
     return readAllBytes(try open(path))
 
-export function writeText(path: String, text: String): Result[Done, String]
+export function writeText(path: Path, text: String): Result[Done, String]
     _ := try writeAll(try create(path), text: text)
     return Ok(Done)
 
-export function writeBytesTo(path: String, data: List[Byte]): Result[Done, String]
+export function writeBytesTo(path: Path, data: List[Byte]): Result[Done, String]
     _ := try writeBytes(try create(path), data)
     return Ok(Done)
 
 { Reads a file by its name in `directory`, `None` when it can't. }
-export function filesIn(directory: String): function(String): Option[List[Byte]]
-    return (name) => if readBytes(joinPath(directory, name)) is Ok(bytes) then bytes
+export function filesIn(directory: Path): function(String): Option[List[Byte]]
+    return (name) => if readBytes(resolved(directory, name)) is Ok(bytes) then bytes

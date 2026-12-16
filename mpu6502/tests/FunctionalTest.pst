@@ -4,14 +4,14 @@ program FunctionalTest
   It loads at $0000 and starts at $0400; it passed when the program counter reaches $3469,
   and failed where it loops on itself. }
 
-uses Env, Files, IO, Strings, Emulator from "..", OnlyMemoryBuses from "..", RunStates from ".."
+uses Env, Files, IO, Paths, Strings, Emulator from "..", OnlyMemoryBuses from "..", RunStates from ".."
 
 const
     Start = $0400
     Success = $3469
 
-function readFile(path: String): Result[List[Byte], String]
-    let file := try open(path)
+function readFile(name: Path): Result[List[Byte], String]
+    let file := try open(name)
     let bytes := try readAllBytes(file)
     _ := close(file)
     return Ok(bytes)
@@ -19,7 +19,7 @@ function readFile(path: String): Result[List[Byte], String]
 if length(args()) <> 1 then
     writeln("usage: FunctionalTest <6502_functional_test.bin>")
     halt(2)
-let bytes := readFile(args()[0])
+let bytes := readFile(path(args()[0]))
 if bytes is Err(e) then
     writeln("can't read {args()[0]}: {e}")
     halt(2)

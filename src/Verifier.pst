@@ -15,13 +15,13 @@ const
     ShownDifferences = 10
 
 { `name` is what the report calls the file. }
-export function verify(subject: Subject, asmFile: String, name: String): Report
+export function verify(subject: Subject, asmFile: Path, name: String): Report
     var segments: List[Segment] := []
     case readText(asmFile) of
         Err(e):
             return Report(lines: ["Verify {name}: doesn't reassemble: {e}"], fine: false)
         Ok(source):
-            case assemble(source, files: filesIn(dirName(asmFile))) of
+            case assemble(source, files: filesIn(parent(asmFile))) of
                 Ok(s): segments := s
                 Err(e):
                     return Report(

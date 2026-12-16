@@ -15,11 +15,11 @@ uses (
 
 type
     Tester = record
-        executable: String
+        executable: Path
         { A copy of tests/resources: a run writes into the directory of its .flo file. }
-        resources: String
+        resources: Path
         { For what one snippet needs. }
-        scratch: String
+        scratch: Path
 
     { The 64K a run loads, with -1 for what it doesn't. }
     Image = record
@@ -47,11 +47,11 @@ function after(text: String, start: Integer): String
 
 { Files for the snippets. }
 
-procedure copyTree(source: String, target: String)
+procedure copyTree(source: Path, target: Path)
     _ := must(makeDir(target))
     for name in must(listDir(source)) do
-        let from := joinPath(source, name)
-        let into := joinPath(target, name)
+        let from := resolved(source, name)
+        let into := resolved(target, name)
         if isDir(from) then
             if name <> "out" then
                 copyTree(from, target: into)
@@ -78,23 +78,23 @@ function prg(segments: List[Segment]): List[Byte]
 
 { A .prg is assembled from the text, a .bin too but without the load address; anything else is
   written as it is. }
-function writeInput(directory: String, name: String, text: String): Result[Integer, String]
-    let path := joinPath(directory, name)
+function writeInput(directory: Path, name: String, text: String): Result[Integer, String]
+    let file := resolved(directory, name)
     let isBinary := endsWith(name, suffix: ".bin")
     if isBinary or endsWith(name, suffix: ".prg") then
         let data := prg(try assemble(text))
         let skipped := if isBinary then 2 else 0
-        _ := try writeBytesTo(path, for i := skipped to length(data) - 1 do data[i])
+        _ := try writeBytesTo(file, for i := skipped to length(data) - 1 do data[i])
     else
-        _ := try writeText(path, text: text)
+        _ := try writeText(file, text: text)
     return Ok(0)
 
 { Running Deflower. }
 
 { What it prints, stdout and stderr together, when it runs in the directory. }
-function printed(t: Tester, args: List[String], directory: String): String
-    let file := joinPath(t.scratch, "printed")
-    let status := must(run(t.executable, args, output: file, dir: directory, timeout: 60000))
+function printed(t: Tester, args: List[String], directory: Path): String
+    let file := resolved(t.scratch, "printed")
+    let status := must(run(t.executable, args, output: Some(file), dir: Some(directory), timeout: 60000))
     let text := must(readText(file))
     if status < 0 or status > 2 then
         return "{text}Exit status {status}\n"
@@ -110,12 +110,12 @@ function hexDump(data: List[Byte]): String
 
 { Runs Deflower on the .flo file. The result is what it printed, the .asm files and the other
   files. }
-function runFlo(t: Tester, path: String): String
-    let directory := dirName(path)
-    let output := printed(t, ["--verify", baseName(path)], directory)
+function runFlo(t: Tester, floFile: Path): String
+    let directory := parent(floFile)
+    let output := printed(t, ["--verify", name(floFile)], directory)
     var asmNames: List[String] := []
     var otherNames: List[String] := []
-    let out := joinPath(directory, "out")
+    let out := resolved(directory, "out")
     if isDir(out) then
         for name in must(listDir(out)) do
             if endsWith(name, suffix: ".asm") then
@@ -128,10 +128,10 @@ function runFlo(t: Tester, path: String): String
     for name in asmNames do
         if length(asmNames) > 1 then
             add(var asm, "--- {name}\n")
-        add(var asm, must(readText(joinPath(out, name))))
+        add(var asm, must(readText(resolved(out, name))))
     var others: List[String] := []
     for name in otherNames do
-        let file := joinPath(out, name)
+        let file := resolved(out, name)
         add(var others, "--- {name}\n")
         if endsWith(name, suffix: ".map") then
             add(var others, must(readText(file)))
@@ -159,8 +159,8 @@ function words(line: String): List[String]
 
 { Puts what a deflower or load line loads into the memory. Read here without Deflower's
   loader, to check that too. }
-procedure load(var memory: List[Integer], directory: String, words: List[String])
-    let bytes := must(readBytes(joinPath(directory, words[1])))
+procedure load(var memory: List[Integer], directory: Path, words: List[String])
+    let bytes := must(readBytes(resolved(directory, words[1])))
     let isPrg := endsWith(words[1], suffix: ".prg")
     let base := if isPrg then Integer(bytes[0]) + Integer(bytes[1]) * 256 - 2 else 0
     var first := if isPrg then base + 2 else 0
@@ -184,34 +184,34 @@ procedure load(var memory: List[Integer], directory: String, words: List[String]
         memory[address + offset] := Integer(bytes[first - base + offset])
 
 { The images of the runs of test.flo. }
-function images(directory: String): List[Image]
+function images(directory: Path): List[Image]
     var found: List[Image] := []
-    for line in lines(must(readText(joinPath(directory, "test.flo")))) do
+    for line in lines(must(readText(resolved(directory, "test.flo")))) do
         let words := words(line)
         if length(words) < 2 then
             continue
         let last := length(found) - 1
         if words[0] = "deflower" then
             var memory := for i := 1 to $10000 do -1
-            if isFile(joinPath(directory, words[1])) then
+            if isFile(resolved(directory, words[1])) then
                 load(var memory, directory, words)
             add(
                 var found,
-                Image(asmName: "{stem(words[1])}.asm", mainFile: words[1], memory: memory),
+                Image(asmName: "{stem(path(words[1]))}.asm", mainFile: words[1], memory: memory),
             )
         else if words[0] = "load" and last >= 0 then
-            if isFile(joinPath(directory, words[1])) then
+            if isFile(resolved(directory, words[1])) then
                 load(var found[last].memory, directory, words)
     return found
 
 { What is wrong with the round trip, or "". Bytes the .asm leaves out, like memory the tracer
   never reached, aren't checked. }
-function reassemblyProblem(directory: String): String
-    let out := joinPath(directory, "out")
+function reassemblyProblem(directory: Path): String
+    let out := resolved(directory, "out")
     if not isDir(out) then
         return ""
     for image in images(directory) do
-        let asmFile := joinPath(out, image.asmName)
+        let asmFile := resolved(out, image.asmName)
         if not isFile(asmFile) then
             continue
         case assemble(must(readText(asmFile)), files: filesIn(out)) of
@@ -232,40 +232,40 @@ function reassemblyProblem(directory: String): String
 function runShort(t: Tester, parts: List[String]): Result[String, String]
     if length(parts) < 2 then
         return Err("input parts: assembly, then the .flo file")
-    let directory := joinPath(t.scratch, "short")
+    let directory := resolved(t.scratch, "short")
     if fileInfo(directory).isOk() then
         _ := try removeTree(directory)
     _ := try makeDir(directory)
     if trim(parts[0]) <> "" then
         _ := try writeInput(directory, name: "test.prg", text: parts[0])
-    _ := try writeText(joinPath(directory, "test.flo"), text: parts[1])
+    _ := try writeText(resolved(directory, "test.flo"), text: parts[1])
     for i := 2 to length(parts) - 1 do
         if not startsWith(parts[i], prefix: FileHeader) then
             return Err("extra input part doesn't start with {FileHeader}")
         let stop := find(parts[i], sub: "\n").getOr(byteLength(parts[i]))
         let name := trim(slice(parts[i], byteLength(FileHeader), stop))
         _ := try writeInput(directory, name: name, text: after(parts[i], stop + 1))
-    let output := runFlo(t, joinPath(directory, "test.flo"))
+    let output := runFlo(t, resolved(directory, "test.flo"))
     let problem := reassemblyProblem(directory)
     return if problem = "" then Ok(output) else Err(problem)
 
 { `--init` on a copy of the file on its own, as there is a .flo file next to the original.
   The skeleton it writes, or what it says is wrong. }
 function runInit(t: Tester, words: List[String]): Result[String, String]
-    let directory := joinPath(t.scratch, "init")
-    let name := baseName(words[0])
+    let directory := resolved(t.scratch, "init")
+    let name := name(path(words[0]))
     if fileInfo(directory).isOk() then
         _ := try removeTree(directory)
     _ := try makeDir(directory)
-    let source := joinPath(t.resources, words[0])
+    let source := resolved(t.resources, words[0])
     if isFile(source) then
-        _ := try writeBytesTo(joinPath(directory, name), try readBytes(source))
+        _ := try writeBytesTo(resolved(directory, name), try readBytes(source))
     let output := printed(
         t,
         concat(["--init", name], for i := 1 to length(words) - 1 do words[i]),
         directory,
     )
-    let skeleton := joinPath(directory, withExtension(name, ext: ".flo"))
+    let skeleton := resolved(directory, "{stem(path(name))}.flo")
     return if isFile(skeleton) then readText(skeleton) else Ok(output)
 
 function runSnippet(t: Tester, kind: String, input: String): Result[String, String]
@@ -277,7 +277,7 @@ function runSnippet(t: Tester, kind: String, input: String): Result[String, Stri
     let words := words(trim(input))
     case kind of
         "large":
-            return Ok(runFlo(t, joinPath(t.resources, words[0])))
+            return Ok(runFlo(t, resolved(t.resources, words[0])))
         "init":
             return runInit(t, words)
         "dump", "find", "strings":
@@ -298,13 +298,13 @@ else if length(arguments) > 0 then
 
 let scratch := must(tempDir())
 let tester := Tester(
-    executable: must(realPath(deflower)),
-    resources: joinPath(scratch, "resources"),
+    executable: must(realPath(path(deflower))),
+    resources: resolved(scratch, "resources"),
     scratch: scratch,
 )
-copyTree(Resources, target: tester.resources)
+copyTree(path(Resources), target: tester.resources)
 let tally := must(runSnippets(
-    Root,
+    path(Root),
     run: (name, input) => runSnippet(tester, split(name, separator: "/")[0], input: input),
     filter: filter,
 ))

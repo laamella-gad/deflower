@@ -7,11 +7,11 @@ uses Clock, Files, IO, Paths, Runner, Sources, Time
 
 type
     export Watcher = record
-        path: String
+        path: Path
         verifying: Boolean
         { The files to watch, the .flo file first, with their modification times when the last
           run started. }
-        stamps: Map[String, Option[Instant]]
+        stamps: Map[Path, Option[Instant]]
         runs: Integer := 0
 
 const
@@ -19,18 +19,18 @@ const
     PollInterval = 200
 
 { The modification time, or `None` for a missing file, so that it appearing is a change. }
-function stamp(file: String): Option[Instant]
+function stamp(file: Path): Option[Instant]
     if realPath(file) is Ok(path) and fileInfo(path) is Ok(info) then
         return Some(info.modified)
     return None
 
-function stampAll(stamps: Map[String, Option[Instant]]): Map[String, Option[Instant]]
-    var current: Map[String, Option[Instant]] := [:]
+function stampAll(stamps: Map[Path, Option[Instant]]): Map[Path, Option[Instant]]
+    var current: Map[Path, Option[Instant]] := [:]
     for file in stamps do
         current[file] := stamp(file)
     return current
 
-export function watcher(path: String, verifying: Boolean): Watcher
+export function watcher(path: Path, verifying: Boolean): Watcher
     return Watcher(path: path, verifying: verifying, stamps: [path: None])
 
 { Whether a watched file changed since the last run started. }
@@ -44,7 +44,7 @@ export function runOnce(var w: Watcher): Outcome
         writeln("")
     inc(var w.runs)
     let before := stampAll(w.stamps)
-    var found: List[String] := []
+    var found: List[Path] := []
     let outcome := run(w.path, w.verifying, keepOnError: true, files: var found)
     { A failed run may have stopped before it found all of its files. }
     var stamps := before
@@ -58,7 +58,7 @@ export function runOnce(var w: Watcher): Outcome
         NotVerified: "doesn't verify"
         Failed: "failed, out/ unchanged"
     let time := format(inZone(now(), systemZone().getOr(utc())), "HH:mm:ss")
-    writeln("{time} {text}, watching {baseName(w.path)}")
+    writeln("{time} {text}, watching {name(w.path)}")
     return outcome
 
 procedure pause()
@@ -75,7 +75,7 @@ procedure settle(w: Watcher)
         last := current
 
 { Runs the .flo file, then again after every change, until interrupted. }
-export procedure watch(path: String, verifying: Boolean)
+export procedure watch(path: Path, verifying: Boolean)
     var w := watcher(path, verifying)
     _ := runOnce(var w)
     while true do

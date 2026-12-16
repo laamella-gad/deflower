@@ -19,14 +19,14 @@ type
           output directory. }
         exportLines: Map[String, Integer] := [:]
         { The included files read from disk. }
-        readFiles: List[String] := []
+        readFiles: List[Path] := []
 
     { One file being read. }
     Source = record
         { What messages call it. }
         name: String
-        { "" for a built-in one. }
-        path: String
+        { None for a built-in one. }
+        path: Option[Path] := None
         { The files being read, outermost first; the first isn't included. }
         chain: List[String]
         comments: List[String] := []
@@ -98,13 +98,13 @@ function includeFile(
         let chain := join(s.chain, separator: " -> ")
         lineError(var s, line, "include cycle: {chain} -> {name}")
         return Ok(Done)
-    let local := if s.path = "" then "" else joinPath(dirName(s.path), name)
-    var source := Source(name: name, path: "", chain: concat(s.chain, [name]))
-    if local <> "" and isFile(local) then
-        if not (local in r.readFiles) then
-            add(var r.readFiles, local)
-        source.path := local
-        case readText(local) of
+    let local := if s.path is Some(own) then resolved(parent(own), name)
+    var source := Source(name: name, chain: concat(s.chain, [name]))
+    if local is Some(file) and isFile(file) then
+        if not (file in r.readFiles) then
+            add(var r.readFiles, file)
+        source.path := Some(file)
+        case readText(file) of
             Ok(text): return collectLines(var r, source, text)
             Err(e): lineError(var s, line, "can't read {name}: {e}")
     else if get(BuiltInFiles, name) is Some(text) then
@@ -301,11 +301,11 @@ function collect(var r: FloReader, var s: Source, statement: Statement): Result[
 
 { The runs of the .flo file at `path`. Adds the paths of the files it includes from disk to
   `files`, even when it fails. }
-export function readFlo(path: String, var files: List[String]): Result[List[DeflowerRun], String]
+export function readFlo(path: Path, var files: List[Path]): Result[List[DeflowerRun], String]
     var r := FloReader()
     let text := try readText(path)
-    let name := baseName(path)
-    let result := collectLines(var r, Source(name: name, path: path, chain: [name]), text)
+    let name := name(path)
+    let result := collectLines(var r, Source(name: name, path: Some(path), chain: [name]), text)
     for file in r.readFiles do
         if not (file in files) then
             add(var files, file)

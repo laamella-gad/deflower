@@ -16,7 +16,7 @@ type
         export data: List[Byte]
 
 function kind(image: ImageFile): String
-    return lowerCase(extension(image.name))
+    return lowerCase(extension(path(image.name)))
 
 export function isSnapshot(image: ImageFile): Boolean
     return image.kind() = ".vsf"
@@ -45,16 +45,16 @@ export function imageProblem(image: ImageFile, onTop: Boolean := false): String
         return "the part ${hex(image.first)}-${hex(image.last)} is empty"
     return ""
 
-function readFile(path: String): Result[List[Byte], String]
+function readFile(path: Path): Result[List[Byte], String]
     if not isFile(path) then
-        return Err("No such file: {baseName(path)}")
+        return Err("No such file: {name(path)}")
     return readBytes(path)
 
 function part(data: List[Byte], start, finish: Integer): List[Byte]
     return for i := start to finish - 1 do data[i]
 
 { The bytes a .prg or .bin file loads. }
-export function imageBlock(path: String, image: ImageFile): Result[Block, String]
+export function imageBlock(path: Path, image: ImageFile): Result[Block, String]
     let data := try readFile(path)
     let size := length(data)
     if image.kind() = ".bin" then
@@ -80,7 +80,7 @@ export function imageBlock(path: String, image: ImageFile): Result[Block, String
         data: part(data, 2 + first - load, 2 + last - load),
     ))
 
-export function readSnapshot(path: String): Result[Snapshot, String]
+export function readSnapshot(path: Path): Result[Snapshot, String]
     let snapshot := try parseSnapshot(try readFile(path))
     if not (snapshot.machine in ["C64", "C64SC", "C128"]) then
         return Err("Only C64 and C128 snapshots are supported.")
@@ -90,14 +90,14 @@ export function readSnapshot(path: String): Result[Snapshot, String]
 export function bank(image: ImageFile): Integer
     return max(image.first, 0) shr 16
 
-function snapshotBlock(path: String, image: ImageFile): Result[Block, String]
+function snapshotBlock(path: Path, image: ImageFile): Result[Block, String]
     let snapshot := try readSnapshot(path)
     let ram := try snapshot.ram(image.bank())
     let first := max(image.first, 0) and $FFFF
     let last := if image.last = -1 then MemorySize else ((image.last - 1) and $FFFF) + 1
     return Ok(Block(address: first, data: part(ram, first, last)))
 
-function block(path: String, image: ImageFile): Result[Block, String]
+function block(path: Path, image: ImageFile): Result[Block, String]
     if image.isSnapshot() then
         return snapshotBlock(path, image)
     return imageBlock(path, image)
@@ -105,7 +105,7 @@ function block(path: String, image: ImageFile): Result[Block, String]
 { Loads the file at `path`, which `image` names, into the memory. }
 export function loadImage(
     var subject: Subject,
-    path: String,
+    path: Path,
     image: ImageFile,
 ): Result[Done, String]
     let block := try block(path, image)
@@ -124,7 +124,7 @@ export function loadImage(
     return Ok(Done)
 
 { The 64K the file loads, with -1 for memory it doesn't. Bytes past $ffff are dropped. }
-export function readMemoryImage(path: String, image: ImageFile): Result[List[Integer], String]
+export function readMemoryImage(path: Path, image: ImageFile): Result[List[Integer], String]
     let problem := imageProblem(image)
     if problem <> "" then
         return Err(problem)

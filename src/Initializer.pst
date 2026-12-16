@@ -167,7 +167,7 @@ function basicStub(s: Skeleton, start: Integer): Option[BasicStub]
     return None
 
 { Facts about a program file. }
-function readProgram(var s: Skeleton, path: String, image: ImageFile): Result[Done, String]
+function readProgram(var s: Skeleton, path: Path, image: ImageFile): Result[Done, String]
     let block := try imageBlock(path, image)
     let load := block.address
     let finish := load + length(block.data)
@@ -573,7 +573,7 @@ function includes(s: Skeleton): List[String]
 { The skeleton for the file, loaded with the options of `image`, one line per element.
   `c128` is for a C128 program; a snapshot says which machine it is of. }
 export function skeleton(
-    path: String,
+    path: Path,
     image: ImageFile,
     c128: Boolean,
 ): Result[List[String], String]
@@ -595,7 +595,7 @@ export function skeleton(
 
 { Writes the skeleton as `<name>.flo` next to the file. False when that exists already. }
 export function writeSkeleton(
-    path: String,
+    path: Path,
     image: ImageFile,
     c128: Boolean,
 ): Result[Boolean, String]

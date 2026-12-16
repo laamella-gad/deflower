@@ -3,7 +3,7 @@ unit Specification
 { The 6502's instructions: per opcode its mnemonic, addressing mode, cycles and whether it is
   illegal, and the instructions by number. Also the flags, registers and vectors. }
 
-uses Files, Strings
+uses Files, Paths, Strings
 
 type
     export AddressingMode = (
@@ -441,7 +441,7 @@ export function find(opcode: Opcode): Map[AddressingMode, Instruction]
   addressing mode, illegal, cycles and special cycles, or "-" where there is none. }
 test "every opcode decodes like the Java table"
     var count := 0
-    for line in lines(readAll(open("opcodes.txt").get()).get()) do
+    for line in lines(readAll(open(path("opcodes.txt")).get()).get()) do
         let f := for part in split(line, separator: " ") do if part <> "" then part else continue
         let nr := parseInteger(f[0], base: 16).get()
         assert OpcodeName[nr] = f[1]
