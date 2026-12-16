@@ -2,7 +2,7 @@ unit Disk
 
 { Whole files at once, on `Files`. Errors are C's message after the path. }
 
-uses Files, Paths, Results
+uses Files, Paths
 
 { The text of the file; invalid UTF-8 is replaced with U+FFFD. }
 export function readText(path: String): Result[String, String]
@@ -18,26 +18,6 @@ export function writeText(path: String, text: String): Result[Done, String]
 export function writeBytesTo(path: String, data: List[Byte]): Result[Done, String]
     _ := try writeBytes(try create(path), data)
     return Ok(Done)
-
-{ Removes a directory and everything in it. One that isn't there is fine. }
-export function removeTree(path: String): Result[Done, String]
-    if fileInfo(path) is Ok(info) then
-        if info.kind = FileKind.Directory then
-            for name in try listDir(path) do
-                _ := try removeTree(joinPath(path, name))
-            _ := try removeDir(path)
-        else
-            _ := try removeFile(path)
-    return Ok(Done)
-
-test "removeTree removes nested files"
-    let dir := tempDir().get()
-    _ := makeDir("{dir}/a").get()
-    _ := writeText("{dir}/a/b.txt", text: "b").get()
-    assert readText("{dir}/a/b.txt").get() = "b"
-    _ := removeTree(dir).get()
-    assert not isDir(dir)
-    _ := removeTree(dir).get()
 
 { Reads a file by its name in `directory`, `None` when it can't. }
 export function filesIn(directory: String): function(String): Option[List[Byte]]

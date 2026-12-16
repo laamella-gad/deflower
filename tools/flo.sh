@@ -9,5 +9,5 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # Lindeboom finds its runtime next to the program.
 ln -s "$LINDEBOOM_SRC/pasthon/runtime" "$work/runtime"
-"$PST" build "$LINDEBOOM_SRC/pasthon/generator/Lindeboom.pst" --unchecked -o "$work/lindeboom-pst"
+"$PST" release "$LINDEBOOM_SRC/pasthon/generator/Lindeboom.pst" -o "$work/lindeboom-pst"
 "$work/lindeboom-pst" gen --standalone -o src/flo src/flo/flo.ldb

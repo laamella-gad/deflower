@@ -230,7 +230,8 @@ function describe(e: SyntaxError, lines: List[String]): String
     let parts := for part in PartOrder do if part in names then part else continue
     let last := length(parts) - 1
     let list := (
-        if last = 0 then parts[0] else "{join(for i := 0 to last - 1 do parts[i], separator: ", ")} or {parts[last]}"
+        if last = 0 then parts[0]
+        else "{join(for i := 0 to last - 1 do parts[i], separator: ", ")} or {parts[last]}"
     )
     let found := case FloTokenKind(e.found) of
         NL: "the end of the line"

@@ -185,7 +185,8 @@ function copyLoop(subject: Subject, loadAt: Integer): Option[CopyLoop]
                 compare := subject.byteAt(address + 1)
             BNE, BPL, JMP:
                 let back := (
-                    if instruction.opcode = Opcode.JMP then subject.wordAt(address + 1) else subject.target(area)
+                    if instruction.opcode = Opcode.JMP then subject.wordAt(address + 1)
+                    else subject.target(area)
                 )
                 if back > loadAt or target = -1 or step = 0 then
                     return None

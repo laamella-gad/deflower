@@ -436,12 +436,12 @@ export function find(opcode: Opcode): Map[AddressingMode, Instruction]
             found[instruction.addressingMode] := instruction
     return found
 
-{ Checks the table against mpu6502/opcodes.txt (tests run from the project root), which the Java mpu6502 printed: per opcode its name,
+{ Checks the table against opcodes.txt, which the Java mpu6502 printed: per opcode its name,
   addressing mode, illegal, cycles and special cycles, then the instruction's name, opcode,
   addressing mode, illegal, cycles and special cycles, or "-" where there is none. }
 test "every opcode decodes like the Java table"
     var count := 0
-    for line in lines(readAll(open("mpu6502/opcodes.txt").get()).get()) do
+    for line in lines(readAll(open("opcodes.txt").get()).get()) do
         let f := for part in split(line, separator: " ") do if part <> "" then part else continue
         let nr := parseInteger(f[0], base: 16).get()
         assert OpcodeName[nr] = f[1]

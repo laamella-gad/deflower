@@ -24,9 +24,6 @@ type
     { Gives the contents of a file that `.binary` names, or `None` when there is none. }
     export BinaryFiles = function(String): Option[List[Byte]]
 
-    { What a step of the parser gives that has nothing to tell. }
-    Done = record
-
     SourceParser = record
         assembler: Assembler
         files: BinaryFiles

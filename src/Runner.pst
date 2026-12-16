@@ -4,8 +4,8 @@ unit Runner
   writes the output. }
 
 uses (
-    Disk, Files, Finders, FloReader, FlowAnalyser, IO, Loaders, MemoryMap, Paths, ResultWriter, Results, Strings,
-    Subjects, Verifier
+    Disk, Files, Finders, FloReader, FlowAnalyser, IO, Loaders, MemoryMap, Paths, ResultWriter, Strings, Subjects,
+    Verifier
 )
 
 type
@@ -131,7 +131,8 @@ function tryRun(
     let directory := joinPath(dirName(path), "out")
     { Once for all runs, so that one doesn't delete another's output. }
     if writing then
-        _ := try removeTree(directory)
+        if fileInfo(directory).isOk() then
+            _ := try removeTree(directory)
         _ := try makeDir(directory)
     var outcome := if failed then Outcome.Failed else Outcome.Fine
     for subject in subjects do

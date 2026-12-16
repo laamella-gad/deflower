@@ -6,6 +6,6 @@ bin="$dir/bin/deflower"
 if [ ! -x "$bin" ] || [ -n "$(find "$dir/Deflower.pst" "$dir/src" "$dir/mpu6502" -name '*.pst' -newer "$bin" | head -n 1)" ]; then
     pst=${PST:-$(command -v pst || echo "$dir/../turbo_pasthon/build/pst")}
     mkdir -p "$dir/bin"
-    (cd "$dir" && "$pst" build Deflower.pst --unchecked -o "$bin") >&2 || exit 2
+    (cd "$dir" && "$pst" release Deflower.pst -o "$bin") >&2 || exit 2
 fi
 exec "$bin" "$@"

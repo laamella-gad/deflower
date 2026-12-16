@@ -1,3 +1,4 @@
+generated
 unit LindeboomPrediction
 
 { Adaptive prediction, ALL(*) as in ANTLR 4: which alternative the input ahead selects,
@@ -254,10 +255,7 @@ export function decodedNetwork(states, decisions, rules: List[Integer]): Network
             levels: readList(decisions, var at),
         )
         add(var choices, d)
-    let ranges := (
-        for i := 0 to length(rules) div 2 - 1
-        do AtnRule(start: rules[2 * i], stop: rules[2 * i + 1])
-    )
+    let ranges := (for i := 0 to length(rules) div 2 - 1 do AtnRule(start: rules[2 * i], stop: rules[2 * i + 1]))
     return network(edgeLists, choices, ranges)
 
 { ----------------------------------------------------------------------- call stacks }

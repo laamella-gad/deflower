@@ -300,12 +300,14 @@ function operandName(subject: Subject, area: Area): String
         Relative: subject.flowTarget(area)
         Immediate: (if modified then asHexByte(subject.byteAt(area.address + 1)) else subject.immediate(area))
         ZeroPage, ZeroPageX, ZeroPageY, IndX, IndY: (
-            if modified then asHexByte(value) else subject.nameFor(value, digits: 2)
+            if modified then asHexByte(value)
+            else subject.nameFor(value, digits: 2)
         )
         Indirect: (if modified then absolute(asHexWord(value), value) else subject.nameFor(value, digits: 4))
         Absolute: (if modified then absolute(asHexWord(value), value) else subject.flowTarget(area))
         AbsoluteX, AbsoluteY: (
-            if modified then absolute(asHexWord(value), value) else absolute(subject.nameFor(value, digits: 4), value)
+            if modified then absolute(asHexWord(value), value)
+            else absolute(subject.nameFor(value, digits: 4), value)
         )
 
 function instructionText(subject: Subject, area: Area): String

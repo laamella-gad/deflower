@@ -2,3 +2,4 @@
 *.iml
 out
 /bin
+mpu6502/tests/klaus

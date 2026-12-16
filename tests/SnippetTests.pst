@@ -233,7 +233,8 @@ function runShort(t: Tester, parts: List[String]): Result[String, String]
     if length(parts) < 2 then
         return Err("input parts: assembly, then the .flo file")
     let directory := joinPath(t.scratch, "short")
-    _ := try removeTree(directory)
+    if fileInfo(directory).isOk() then
+        _ := try removeTree(directory)
     _ := try makeDir(directory)
     if trim(parts[0]) <> "" then
         _ := try writeInput(directory, name: "test.prg", text: parts[0])
@@ -253,7 +254,8 @@ function runShort(t: Tester, parts: List[String]): Result[String, String]
 function runInit(t: Tester, words: List[String]): Result[String, String]
     let directory := joinPath(t.scratch, "init")
     let name := baseName(words[0])
-    _ := try removeTree(directory)
+    if fileInfo(directory).isOk() then
+        _ := try removeTree(directory)
     _ := try makeDir(directory)
     let source := joinPath(t.resources, words[0])
     if isFile(source) then

@@ -12,8 +12,8 @@ type
         errors: List[String]
 
 const
-    Source = "src"
-    Program = "bin/deflower"
+    Source = "../src"
+    Program = "../bin/deflower"
 
 { What the built program prints. }
 function printed(args: List[String]): Printed

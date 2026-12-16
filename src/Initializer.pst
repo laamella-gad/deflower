@@ -5,7 +5,7 @@ unit Initializer
   VICE's power-on pattern or only zeroes, and the includes that match the banking. }
 
 uses (
-    ByteManipulation from "../mpu6502", Disk, Files, Hex, IO, Loaders, Paths, Results, Snapshots,
+    ByteManipulation from "../mpu6502", Disk, Files, Hex, IO, Loaders, Paths, Snapshots,
     Specification from "../mpu6502", Strings, Subjects
 )
 

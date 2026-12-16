@@ -7,7 +7,7 @@ unit Grammar
 uses Disk from "../src", Env, Files, Paths, Processes, Strings
 
 const
-    Flo = "src/flo"
+    Flo = "../src/flo"
 
 { The .pst files in the directory and below, relative to it, sorted. }
 function generatedFiles(directory: String, prefix: String := ""): List[String]
@@ -22,19 +22,19 @@ function generatedFiles(directory: String, prefix: String := ""): List[String]
     return found
 
 test "the generated parser matches the grammar"
-    let lindeboom := env("LINDEBOOM_SRC").getOr("../lindeboom")
+    let lindeboom := env("LINDEBOOM_SRC").getOr("../../lindeboom")
     let generator := joinPath(lindeboom, "pasthon/generator/Lindeboom.pst")
     if isFile(generator) then
         let work := tempDir().get()
         let exe := joinPath(work, "lindeboom-pst")
         let log := joinPath(work, "log")
         let pst := env("PST").getOr(
-            if isFile("../turbo_pasthon/build/pst") then "../turbo_pasthon/build/pst" else "pst",
+            if isFile("../../turbo_pasthon/build/pst") then "../../turbo_pasthon/build/pst" else "pst",
         )
         { Lindeboom finds its runtime next to the program. }
         let runtime := realPath(joinPath(lindeboom, "pasthon/runtime")).get()
         assert run("/bin/ln", ["-s", runtime, joinPath(work, "runtime")]).get() = 0
-        assert run(pst, ["build", generator, "--unchecked", "-o", exe], output: log).get() = 0
+        assert run(pst, ["release", generator, "-o", exe], output: log).get() = 0
         let into := joinPath(work, "flo")
         let args := ["gen", "--standalone", "-o", into, joinPath(Flo, "flo.ldb")]
         assert run(exe, args, output: log).get() = 0
@@ -49,4 +49,4 @@ test "README.md shows the grammar"
     let grammar := readText(joinPath(Flo, "flo.ldb")).get()
     let start := find(grammar, sub: "grammar Flo;").get()
     let shown := slice(grammar, start, byteLength(grammar))
-    assert find(readText("README.md").get(), sub: shown).isSome()
+    assert find(readText("../README.md").get(), sub: shown).isSome()

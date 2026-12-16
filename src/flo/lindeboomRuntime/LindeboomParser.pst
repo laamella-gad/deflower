@@ -1,3 +1,4 @@
+generated
 unit LindeboomParser
 
 { Parse trees, and what the parsers Lindeboom generates have in common.

@@ -5,8 +5,8 @@ unit Loaders
   look at a file without a .flo file. }
 
 uses (
-    ByteManipulation from "../mpu6502", Disk, Files, Hex, Paths, Results, Snapshots, Specification from "../mpu6502",
-    Strings, Subjects
+    ByteManipulation from "../mpu6502", Disk, Files, Hex, Paths, Snapshots, Specification from "../mpu6502", Strings,
+    Subjects
 )
 
 type

@@ -3,7 +3,7 @@ unit FloReader
 { Reads a .flo file into its runs: one per `deflower` line, each with the annotations that
   follow it. Reads nothing but .flo files. }
 
-uses BuiltIns, Disk, Files, FloStatements, Hex, Loaders, Paths, Results, Strings, Subjects
+uses BuiltIns, Disk, Files, FloStatements, Hex, Loaders, Paths, Strings, Subjects
 
 type
     { An open block: the addresses inside are offsets from `base`. }
