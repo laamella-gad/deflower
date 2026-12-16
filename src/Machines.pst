@@ -1,0 +1,189 @@
+unit Machines
+
+{ The machine flower runs code on: a 6502 with 64K of RAM, the processor port's banking at
+  $00/$01, no ROM images, and I/O that only remembers what was written (the raster line follows
+  the cycles, no key is pressed). It records what the run did: executed, written and ROM-read
+  memory, the ROM entries called and the I/O registers read and written. }
+
+uses Buses from "../mpu6502", Emulator from "../mpu6502", RunStates from "../mpu6502", Specification from "../mpu6502"
+
+const
+    { The address a program started with SYS returns to. }
+    export SysReturn = $E146
+    { The instructions the report shows the loop of, when the run doesn't stop. }
+    RecentSize = 256
+    CyclesPerLine = 63
+    RasterLines = 312
+    { The status register's bit that always reads 1. }
+    export UnusedFlag = $20
+
+type
+    export Stop = (Until, Limit, Returned, Jammed, Unstable, Brk)
+
+    { An I/O read of one of the last instructions. }
+    IoRead = record
+        instruction: Integer
+        address: Integer
+
+    { The memory and I/O the processor sees, and what the run did with them. }
+    export C64Bus = record
+        export ram: List[Integer]
+        { $d000-$dfff as last written; colour RAM is in it. }
+        export io: List[Integer]
+        export written: List[Boolean]
+        export executed: List[Boolean]
+        export romRead: List[Boolean]
+        export ioReads: Map[Integer, Integer] := [:]
+        export ioWrites: Map[Integer, Integer] := [:]
+        { The instructions run and the cycles, as the machine last told the bus. }
+        instructions: Integer := 0
+        cycles: Integer := 0
+        recentIo: List[IoRead] := []
+
+    export Machine = record
+        export cpu: Mpu6502[C64Bus]
+        export calls: Map[Integer, Integer] := [:]
+        export instructions: Integer := 0
+        { The stack pointer after an rts to `SysReturn`, or -1. }
+        returnSp: Integer := -1
+        recentPcsRing: List[Integer]
+
+export function text(stop: Stop): String
+    return case stop of
+        Stop.Until: "reached --until"
+        Stop.Limit: "instruction limit"
+        Stop.Returned: "returned to BASIC"
+        Stop.Jammed: "jammed"
+        Stop.Unstable: "unstable illegal opcode"
+        Stop.Brk: "brk with the KERNAL banked in"
+
+{ The LORAM, HIRAM and CHAREN bits: the port's outputs, and 1 for inputs. }
+function banking(bus: C64Bus): Integer
+    return (bus.ram[1] or (not bus.ram[0])) and 7
+
+export function basicIn(bus: C64Bus): Boolean
+    return (bus.banking() and 3) = 3
+
+export function kernalIn(bus: C64Bus): Boolean
+    return (bus.banking() and 2) <> 0
+
+export function ioIn(bus: C64Bus): Boolean
+    return (bus.banking() and 3) <> 0 and (bus.banking() and 4) <> 0
+
+export function charIn(bus: C64Bus): Boolean
+    return (bus.banking() and 3) <> 0 and (bus.banking() and 4) = 0
+
+function inRom(bus: C64Bus, address: Integer): Boolean
+    return address >= $A000 and address < $C000 and bus.basicIn() or address >= $E000 and bus.kernalIn()
+
+function isIo(address: Integer): Boolean
+    return address >= $D000 and address < $E000
+
+procedure count(var counts: Map[Integer, Integer], address: Integer)
+    counts[address] := getOr(counts, address, default: 0) + 1
+
+function readIo(var bus: C64Bus, address: Integer): Integer
+    count(var bus.ioReads, address)
+    add(var bus.recentIo, IoRead(instruction: bus.instructions, address: address))
+    if length(bus.recentIo) > 2 * RecentSize then
+        bus.recentIo := for i := RecentSize to length(bus.recentIo) - 1 do bus.recentIo[i]
+    let raster := (bus.cycles div CyclesPerLine) mod RasterLines
+    return case address of
+        $D011: (bus.io[$11] and $7F) or (if raster >= $100 then $80 else 0)
+        $D012: raster and $FF
+        { No key pressed, no joystick. }
+        $DC01: $FF
+        else: bus.io[address - $D000]
+
+export function read(var bus: C64Bus, address: Integer): Integer
+    if isIo(address) then
+        if bus.ioIn() then
+            return readIo(var bus, address)
+        if bus.charIn() then
+            bus.romRead[address] := true
+    else if bus.inRom(address) then
+        bus.romRead[address] := true
+    return bus.ram[address]
+
+export procedure write(var bus: C64Bus, address: Integer, value: Integer)
+    if isIo(address) and bus.ioIn() then
+        count(var bus.ioWrites, address)
+        bus.io[address - $D000] := value
+    else
+        bus.ram[address] := value
+        bus.written[address] := true
+
+{ The byte at the address, without recording a read: I/O when it is banked in there, else the
+  RAM (the ROMs aren't run). }
+export function peek(bus: C64Bus, address: Integer): Integer
+    return if isIo(address) and bus.ioIn() then bus.io[address - $D000] else bus.ram[address]
+
+export function machine(): Machine
+    let bus := C64Bus(
+        ram: for i := 0 to $FFFF do 0,
+        io: for i := 0 to $FFF do 0,
+        written: for i := 0 to $FFFF do false,
+        executed: for i := 0 to $FFFF do false,
+        romRead: for i := 0 to $FFFF do false,
+    )
+    return Machine(cpu: mpu6502(bus), recentPcsRing: for i := 1 to RecentSize do 0)
+
+{ Starts at `address` the way SYS does: the stack holds the return to BASIC. }
+export procedure startFromSys(var m: Machine, address: Integer)
+    m.cpu.sp := $F8
+    push(var m.cpu, (SysReturn - 1) shr 8)
+    push(var m.cpu, (SysReturn - 1) and $FF)
+    m.cpu.bus.written[$1F7] := false
+    m.cpu.bus.written[$1F8] := false
+    m.returnSp := $F8
+    m.cpu.flags := UnusedFlag
+    m.cpu.pc := address
+
+{ Runs until the PC reaches one of `stops` (after at least one instruction), or `limit`
+  instructions have run, or the code can't go on. A jump into a banked-in ROM is a call: it is
+  recorded and returns at once. }
+export function run(var m: Machine, stops: List[Integer], limit: Integer): Stop
+    while true do
+        let pc := m.cpu.pc
+        if m.instructions > 0 and pc in stops then
+            return Stop.Until
+        if pc = SysReturn and m.cpu.sp = m.returnSp then
+            return Stop.Returned
+        if m.instructions >= limit then
+            return Stop.Limit
+        if m.cpu.bus.inRom(pc) then
+            count(var m.calls, pc)
+            let low := pop(var m.cpu)
+            m.cpu.pc := ((pop(var m.cpu) shl 8 or low) + 1) and $FFFF
+            inc(var m.cpu.cycles, 6)
+        else if m.cpu.bus.peek(pc) = 0 and m.cpu.bus.kernalIn() then
+            return Stop.Brk
+        else
+            let opcode := m.cpu.bus.peek(pc)
+            let size := totalBytes(AddressingModes[opcode])
+            m.cpu.bus.instructions := m.instructions
+            let cycles := m.cpu.cycles
+            m.cpu.bus.cycles := cycles + CpuCycles[opcode]
+            let state := step(var m.cpu)
+            if state <> RunState.Running then
+                { Stopped at the opcode, which didn't run. }
+                m.cpu.pc := pc
+                m.cpu.cycles := cycles
+                return if state = RunState.Jammed then Stop.Jammed else Stop.Unstable
+            for i := 0 to size - 1 do
+                m.cpu.bus.executed[(pc + i) and $FFFF] := true
+        m.recentPcsRing[m.instructions mod RecentSize] := pc
+        inc(var m.instructions)
+    return Stop.Limit
+
+{ The PCs of the last instructions, at most 256. }
+export function recentPcs(m: Machine): List[Integer]
+    return for i := max(0, m.instructions - RecentSize) to m.instructions - 1 do m.recentPcsRing[i mod RecentSize]
+
+{ The I/O registers the last 256 instructions read. }
+export function recentIoReads(m: Machine): List[Integer]
+    var found: List[Integer] := []
+    for read in m.cpu.bus.recentIo do
+        if read.instruction >= m.instructions - RecentSize and not (read.address in found) then
+            add(var found, read.address)
+    return found

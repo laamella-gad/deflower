@@ -1,5 +1,5 @@
-// Tests m6502.h's instructions (issue 0174). tests/test_m6502.nim builds it
-// with gcc and runs it in oscar64's emulator; main returns the number of
+// Tests m6502.h's instructions (issue 0174). tests/M6502Header.pst builds it
+// with gcc and runs it; main returns the number of
 // failed checks and prints the line of each.
 //
 // On oscar64 MEM is the real memory, so the tests keep to $c000-$c0ff, the

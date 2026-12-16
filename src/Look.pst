@@ -43,7 +43,7 @@ const
 { Numbers and ranges. }
 
 { A number as in a .flo file: decimal, or hex after a `$`. }
-function number(text: String): Result[Integer, String]
+export function number(text: String): Result[Integer, String]
     let isHex := startsWith(text, prefix: "$")
     let digits := if isHex then slice(text, 1, byteLength(text)) else text
     let problem := "For input string: \"{digits}\"{if isHex then " under radix 16" else ""}"

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs flower, e.g. ./flower game.prg --until '$080d'
+# Builds bin/flower first when it is missing or a source is newer. PST is the Pasthon compiler.
+dir=$(cd "$(dirname "$0")" && pwd)
+bin="$dir/bin/flower"
+if [ ! -x "$bin" ] || [ -n "$(find "$dir/Flower.pst" "$dir/src" "$dir/mpu6502" -type f -newer "$bin" | head -n 1)" ]; then
+    pst=${PST:-$(command -v pst || echo "$dir/../turbo_pasthon/build/pst")}
+    mkdir -p "$dir/bin"
+    (cd "$dir" && "$pst" release Flower.pst -o "$bin") >&2 || exit 2
+fi
+exec "$bin" "$@"

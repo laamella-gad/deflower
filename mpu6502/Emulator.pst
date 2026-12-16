@@ -211,6 +211,8 @@ procedure modify[B: Bus](var mpu: Mpu6502[B], op: Integer)
         $66, $76, $6E, $7E: result := ror(var mpu, value)
         $C6, $D6, $CE, $DE: result := decremented(var mpu, value)
         else: result := incremented(var mpu, value)
+    { The 6502 writes the value back unchanged before the result, which an I/O register sees. }
+    write(var mpu.bus, address, value: value)
     write(var mpu.bus, address, value: result)
 
 procedure bit[B: Bus](var mpu: Mpu6502[B], op: Integer)
@@ -429,6 +431,33 @@ function isFlow(op: Integer): Boolean
 
 function has(mpu: Mpu6502[OnlyMemoryBus], mask: Integer): Boolean
     return isSet(mpu.flags, mask)
+
+type
+    { A bus that lists the writes. }
+    WritesBus = record
+        memory: OnlyMemoryBus
+        writes: List[Integer] := []
+
+function read(var bus: WritesBus, address: Integer): Integer
+    return read(var bus.memory, address)
+
+procedure write(var bus: WritesBus, address: Integer, value: Integer)
+    add(var bus.writes, value)
+    write(var bus.memory, address, value: value)
+
+function peek(bus: WritesBus, address: Integer): Integer
+    return peek(bus.memory, address)
+
+test "a read-modify-write writes the old value, then the new one"
+    { INC $10 }
+    var memory := onlyMemoryBus()
+    write(var memory, $10, value: $41)
+    write(var memory, $0200, value: $E6)
+    write(var memory, $0201, value: $10)
+    var mpu := mpu6502(WritesBus(memory: memory))
+    mpu.pc := $0200
+    assert step(var mpu) = RunState.Running
+    assert mpu.bus.writes = [$41, $42]
 
 test "the registers start as in Java"
     let mpu := mpu6502(onlyMemoryBus())

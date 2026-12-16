@@ -9,13 +9,15 @@ program SnippetTests
   pst run tests/SnippetTests.pst -- TEXT                the ones with TEXT in their path }
 
 uses (
-    Disk from "../src", Env, Files, IO, Paths, Processes, Segments from "../mpu6502", Snippets,
-    SourceParser from "../mpu6502", Strings
+    Disk from "../src", Env, FloLines from "../src", Files, IO, Loaders from "../src", Paths, Processes,
+    Segments from "../mpu6502", Snippets, SourceParser from "../mpu6502", Strings
 )
 
 type
     Tester = record
         executable: Path
+        { flower, next to it. }
+        flower: Path
         { A copy of tests/resources: a run writes into the directory of its .flo file. }
         resources: Path
         { For what one snippet needs. }
@@ -426,10 +428,61 @@ function runInit(t: Tester, words: List[String]): Result[String, String]
     let skeleton := resolved(directory, "{stem(path(name))}.flo")
     return if isFile(skeleton) then readText(skeleton) else Ok(output)
 
+{ Assembles the first part into test.prg (and the `; file:` parts), runs flower in that
+  directory with the arguments of the second part (a first one with a `/` is a file in
+  tests/resources, copied in), and gives what it printed with its exit code, and the 16-byte
+  lines of the dump that differ from the memory the input loads. }
+function runFlower(t: Tester, parts: List[String]): Result[String, String]
+    if length(parts) < 2 then
+        return Err("input parts: assembly, then flower's arguments")
+    let directory := resolved(t.scratch, "flower")
+    if fileInfo(directory).isOk() then
+        _ := try removeTree(directory)
+    _ := try makeDir(directory)
+    _ := try writeInput(directory, name: "test.prg", text: parts[0])
+    for i := 2 to length(parts) - 1 do
+        if not startsWith(parts[i], prefix: FileHeader) then
+            return Err("extra input part doesn't start with {FileHeader}")
+        let stop := find(parts[i], sub: "\n").getOr(byteLength(parts[i]))
+        let name := trim(slice(parts[i], byteLength(FileHeader), stop))
+        _ := try writeInput(directory, name: name, text: after(parts[i], stop + 1))
+    var arguments := words(trim(parts[1]))
+    var input := "test.prg"
+    if length(arguments) > 0 and find(arguments[0], sub: "/").isSome() then
+        { A file in tests/resources, copied in, like a .vsf. }
+        input := name(path(arguments[0]))
+        _ := try writeBytesTo(resolved(directory, input), try readBytes(resolved(t.resources, arguments[0])))
+        arguments[0] := input
+    let file := resolved(t.scratch, "printed")
+    let status := try run(t.flower, arguments, output: Some(file), dir: Some(directory), timeout: 60000)
+    let printed := "{try readText(file)}exit {status}\n"
+    var changed: List[String] := []
+    for name in try listDir(directory) do
+        if endsWith(name, suffix: ".bin") then
+            let dump := try readBytes(resolved(directory, name))
+            var loaded := for i := 0 to $FFFF do -1
+            if input = "test.prg" then
+                load(var loaded, directory, ["deflower", "test.prg"])
+            else
+                loaded := try readMemoryImage(resolved(directory, input), ImageFile(name: input))
+            add(var changed, "--- {name}\n")
+            var line := 0
+            while line < $10000 do
+                var differs := false
+                for i := line to line + 15 do
+                    differs := differs or Integer(dump[i]) <> max(loaded[i], 0)
+                if differs then
+                    let values := for i := line to line + 15 do hexText(Integer(dump[i]), digits: 2)
+                    add(var changed, lowerCase("{hexText(line, digits: 4)}: {join(values, separator: " ")}\n"))
+                inc(var line, 16)
+    return Ok(joinExpectations([printed, join(changed)]))
+
 function runSnippet(t: Tester, kind: String, input: String): Result[String, String]
     let parts := inputParts(input)
     if kind = "short" or kind = "c" then
         return runShort(t, parts, c: kind = "c")
+    if kind = "flower" then
+        return runFlower(t, parts)
     if length(parts) <> 1 then
         return Err("input: one line")
     let words := words(trim(input))
@@ -457,8 +510,10 @@ else if length(arguments) > 0 then
     filter := arguments[0]
 
 let scratch := must(tempDir())
+let executable := must(realPath(path(deflower)))
 let tester := Tester(
-    executable: must(realPath(path(deflower))),
+    executable: executable,
+    flower: resolved(parent(executable), "flower{extension(executable)}"),
     resources: resolved(scratch, "resources"),
     scratch: scratch,
 )

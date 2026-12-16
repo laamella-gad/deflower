@@ -12,13 +12,14 @@ type
 
 const
     Program = "../bin/deflower"
+    FlowerProgram = "../bin/flower"
 
 { What the built program prints. }
-function printed(args: List[String]): Printed
+function printed(args: List[String], executable: String := Program): Printed
     let directory := tempDir().get()
     let output := resolved(directory, "output")
     let errors := resolved(directory, "errors")
-    let status := run(path(Program), args, output: Some(output), errors: Some(errors)).get()
+    let status := run(path(executable), args, output: Some(output), errors: Some(errors)).get()
     let result := Printed(
         status: status,
         output: lines(readText(output).get()),
@@ -52,3 +53,17 @@ test "bad arguments fail with 2"
     assert command(["a.flo", "b.flo"]) = 2
     assert command(["missing.flo"]) = 2
     assert command(["--dump", "missing.prg", "$0-$10"]) = 2
+
+test "flower --help prints its manual and succeeds"
+    let p := printed(["--help"], executable: FlowerProgram)
+    assert p.status = 0 and length(p.errors) = 0
+    assert startsWith(p.output[0], prefix: "Flower runs")
+
+test "flower without a file prints the usage and fails"
+    let p := printed([], executable: FlowerProgram)
+    assert p.status = 2 and p.errors[0] = "No file"
+    assert startsWith(p.errors[1], prefix: "Usage: flower <file>")
+
+test "flower rejects an unknown flag and a missing value"
+    assert printed(["game.prg", "--frobnicate", "1"], executable: FlowerProgram).status = 2
+    assert printed(["game.prg", "--until"], executable: FlowerProgram).status = 2

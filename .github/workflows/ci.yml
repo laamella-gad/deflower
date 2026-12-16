@@ -1,4 +1,4 @@
-# Builds Deflower for Linux and Windows with Turbo Pasthon's master, runs the tests on Linux,
+# Builds Deflower and flower for Linux and Windows with Turbo Pasthon's master, runs the tests on Linux,
 # checks on Windows that the Windows build gives what the Linux build gives, and publishes
 # both for a version tag (v*).
 name: ci
@@ -23,12 +23,14 @@ jobs:
           path: turbo_pasthon
       - name: Build the Pasthon compiler
         run: turbo_pasthon/scripts/bootstrap.sh
-      - name: Build Deflower for Linux and Windows
+      - name: Build Deflower and flower for Linux and Windows
         working-directory: deflower
         run: |
           mkdir -p bin
           ../turbo_pasthon/build/pst release Deflower.pst -o bin/deflower
           ../turbo_pasthon/build/pst release Deflower.pst --target windows -o bin/deflower.exe
+          ../turbo_pasthon/build/pst release Flower.pst -o bin/flower
+          ../turbo_pasthon/build/pst release Flower.pst --target windows -o bin/flower.exe
       - name: Check the formatting
         working-directory: deflower
         run: ../turbo_pasthon/build/pst fmt . -r --check
@@ -45,11 +47,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: deflower-linux-x86_64
-          path: deflower/bin/deflower
+          path: |
+            deflower/bin/deflower
+            deflower/bin/flower
       - uses: actions/upload-artifact@v4
         with:
           name: deflower-windows-x86_64
-          path: deflower/bin/deflower.exe
+          path: |
+            deflower/bin/deflower.exe
+            deflower/bin/flower.exe
       - uses: actions/upload-artifact@v4
         with:
           name: smoke-linux
@@ -73,7 +79,9 @@ jobs:
           path: smoke-linux
       - name: Help
         shell: bash
-        run: bin/deflower.exe --help
+        run: |
+          bin/deflower.exe --help
+          bin/flower.exe --help
       - name: The Windows build gives what the Linux build gives
         shell: bash
         run: |
@@ -98,10 +106,10 @@ jobs:
           path: windows
       - name: Package
         run: |
-          chmod +x linux/deflower
+          chmod +x linux/deflower linux/flower
           cp README.md linux/ && cp README.md windows/
-          tar -czf deflower-linux-x86_64.tar.gz -C linux deflower README.md
-          (cd windows && zip -q ../deflower-windows-x86_64.zip deflower.exe README.md)
+          tar -czf deflower-linux-x86_64.tar.gz -C linux deflower flower README.md
+          (cd windows && zip -q ../deflower-windows-x86_64.zip deflower.exe flower.exe README.md)
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
