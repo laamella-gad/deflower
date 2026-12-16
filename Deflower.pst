@@ -1,14 +1,5 @@
 program Deflower
 
-uses C, Command from "src", Env
+uses Command from "src", Env
 
-external "libc.so.6"
-    function onSignal(number: CInt, handler: procedure(CInt)): Pointer name "signal"
-    procedure exitNow(status: CInt) name "_exit"
-
-{ Signal 2, Ctrl-C, is how `--watch` ends, so it isn't a failure. }
-procedure interrupted(number: CInt)
-    exitNow(if number = 2 then 0 else 1)
-
-_ := onSignal(2, handler: interrupted)
 halt(command(args()))

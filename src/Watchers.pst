@@ -3,7 +3,7 @@ unit Watchers
 { Keeps running a .flo file: again whenever the .flo file, an included .flo file or a loaded
   binary changes. }
 
-uses Clock, Files, IO, Paths, Runner, Sources, Time
+uses Clock, Files, IO, Paths, Runner, Signals, Sources, Time
 
 type
     export Watcher = record
@@ -61,25 +61,29 @@ export function runOnce(var w: Watcher): Outcome
     writeln("{time} {text}, watching {name(w.path)}")
     return outcome
 
-procedure pause()
-    _ := wait([after(PollInterval)])
+{ Waits a poll interval. False when Ctrl-C came, which ends the watching. }
+function pause(stop: ref Signals.Signals): Boolean
+    return not (1 in wait([after(PollInterval), source(stop)]))
 
-{ Waits until the watched files stop changing. }
-procedure settle(w: Watcher)
+{ Waits until the watched files stop changing. False when Ctrl-C came. }
+function settle(w: Watcher, stop: ref Signals.Signals): Boolean
     var last := stampAll(w.stamps)
-    while true do
-        pause()
+    while pause(stop) do
         let current := stampAll(w.stamps)
         if current = last then
-            return
+            return true
         last := current
+    return false
 
-{ Runs the .flo file, then again after every change, until interrupted. }
-export procedure watch(path: Path, verifying: Boolean)
+{ Runs the .flo file, then again after every change, until Ctrl-C. A run that has started
+  is finished first. }
+export function watch(path: Path, verifying: Boolean): Result[Done, String]
+    let stop := try signals([Signal.Interrupt])
     var w := watcher(path, verifying)
     _ := runOnce(var w)
-    while true do
-        pause()
+    while pause(stop) do
         if w.changed() then
-            settle(w)
+            if not settle(w, stop) then
+                break
             _ := runOnce(var w)
+    return Ok(Done)

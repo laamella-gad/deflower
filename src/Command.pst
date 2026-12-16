@@ -65,7 +65,10 @@ export function command(args: List[String]): Integer
         writelnErr("No such file: {paths[0]}")
         return 2
     if watching then
-        watch(floFile, verifying)
+        if watch(floFile, verifying) is Err(e) then
+            writelnErr(e)
+            return 2
+        return 0
     var files: List[Path] := []
     let outcome := run(floFile, verifying, keepOnError: false, files: var files)
     return if outcome = Outcome.Fine then 0 else 1

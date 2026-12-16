@@ -61,7 +61,7 @@ The first 10 differences are listed. A gap is loaded memory that no area covers;
 
 ### Watching: `--watch`
 
-Does one run, then another whenever the `.flo` file, a `.flo` file it includes from disk, or a binary it loads changes, until interrupted with Ctrl-C. It waits for the files to settle, so an editor's save makes one run. A run with errors leaves all of `out/` as it was, so the last good output stays readable. Each run ends with a status line:
+Does one run, then another whenever the `.flo` file, a `.flo` file it includes from disk, or a binary it loads changes, until interrupted with Ctrl-C, which finishes a run that has started and exits with 0. It waits for the files to settle, so an editor's save makes one run. A run with errors leaves all of `out/` as it was, so the last good output stays readable. Each run ends with a status line:
 
 ```
 12:03:41 ok, watching game.flo
