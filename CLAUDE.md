@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Never commit automatically.
+Commit after every change, once its checks pass (leave out files you didn't write).
 
 Always check generated output with the snippet tests (`tests/SnippetTests.pst`).
 
