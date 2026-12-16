@@ -9,8 +9,10 @@ unit SourceParser
   - `name = value` defines a name for a value.
   - Instructions: every opcode in every addressing mode, the illegal ones too. Zero page is
     used when the operand is below $100, unless it is prefixed with `@w`.
-  - Values: `$hex`, `%binary`, decimal, `'c'` and names, combined with `+` and `-`, and
-    prefixed with `<` (low byte), `>` (high byte) or `-`.
+  - A name starting with `_` is a cheap local label, as in 64tass: visible from the last label
+    before it that isn't one up to the next.
+  - Values: `$hex`, `%binary`, decimal, `'c'`, names and `*` (the address of the line),
+    combined with `+` and `-`, and prefixed with `<` (low byte), `>` (high byte) or `-`.
   - Directives: `.byte`, `.word`, `.addr`, `.long`, `.dword`, their signed counterparts
     `.char`, `.sint`, `.lint`, `.dint`, and `.rta` (an address minus one), where `?`
     reserves a value; `.fill count[, value]`; `.text`, `.null` (adds a 0) and `.ptext` (adds
@@ -33,6 +35,11 @@ type
         lineNumber: Integer := 0
         line: List[Char]
         position: Integer := 0
+        { The last label not starting with `_`: the scope of the cheap local labels after it,
+          as in 64tass. }
+        scope: String := ""
+        { The number of `*` values so far, which name the unnamed labels they read. }
+        here: Integer := 0
 
     ModeOpcodes = Map[AddressingMode, Integer]
 
@@ -180,6 +187,11 @@ function identifier(var p: SourceParser): Result[String, String]
 procedure add(var p: SourceParser, kind: AssemblableKind)
     _ := add(var p.assembler, Assemblable(kind: kind, sourceLine: p.lineNumber))
 
+{ A cheap local name (`_loop`) is only visible up to the next label that isn't one, so it is
+  told apart by the label before it. }
+function scoped(p: SourceParser, name: String): String
+    return if startsWith(name, prefix: "_") then "{p.scope}.{name}" else name
+
 function checkNew(p: SourceParser, name: String): Result[Done, String]
     if p.assembler.isDefined(name) then
         return Err(p.failure("{name} is already defined"))
@@ -232,6 +244,12 @@ function term(var p: SourceParser): Result[Value, String]
         return Ok(Unary(operation: UnaryOperator.HighByte, operand: try term(var p)))
     if accept(var p, '-') then
         return Ok(Unary(operation: UnaryOperator.Negative, operand: try term(var p)))
+    if accept(var p, '*') then
+        { The address of the line, as in 64tass: an unnamed label there holds it. }
+        inc(var p.here)
+        let name := "*{p.here}"
+        add(var p, Label(name: Some(name)))
+        return Ok(Symbol(name: name))
     if accept(var p, '$') then
         return Ok(Constant(value: try number(var p, 16)))
     if accept(var p, '%') then
@@ -242,7 +260,8 @@ function term(var p: SourceParser): Result[Value, String]
         inc(var p.position, 3)
         return Ok(Constant(value: try encoded(p, p.line[p.position - 2])))
     if isLetter(c) or c = '_' then
-        let name := try identifier(var p)
+        let identified := try identifier(var p)
+        let name := p.scoped(identified)
         if not (name in p.references) then
             p.references[name] := p.lineNumber
         return Ok(Symbol(name: name))
@@ -520,14 +539,18 @@ function parseLine(var p: SourceParser, text: String): Result[Done, String]
         return parseDirective(var p)
     let name := try identifier(var p)
     if acceptAfterSpaces(var p, '=') then
-        _ := try p.checkNew(name)
+        let scopedName := p.scoped(name)
+        _ := try p.checkNew(scopedName)
         let value := try expression(var p)
-        add(var p, Define(name: name, value: value))
+        add(var p, Define(name: scopedName, value: value))
         return expectEnd(var p)
     let colon := accept(var p, ':')
     if colon or atLineStart and opcodesOf(name).isNone() then
-        _ := try p.checkNew(name)
-        add(var p, Label(name: Some(name)))
+        if not startsWith(name, prefix: "_") then
+            p.scope := name
+        let scopedName := p.scoped(name)
+        _ := try p.checkNew(scopedName)
+        add(var p, Label(name: Some(scopedName)))
         return statement(var p)
     return instruction(var p, name)
 
@@ -678,6 +701,58 @@ test "branch out of range"
         far:    rts
         """
     assert errorOf(source) = "line 2: branch target is 200 bytes away, out of range"
+
+test "branches wrap around $ffff, as in 64tass"
+    let low := """
+        *=$0000
+                bne $ffd7
+        """
+    assert assembleOne(low) = [$D0, $D5]
+    let high := """
+        *=$fffd
+                bne $000f
+        """
+    assert assembleOne(high) = [$D0, $10]
+
+test "the address of the line"
+    let source := """
+        *=$c000
+                lda #$00
+        operand = * + 1
+                sbc #$32
+                sta operand
+                jmp *
+                .word *, * - 2
+        """
+    assert assembleOne(source) = [$A9, $00, $E9, $32, $8D, $03, $C0, $4C, $07, $C0, $0A, $C0, $08, $C0]
+
+test "cheap local labels"
+    let source := """
+        *=$c000
+        first:
+                ldx #3
+        _loop:
+                dex
+        _x = * + 1
+                bne _loop
+                lda _x
+        second:
+        _loop:
+                bne _loop
+                jmp _later
+        _later:
+                rts
+        """
+    assert assembleOne(source) = [$A2, $03, $CA, $D0, $FD, $AD, $04, $C0, $D0, $FE, $4C, $0D, $C0, $60]
+    let unseen := """
+        *=$c000
+        first:
+        _loop:
+                nop
+        second:
+                bne _loop
+        """
+    assert errorOf(unseen) = "line 6: second._loop is not defined"
 
 test "illegal opcodes and aliases"
     let source := """

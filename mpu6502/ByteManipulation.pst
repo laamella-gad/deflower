@@ -11,6 +11,17 @@ export function toSignedByte(v: Integer): Integer
     let low := v and $FF
     return if low >= $80 then low - $100 else low
 
+{ Where a branch at `address` with this offset byte goes. The program counter wraps around
+  $ffff, as on the 6502. }
+export function branchTarget(address, offset: Integer): Integer
+    return (address + 2 + toSignedByte(offset)) and $FFFF
+
+{ The offset a branch at `address` needs to reach `target`, wrapping around $ffff as 64tass
+  does; out of range when not in -128..127. }
+export function branchDistance(address, target: Integer): Integer
+    let distance := (target - (address + 2)) and $FFFF
+    return if distance >= $8000 then distance - $10000 else distance
+
 { The word with these low and high bytes. }
 export function word(lo, hi: Integer): Integer
     return (toByte(hi) shl 8) + toByte(lo)
@@ -21,6 +32,17 @@ test "to signed byte, positive"
 test "to signed byte, negative"
     assert toSignedByte(-10) = -10
     assert toSignedByte($FFFF) = -1
+
+test "branch target wraps around $ffff"
+    assert branchTarget($C000, offset: $02) = $C004
+    assert branchTarget($0000, offset: $D5) = $FFD7
+    assert branchTarget($FFFD, offset: $10) = $000F
+
+test "branch distance wraps around $ffff"
+    assert branchDistance($C000, target: $C004) = 2
+    assert branchDistance($0000, target: $FFD7) = -43
+    assert branchDistance($FFFD, target: $000F) = $10
+    assert branchDistance($C000, target: $C0CA) = 200
 
 test "word"
     assert word($34, hi: $12) = $1234

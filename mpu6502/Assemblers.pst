@@ -3,7 +3,7 @@ unit Assemblers
 { Turns a list of assemblables (instructions, data, labels, origins) into segments of bytes.
   Values are 32-bit and wrap like a Java int. }
 
-uses Segments, Specification
+uses ByteManipulation, Segments, Specification
 
 type
     { A value, looked up when it is asked for, so it can refer to symbols defined later. }
@@ -293,7 +293,7 @@ function assembleOperation(
     else
         return Err("{where(assemblable)}the operand of {OpcodeName[opcode]} is undefined")
     if operation.relative then
-        operand := wrapped(operand - (assemblable.address.get() + 2))
+        operand := branchDistance(assemblable.address.get(), target: operand)
         if operand < -128 or operand > 127 then
             return Err("{where(assemblable)}branch target is {operand} bytes away, out of range")
     else

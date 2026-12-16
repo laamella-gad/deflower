@@ -1,0 +1,199 @@
+unit Semantics
+
+{ Checks what `Specification` says each instruction reads and writes against the emulator: run
+  from random states, an instruction changes only the registers and flags it writes, the ones
+  it doesn't read make no difference, and it accesses its operand's memory as it says. }
+
+uses Emulator from "..", FlagMask from "..", RunStates from "..", Specification from "..", Strings
+
+const
+    Code = $1000
+    Pointer = $40
+    Target = $3456
+    { The flags of the status register; B only exists on the stack. }
+    Flags = [Flag.Carry, Flag.Zero, Flag.Interrupt, Flag.Decimal, Flag.Overflow, Flag.Negative]
+
+type
+    { Memory as a map, which records every access; what it doesn't hold reads as a byte made
+      from the address and `seed`. }
+    RecordingBus = record
+        memory: Map[Integer, Integer]
+        seed: Integer
+        reads: List[Integer] := []
+        writes: List[Integer] := []
+
+    State = record
+        mpu: Mpu6502[RecordingBus]
+        { What the instruction wrote, by address. }
+        written: Map[Integer, Integer]
+
+    { xorshift: enough to pick states. }
+    Random = record
+        state: Integer
+
+function read(var bus: RecordingBus, address: Integer): Integer
+    add(var bus.reads, address)
+    return peek(bus, address)
+
+procedure write(var bus: RecordingBus, address: Integer, value: Integer)
+    add(var bus.writes, address)
+    bus.memory[address] := value
+
+function peek(bus: RecordingBus, address: Integer): Integer
+    if get(bus.memory, address) is Some(value) then
+        return value
+    return (address * 7919 + bus.seed * 31) and $FF
+
+{ A number from 0 to `limit`. }
+function next(var random: Random, limit: Integer): Integer
+    var x := random.state
+    x := (x xor (x shl 13)) and $FFFFFFFF
+    x := x xor (x shr 17)
+    x := (x xor (x shl 5)) and $FFFFFFFF
+    random.state := x
+    return x mod (limit + 1)
+
+function get(mpu: Mpu6502[RecordingBus], register: Register): Integer
+    return case register of
+        A: mpu.a
+        X: mpu.x
+        Y: mpu.y
+        S: mpu.sp
+
+procedure set(var mpu: Mpu6502[RecordingBus], register: Register, value: Integer)
+    case register of
+        A:
+            mpu.a := value
+        X:
+            mpu.x := value
+        Y:
+            mpu.y := value
+        S:
+            mpu.sp := value
+
+{ One step of the instruction from the registers in `start`, with the operand bytes pointing at
+  `Target` (through `Pointer` for an indirect mode) and memory filled from `seed`. `None` when
+  the emulator doesn't run it. }
+function run(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Integer): Option[State]
+    let base := case instruction.addressingMode of
+        AbsoluteX: Target - start.x
+        AbsoluteY: Target - start.y
+        ZeroPageX, IndX: (Pointer - start.x) and $FF
+        ZeroPageY: (Pointer - start.y) and $FF
+        ZeroPage, IndY: Pointer
+        Immediate: seed
+        else: Target
+    let indirect := if instruction.addressingMode = AddressingMode.IndY then Target - start.y else Target
+    var memory: Map[Integer, Integer] := [
+        Code: instruction.nr,
+        Code + 1: base and $FF,
+        Code + 2: (base shr 8) and $FF,
+        Pointer: indirect and $FF,
+        Pointer + 1: (indirect shr 8) and $FF,
+    ]
+    var mpu := start
+    mpu.bus := RecordingBus(memory: memory, seed: seed)
+    mpu.pc := Code
+    if step(var mpu) <> RunState.Running then
+        return None
+    var written := mpu.bus.memory
+    for address in [Code, Code + 1, Code + 2, Pointer, Pointer + 1] do
+        if not (address in mpu.bus.writes) then
+            remove(var written, address)
+    return Some(State(mpu: mpu, written: written))
+
+function randomMpu(var random: Random): Mpu6502[RecordingBus]
+    var mpu := mpu6502(RecordingBus(memory: [:], seed: 0))
+    mpu.a := next(var random, 255)
+    mpu.x := next(var random, 255)
+    mpu.y := next(var random, 255)
+    mpu.sp := next(var random, 255)
+    mpu.flags := (next(var random, 255) or $20) and not FlagMask.Break
+    return mpu
+
+function flagOf(mpu: Mpu6502[RecordingBus], flag: Flag): Integer
+    return mpu.flags and mask(flag)
+
+{ The memory the operand of an instruction in this mode addresses, or -1. }
+function effectiveAddress(mode: AddressingMode): Integer
+    return case mode of
+        ZeroPage, ZeroPageX, ZeroPageY: Pointer
+        Absolute, AbsoluteX, AbsoluteY, IndX, IndY: Target
+        else: -1
+
+{ Checks one instruction from one state; the result is what is wrong, or "". }
+function check(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Integer, var random: Random): String
+    let ran := run(instruction, start, seed)
+    if ran.isNone() then
+        return ""
+    let after := ran.get()
+    for register in Register do
+        if not (register in instruction.registersWritten) and get(after.mpu, register) <> get(start, register) then
+            return "changes {register}"
+    for flag in Flags do
+        if not (flag in instruction.flagsWritten) and flagOf(after.mpu, flag) <> flagOf(start, flag) then
+            return "changes {flag}"
+    let effective := effectiveAddress(instruction.addressingMode)
+    { The emulator skips the operand of a NOP that has one, where the 6502 reads it. }
+    let skipped := instruction.opcode = Opcode.NOP
+    if skipped then
+        pass
+    else if effective <> -1 and instruction.opcode <> Opcode.JMP and instruction.opcode <> Opcode.JSR then
+        let read := effective in after.mpu.bus.reads
+        let written := effective in after.mpu.bus.writes
+        let right := case instruction.memoryAccess of
+            Read: read and not written
+            Write: written
+            ReadModifyWrite: read and written
+            else: false
+        if not right then
+            return "accesses its operand otherwise: read {read}, written {written}"
+    else if instruction.memoryAccess <> MemoryAccess.None and instruction.memoryAccess <> MemoryAccess.Flow then
+        return "accesses no operand"
+    for register in Register do
+        if not (register in instruction.registersRead) then
+            var other := start
+            set(var other, register, value: get(start, register) xor (1 + next(var random, 253)))
+            let rerun := run(instruction, other, seed)
+            if rerun.isNone() then
+                return "doesn't run with another {register}"
+            let changed := rerun.get()
+            if changed.written <> after.written or changed.mpu.pc <> after.mpu.pc or changed.mpu.flags <> after.mpu.flags then
+                return "reads {register}"
+            for writtenRegister in instruction.registersWritten do
+                if writtenRegister <> register and get(changed.mpu, writtenRegister) <> get(after.mpu, writtenRegister) then
+                    return "reads {register}"
+    for flag in Flags do
+        if not (flag in instruction.flagsRead) then
+            var other := start
+            other.flags := start.flags xor mask(flag)
+            let rerun := run(instruction, other, seed)
+            if rerun.isNone() then
+                return "doesn't run with another {flag}"
+            let changed := rerun.get()
+            if changed.written <> after.written or changed.mpu.pc <> after.mpu.pc then
+                return "reads {flag}"
+            for register in Register do
+                if get(changed.mpu, register) <> get(after.mpu, register) then
+                    return "reads {flag}"
+            for writtenFlag in instruction.flagsWritten do
+                if writtenFlag <> flag and flagOf(changed.mpu, writtenFlag) <> flagOf(after.mpu, writtenFlag) then
+                    return "reads {flag}"
+    return ""
+
+test "every instruction does what its semantics say"
+    var random := Random(state: 6502)
+    var problems: List[String] := []
+    for instruction in Instructions do
+        { Unstable: their result depends on the chip. }
+        let unstable := instruction.opcode in [Opcode.XAA, Opcode.AHX, Opcode.TAS, Opcode.SHX, Opcode.SHY]
+        let laxImmediate := instruction.opcode = Opcode.LAX and instruction.addressingMode = AddressingMode.Immediate
+        if not unstable and not laxImmediate then
+            for round := 1 to 40 do
+                let start := randomMpu(var random)
+                let seed := next(var random, 255)
+                let problem := check(instruction, start, seed, var random)
+                if problem <> "" then
+                    add(var problems, "{instruction.name}: {problem}")
+                    break
+    assert length(problems) = 0, join(problems, separator: "\n")
