@@ -1,9 +1,9 @@
 unit Look
 
-{ The tools that look at a .vsf, .prg or .bin file without a .flo file: `--dump`, `--find`
-  and `--strings`. }
+{ The tools that look at a .vsf, .prg, .bin or .crt file without a .flo file: `--dump`,
+  `--find`, `--info` and `--strings`. }
 
-uses FloLines, FloReader, Hex, Images, Loaders, Paths, Snapshots, Strings, Subjects
+uses FloLines, FloReader, Hex, Images, Loaders, Paths, SnapshotInfo, Snapshots, Strings, Subjects, VicRegisters
 
 type
     { A character set: the character of a byte, or `None` for a control code or graphic. }
@@ -28,6 +28,9 @@ const
     ))
     { The fewest characters of a text, besides spaces, unless `min` says otherwise. }
     MinCharacters = 6
+    Vowels = "aeiouy"
+    { A stretch with this many different characters has enough, however long it is. }
+    EnoughDifferent = 10
     { The bytes shown of a hit. }
     Context = 8
     { The most bytes between the tables of low and high bytes. }
@@ -56,11 +59,8 @@ function isNumber(text: String): Boolean
         return byteLength(text) > 1 and all(chars(slice(text, 1, byteLength(text))), isHexDigit)
     return text <> "" and all(chars(text), isDigit)
 
-{ The bytes in a range as in a .flo file, the end exclusive: $c540-$c560 or 49472-49504. ""
-  is all of memory. }
+{ The bytes in a range as in a .flo file, the end exclusive: $c540-$c560 or 49472-49504. }
 function search(memory: List[Integer], range: String): Result[Search, String]
-    if range = "" then
-        return Ok(Search(memory: memory, start: 0, finish: MemorySize))
     let parts := split(range, separator: "-")
     if length(parts) <> 2 or not isNumber(parts[0]) or not isNumber(parts[1]) then
         return Err("Not a range: {range}, expected e.g. $c540-$c560")
@@ -69,6 +69,33 @@ function search(memory: List[Integer], range: String): Result[Search, String]
     if start >= finish or finish > MemorySize then
         return Err("Not a range inside $0000-$10000: {range}")
     return Ok(Search(memory: memory, start: start, finish: finish))
+
+{ The ranges of `--dump`, `--find` and `--strings`, in any number of arguments, each of them
+  one or more ranges. A `gap` word in front of one is skipped, and a `;` and what follows it,
+  so verify's gap lines paste as they are. }
+function searches(memory: List[Integer], arguments: List[String]): Result[List[Search], String]
+    var found: List[Search] := []
+    for argument in arguments do
+        let text := split(argument, separator: ";")[0]
+        for word in split(replace(text, target: "\t", replacement: " "), separator: " ") do
+            if word <> "" and word <> "gap" then
+                add(var found, try search(memory, word))
+    return Ok(found)
+
+{ All of memory when there are no ranges. }
+function orWholeMemory(memory: List[Integer], found: List[Search]): List[Search]
+    return if length(found) = 0 then [Search(memory: memory, start: 0, finish: MemorySize)] else found
+
+{ The lines of each range, a blank line between those of two ranges. }
+function joinRanges(parts: List[List[String]]): List[String]
+    var lines: List[String] := []
+    for part in parts do
+        if length(part) > 0 then
+            if length(lines) > 0 then
+                add(var lines, "")
+            for line in part do
+                add(var lines, line)
+    return lines
 
 { Characters. }
 
@@ -138,15 +165,15 @@ function vicModule(path: Path): Result[VicII, String]
         return Ok(vic)
     return Err("{path} has no VIC-II module, or one of another version than 1.3")
 
-{ The 64 VIC registers of a snapshot, 16 a line. }
+{ The VIC registers of a snapshot, one a line with its name and what it says; $d018's
+  addresses in the bank when CIA2 isn't read. }
 function dumpRegisters(path: Path): Result[List[String], String]
     let vic := try vicModule(path)
-    var lines: List[String] := []
-    for line := 0 to 3 do
-        let values := for i := 0 to 15 do byteText(vic.registers[line * 16 + i])
-        let address := hexDigits($D000 + line * 16, digits: 4)
-        add(var lines, "{address}: {join(values, separator: " ")}")
-    return Ok(lines)
+    let cia2 := (try readSnapshot(path)).cia("CIA2")
+    var bank := 0
+    if cia2 is Some(c) then
+        bank := vicBank(c.portA, c.directionA)
+    return Ok(registerLines(vic.registers, bank, known: cia2.isSome()))
 
 { The colour RAM of a snapshot: a line of 40 digits, the low nibbles, for each screen row. }
 function dumpColourRam(path: Path): Result[List[String], String]
@@ -175,6 +202,8 @@ function isAddress(text: String): Result[Boolean, String]
 
 function byteValue(text: String): Result[Integer, String]
     let value := try findNumber(text)
+    if value > $FFFF then
+        return Err("Not a byte or an address: {text}")
     if value > $FF then
         return Err("Not a byte: {text}, an address is searched for on its own")
     return Ok(value)
@@ -237,7 +266,13 @@ function splitTables(s: Search, address: Integer): List[String]
 
 { An address is found as a word (`addr`), as the address minus one (`rta`), and in tables of
   low and high bytes (`lo/hi`); any other pattern as its bytes. }
-function find(s: Search, pattern: List[String]): Result[List[String], String]
+function find(s: Search, arguments: List[String]): Result[List[String], String]
+    { A byte sequence may come as one argument, '$a9 $00 $8d'. }
+    var pattern: List[String] := []
+    for argument in arguments do
+        for word in split(replace(argument, target: "\t", replacement: " "), separator: " ") do
+            if word <> "" then
+                add(var pattern, word)
     var hits: List[String] := []
     if length(pattern) = 1 and try isAddress(pattern[0]) then
         let address := try findNumber(pattern[0])
@@ -282,9 +317,96 @@ function oneCase(text: List[Char]): Boolean
             upper := true
     return not (lower and upper)
 
+function isVowel(c: Char): Boolean
+    return Integer(c) < 128 and find(Vowels, sub: "{c}").isSome()
+
+function letterAt(text: List[Char], i: Integer, letter: Char): Boolean
+    return i >= 0 and i < length(text) and text[i] = letter
+
+{ Whether the letters read like words: a fifth of them vowels, a vowel in every word of four
+  letters or more and in those of two or three unless a word has five (an abbreviation: "cbm
+  64 assembler"), no word starting with a doubled consonant, no punctuation inside a word but
+  `'-.,/:`, no four vowels in a row, no four consonants but around an s, n or t or with an h
+  ("strengths", "kunst", "highscore"), a `q` before a `u`, a `j` before a vowel (or after a
+  consonant and an `i`, as in Dutch), and no short run of letters repeated right after
+  itself. Small numbers read as screen codes break these ("davdav", "da£bia", "eebqjj",
+  "aotfdf"). }
+function likeWords(text: List[Char]): Boolean
+    let lower := for c in text do lowerCase(c)
+    var letters := 0
+    var vowelCount := 0
+    var wordLength := 0
+    var wordVowels := 0
+    var shortWithoutVowel := 0
+    var long := 0
+    for i := 0 to length(lower) do
+        let c := if i < length(lower) then lower[i] else ' '
+        if isLetter(c) then
+            inc(var letters)
+            inc(var wordLength)
+            if isVowel(c) then
+                inc(var vowelCount)
+                inc(var wordVowels)
+        else
+            if wordLength >= 4 and wordVowels = 0 then
+                return false
+            if wordLength >= 2 and wordVowels = 0 then
+                inc(var shortWithoutVowel)
+            if wordLength >= 5 then
+                inc(var long)
+            wordLength := 0
+            wordVowels := 0
+    if vowelCount * 5 < letters or shortWithoutVowel > 0 and long = 0 then
+        return false
+    for i := 1 to length(text) - 2 do
+        let inside := isLetter(text[i - 1]) and isLetter(text[i + 1]) and not isLetter(text[i])
+        if inside and not isWhiteSpace(text[i]) and not (text[i] in ['\'', '-', '.', ',', '/', ':']) then
+            return false
+    var vowelRun := 0
+    var consonantRun := 0
+    for i := 0 to length(lower) - 1 do
+        if not isLetter(lower[i]) then
+            vowelRun := 0
+            consonantRun := 0
+            continue
+        if isVowel(lower[i]) then
+            inc(var vowelRun)
+            consonantRun := 0
+        else
+            inc(var consonantRun)
+            vowelRun := 0
+        if vowelRun >= 4 then
+            return false
+        if consonantRun >= 4 and Integer(lower[i]) < 128 and Integer(lower[i - 3]) < 128 then
+            var withH := false
+            for j := i - 3 to i do
+                withH := withH or letterAt(lower, j, 'h')
+            let around := letterAt(lower, i - 3, 's') or letterAt(lower, i - 3, 'n') or letterAt(lower, i, 's') or letterAt(lower, i, 't')
+            if not around and not withH then
+                return false
+        if letterAt(lower, i, 'q') and not letterAt(lower, i + 1, 'u') then
+            return false
+        let dutch := letterAt(lower, i - 1, 'i') and i >= 2 and isLetter(lower[i - 2]) and not isVowel(lower[i - 2])
+        if letterAt(lower, i, 'j') and not dutch and i + 1 < length(lower) then
+            if isLetter(lower[i + 1]) and not isVowel(lower[i + 1]) then
+                return false
+        let wordStart := i < 2 or not isLetter(lower[i - 2])
+        if consonantRun = 2 and wordStart and lower[i] = lower[i - 1] then
+            return false
+    for size := 3 to 5 do
+        for i := 0 to length(lower) - 2 * size do
+            var allLetters := true
+            var repeated := true
+            for j := 0 to size - 1 do
+                allLetters := allLetters and isLetter(lower[i + j])
+                repeated := repeated and lower[i + j] = lower[i + size + j]
+            if allLetters and repeated then
+                return false
+    return true
+
 { The line for the stretch, or `None` when it isn't text: too short, too few letters or
-  different characters, or mixed cases. Followed by $00 or $ff it prints as `[until $xx]`,
-  preceded by its length as `[lengthbyte]`. }
+  different characters, mixed cases, or not like words. Followed by $00 or $ff it prints as
+  `[until $xx]`, preceded by its length as `[lengthbyte]`. }
 function textLine(
     s: Search,
     start: Integer,
@@ -308,9 +430,9 @@ function textLine(
             add(var different, c)
         if isLetter(c) then
             inc(var letters)
-    if count < minimum or letters * 2 < count or length(different) * 2 < count then
+    if count < minimum or letters * 2 < count or length(different) * 2 < min(count, 2 * EnoughDifferent) then
         return None
-    if not oneCase(characters) then
+    if not oneCase(characters) or not likeWords(characters) then
         return None
     let quoted := "\"{text(characters)}\""
     if finish = stop and finish < s.finish then
@@ -329,14 +451,19 @@ function findText(s: Search, minimum: Integer, kind: String, decode: Decoder): L
         while at < s.finish and s.character(at, decode).isSome() do
             inc(var at)
         if at > start then
-            if s.textLine(
-                start,
-                stop: at,
-                minimum: minimum,
-                kind: kind,
-                decode: decode,
-            ) is Some(line) then
-                add(var lines, line)
+            { Three spaces in a row end a text: a screen line padded with spaces holds separate
+              texts, and the bytes before the padding may not be text at all. }
+            var piece := start
+            var spaces := 0
+            for address := start to at do
+                if address < at and s.character(address, decode) = Some(' ') then
+                    inc(var spaces)
+                    continue
+                if address = at or spaces >= 3 then
+                    if s.textLine(piece, stop: address, minimum: minimum, kind: kind, decode: decode) is Some(line) then
+                        add(var lines, line)
+                    piece := address
+                spaces := 0
         else
             inc(var at)
     return lines
@@ -355,9 +482,10 @@ function inOtherBank(word: String): Boolean
         return value > $FFFF
     return false
 
-{ Takes the options that come first in the arguments, as on a deflower line: a part, a type
-  sizing it, "at". A place is the part when a type or "at" follows it, when it is in another
-  bank, or with `alone` when nothing else may follow; else it is the tool's own range. }
+{ Takes the options that come first in the arguments, as on a deflower line: "bank" for a .crt,
+  a part, a type sizing it, "at". A place is the part when a type or "at" follows it, when it
+  is in another bank, or with `alone` when nothing else may follow; else it is the tool's own
+  range. }
 export function takeImage(
     path: Path,
     arguments: List[String],
@@ -365,10 +493,14 @@ export function takeImage(
 ): Result[ImageArguments, String]
     var taken := 0
     let count := length(arguments)
-    if count > 0 and isPlace(arguments[0]) then
-        let followed := count > 1 and (arguments[1] = "at" or isType(arguments[1]))
-        if alone and count = 1 or inOtherBank(arguments[0]) or followed then
-            taken := if count > 1 and isType(arguments[1]) then 2 else 1
+    if count >= 2 and arguments[0] = "bank" then
+        taken := 2
+    let left := count - taken
+    if left > 0 and isPlace(arguments[taken]) then
+        let place := arguments[taken]
+        let followed := left > 1 and (arguments[taken + 1] = "at" or isType(arguments[taken + 1]))
+        if alone and left = 1 or inOtherBank(place) or followed then
+            inc(var taken, if left > 1 and isType(arguments[taken + 1]) then 2 else 1)
     if count >= taken + 2 and arguments[taken] = "at" then
         inc(var taken, 2)
     let words := concat([name(path)], for i := 0 to taken - 1 do arguments[i])
@@ -385,45 +517,60 @@ function takeOption(var arguments: List[String], keyword: String): String
     removeLast(var arguments)
     return value
 
-{ Runs the tool of the flag, with the arguments after the file. `Err` is for bad arguments
-  or a bad file. }
-export function look(
-    flag: String,
-    path: Path,
-    arguments: List[String],
-): Result[List[String], String]
+{ Runs the tool of the flag, with the arguments after the file: `--dump`, `--find`, `--info` or
+  `--strings`. `Err` is for bad arguments or a file that can't be read. }
+export function look(flag: String, path: Path, arguments: List[String]): Result[List[String], String]
     let taken := try takeImage(path, arguments)
     let image := taken.image
     var rest := taken.rest
     case flag of
         "--dump":
-            if length(rest) = 1 then
-                if rest[0] = "vic" and image.isSnapshot() then
-                    return dumpRegisters(path)
-                if rest[0] = "colour" and image.isSnapshot() then
-                    return dumpColourRam(path)
-                _ := try search([], rest[0])
-                return Ok(dump(try search(try readMemoryImage(path, image), rest[0])))
+            if rest = ["vic"] and image.isSnapshot() then
+                return dumpRegisters(path)
+            if rest = ["colour"] and image.isSnapshot() then
+                return dumpColourRam(path)
+            if length(try searches([], rest)) > 0 then
+                let memory := try readMemoryImage(path, image)
+                return Ok(joinRanges(for s in try searches(memory, rest) do dump(s)))
+        "--info":
+            if length(arguments) = 0 then
+                if not image.isSnapshot() then
+                    return Err("--info takes a .vsf snapshot: {name(path)}")
+                return info(path)
         "--find":
-            let range := takeOption(var rest, "in")
-            if length(rest) > 0 then
-                _ := try search([], range)
-                return find(try search(try readMemoryImage(path, image), range), rest)
+            var inAt := -1
+            for i := 0 to length(rest) - 1 do
+                if inAt = -1 and rest[i] = "in" then
+                    inAt := i
+            let pattern := if inAt < 0 then rest else for i := 0 to inAt - 1 do rest[i]
+            var rangeWords: List[String] := []
+            if inAt >= 0 then
+                rangeWords := for i := inAt + 1 to length(rest) - 1 do rest[i]
+            let given := try searches([], rangeWords)
+            if length(pattern) > 0 and (inAt < 0 or length(given) > 0) then
+                let memory := try readMemoryImage(path, image)
+                var parts: List[List[String]] := []
+                for s in orWholeMemory(memory, try searches(memory, rangeWords)) do
+                    add(var parts, try find(s, pattern))
+                return Ok(joinRanges(parts))
         "--strings":
             let given := takeOption(var rest, "min")
-            if length(rest) <= 1 then
-                let minimum := if given = "" then MinCharacters else number(given).getOr(0)
+            var minimum := MinCharacters
+            if given <> "" then
+                minimum := number(given).getOr(0)
                 if minimum < 1 then
                     return Err("Not a minimum length: {given}")
-                let range := if length(rest) = 1 then rest[0] else ""
-                _ := try search([], range)
-                let s := try search(try readMemoryImage(path, image), range)
+            _ := try searches([], rest)
+            let memory := try readMemoryImage(path, image)
+            var parts: List[List[String]] := []
+            for s in orWholeMemory(memory, try searches(memory, rest)) do
                 var lines := concat(
                     findText(s, minimum, kind: "ascii", decode: petscii),
                     findText(s, minimum, kind: "screencode", decode: screenCode),
                 )
                 sort(var lines)
-                return Ok(lines)
+                add(var parts, lines)
+            return Ok(joinRanges(parts))
         else:
             pass
     return Err("Wrong arguments for {flag}: {join(arguments, separator: " ")}")

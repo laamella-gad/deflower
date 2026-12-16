@@ -9,6 +9,9 @@ type
     export C64Memory = record
         export cpuData: Integer
         export cpuDirection: Integer
+        { The cartridge lines: 0 active, 1 inactive. }
+        export exrom: Integer
+        export game: Integer
         export ram: List[Byte]
 
     export C128Memory = record
@@ -33,7 +36,9 @@ type
 
     export Cia = record
         export portA: Integer
+        export portB: Integer
         export directionA: Integer
+        export directionB: Integer
         { The enabled interrupt sources: timer A, timer B, the TOD alarm, the serial port and
           the FLAG line from bit 0 on. }
         export interruptMask: Integer
@@ -50,6 +55,12 @@ type
 
     export Snapshot = record
         export machine: String
+        { The snapshot format's version. }
+        export major: Integer
+        export minor: Integer
+        { The VICE that wrote it, like "3.9.0", with its revision; "" for a format 1.x
+          snapshot, which doesn't say. }
+        export viceVersion: String
         export modules: List[Module]
 
     Reader = record
@@ -100,7 +111,7 @@ function readContent(
     if name = "C64MEM" then
         let port := try readValues(var r, 4)
         let ram := try readBytes(var r, BankSize)
-        return Ok(C64Memory(cpuData: port[0], cpuDirection: port[1], ram: ram))
+        return Ok(C64Memory(cpuData: port[0], cpuDirection: port[1], exrom: port[2], game: port[3], ram: ram))
     if name = "C128MEM" and major = 0 then
         let mmu := try readValues(var r, 11)
         var banks: List[List[Byte]] := []
@@ -134,7 +145,13 @@ function readContent(
         let ports := try readValues(var r, 4)
         r.position := 13
         let mask := try readByte(var r)
-        return Ok(Cia(portA: ports[0], directionA: ports[2], interruptMask: mask))
+        return Ok(Cia(
+            portA: ports[0],
+            portB: ports[1],
+            directionA: ports[2],
+            directionB: ports[3],
+            interruptMask: mask,
+        ))
     return Ok(Unread)
 
 function readModule(var r: Reader, machine: String): Result[Module, String]
@@ -148,23 +165,35 @@ function readModule(var r: Reader, machine: String): Result[Module, String]
 
 export function parseSnapshot(data: List[Byte]): Result[Snapshot, String]
     var r := Reader(data: data)
-    let format := "VICE Snapshot File\u{1A}"
-    if try readBytes(var r, byteLength(format)) <> bytes(format) then
+    let signature := "VICE Snapshot File\u{1A}"
+    if try readBytes(var r, byteLength(signature)) <> bytes(signature) then
         return Err("Not a VICE snapshot file")
-    _ := try readBytes(var r, 2)
+    let format := for b in try readValues(var r, 2) do toSignedByte(b)
     let machine := try readName(var r)
     { Format 2.0 has the version of VICE here; older ones go straight into the first
       module. }
     let start := r.position
     let version := "VICE Version\u{1A}"
+    var viceVersion := ""
     if try readBytes(var r, byteLength(version)) = bytes(version) then
-        _ := try readBytes(var r, 8)
+        let numbers := try readValues(var r, 4)
+        let v := try readValues(var r, 4)
+        let revision := word(v[0], v[1]) + word(v[2], v[3]) * $10000
+        let fourth := if numbers[3] <> 0 then ".{numbers[3]}" else ""
+        let built := if revision <> 0 then " r{revision}" else ""
+        viceVersion := "{numbers[0]}.{numbers[1]}.{numbers[2]}{fourth}{built}"
     else
         r.position := start
     var modules: List[Module] := []
     while r.position < length(data) do
         add(var modules, try readModule(var r, machine))
-    return Ok(Snapshot(machine: machine, modules: modules))
+    return Ok(Snapshot(
+        machine: machine,
+        major: format[0],
+        minor: format[1],
+        viceVersion: viceVersion,
+        modules: modules,
+    ))
 
 export function isC128(s: Snapshot): Boolean
     return s.machine = "C128"

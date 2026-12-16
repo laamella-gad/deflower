@@ -7,10 +7,12 @@ uses BuiltIns, Files, Initializer, IO, Look, Paths, Runner, Strings, Watchers
 const
     Usage = """
         Usage: deflower [--verify] [--watch] <file.flo>
-               deflower --init <file> [<part>] [at <address>] [c128]
-               deflower --dump <file> [<options>] <start>-<end>
-               deflower --find <file> [<options>] <address or bytes> [in <start>-<end>]
-               deflower --strings <file> [<options>] [<start>-<end>] [min <n>]
+               deflower --init <file> [bank <n>] [<part>] [at <address>] [c128]
+               deflower --dump <file> [<options>] <start>-<end> ..
+               deflower --dump <file.vsf> vic|colour
+               deflower --find <file> [<options>] <address or bytes> [in <start>-<end> ..]
+               deflower --info <file.vsf>
+               deflower --strings <file> [<options>] [<start>-<end> ..] [min <n>]
                deflower --help
         """
 
@@ -32,7 +34,7 @@ export function command(args: List[String]): Integer
     if count = 1 and (args[0] = "--help" or args[0] = "-h") then
         write(HelpText)
         return 0
-    if count >= 2 and args[0] in ["--init", "--dump", "--find", "--strings"] then
+    if count >= 2 and args[0] in ["--init", "--dump", "--find", "--info", "--strings"] then
         let rest := for i := 2 to count - 1 do args[i]
         if args[0] = "--init" then
             case initialize(path(args[1]), rest) of

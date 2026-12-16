@@ -1,0 +1,126 @@
+unit VicRegisters
+
+{ The VIC-II registers of a snapshot read as what they mean, for `--init`'s video comments,
+  `--info` and the named register dump. }
+
+uses Hex, Strings
+
+const
+    export ModeNames = [
+        "text",
+        "multicolor text",
+        "bitmap",
+        "multicolor bitmap",
+        "extended color text",
+        "invalid",
+        "invalid",
+        "invalid",
+    ]
+    ColourNames = [
+        "black", "white", "red", "cyan", "purple", "green", "blue", "yellow", "orange", "brown", "light red",
+        "dark grey", "grey", "light green", "light blue", "light grey",
+    ]
+    { The registers from $d02f on are unused. }
+    UsedRegisters = $2F
+    InterruptNames = ["raster", "sprite-background collision", "sprite-sprite collision", "light pen"]
+
+export function colourName(value: Integer): String
+    return ColourNames[value and 15]
+
+{ The VIC bank number (0-3) CIA2's port A selects; an input bit reads 1. }
+export function vicBank(portA, directionA: Integer): Integer
+    return 3 - ((portA or (not directionA)) and 3)
+
+{ The index into `ModeNames`: ECM, BMM and MCM. }
+export function mode(r: List[Integer]): Integer
+    return (r[$11] shr 4 and 2) or (r[$16] shr 4 and 1) or (r[$11] shr 4 and 4)
+
+export function bitmap(r: List[Integer]): Boolean
+    return (r[$11] and $20) <> 0
+
+export function displayOn(r: List[Integer]): Boolean
+    return (r[$11] and $10) <> 0
+
+export function screenAddress(r: List[Integer], bank: Integer): Integer
+    return bank * $4000 + (r[$18] shr 4) * $400
+
+export function bitmapAddress(r: List[Integer], bank: Integer): Integer
+    return bank * $4000 + (r[$18] and 8) * $400
+
+export function charsetAddress(r: List[Integer], bank: Integer): Integer
+    return bank * $4000 + (r[$18] and $E) * $400
+
+{ Banks 0 and 2 see the character ROM at $1000-$1fff. }
+export function charsetInRom(r: List[Integer], bank: Integer): Boolean
+    let offset := (r[$18] and $E) * $400
+    return (bank and 1) = 0 and (offset = $1000 or offset = $1800)
+
+export function rasterLine(r: List[Integer]): Integer
+    return r[$12] or (r[$11] and $80) shl 1
+
+export function interruptSources(mask: Integer): List[String]
+    return for i := 0 to length(InterruptNames) - 1 do if (mask and 1 shl i) <> 0 then InterruptNames[i] else continue
+
+{ The sprites whose bit is set, like "0, 2", or "none". }
+export function sprites(value: Integer): String
+    let on := for i := 0 to 7 do if (value and 1 shl i) <> 0 then "{i}" else continue
+    return if length(on) = 0 then "none" else join(on, separator: ", ")
+
+{ $d018's addresses: absolute when the bank is known, else in the bank. }
+export function memoryText(r: List[Integer], bank: Integer, known: Boolean): String
+    let b := if known then bank else 0
+    var text := "screen {place(screenAddress(r, b), known)}"
+    if bitmap(r) then
+        text := "{text}, bitmap {place(bitmapAddress(r, b), known)}"
+    else
+        let rom := if known and charsetInRom(r, b) then " (ROM)" else ""
+        text := "{text}, charset {place(charsetAddress(r, b), known)}{rom}"
+    return text
+
+function place(value: Integer, known: Boolean): String
+    return if known then asHexWord(value) else "bank + {asHexWord(value)}"
+
+function sourcesText(mask: Integer): String
+    let sources := interruptSources(mask)
+    return if length(sources) = 0 then "none" else join(sources, separator: ", ")
+
+function describe(r: List[Integer], register, bank: Integer, known: Boolean): String
+    let value := r[register]
+    case register of
+        $00..$0F:
+            let axis := if register mod 2 = 0 then "x" else "y"
+            return "sprite {register div 2} {axis}"
+        $10: return "sprite x bit 8: {sprites(value)}"
+        $11:
+            let display := if displayOn(r) then "on" else "off"
+            let rows := if (value and 8) <> 0 then "25" else "24"
+            return "control 1: {ModeNames[mode(r)]}, display {display}, {rows} rows, y scroll {value and 7}"
+        $12: return "raster: line ${hexDigits(rasterLine(r), digits: 3)}"
+        $13: return "light pen x"
+        $14: return "light pen y"
+        $15: return "sprites on: {sprites(value)}"
+        $16:
+            let multicolor := if (value and $10) <> 0 then "multicolor, " else ""
+            let columns := if (value and 8) <> 0 then "40" else "38"
+            return "control 2: {multicolor}{columns} columns, x scroll {value and 7}"
+        $17: return "sprites expanded y: {sprites(value)}"
+        $18: return "memory: {memoryText(r, bank, known)}"
+        $19: return "interrupt flags: {sourcesText(value)}"
+        $1A: return "interrupt enable: {sourcesText(value)}"
+        $1B: return "sprites behind the background: {sprites(value)}"
+        $1C: return "sprites multicolor: {sprites(value)}"
+        $1D: return "sprites expanded x: {sprites(value)}"
+        $1E: return "sprite-sprite collisions: {sprites(value)}"
+        $1F: return "sprite-background collisions: {sprites(value)}"
+        $20: return "border colour: {colourName(value)}"
+        $21..$24: return "background colour {register - $21}: {colourName(value)}"
+        $25, $26: return "sprite multicolor {register - $25}: {colourName(value)}"
+        else: return "sprite {register - $27} colour: {colourName(value)}"
+
+{ One line per used register: address, value, name and what it says. Without `known`, the
+  addresses `$d018` selects are given in the bank. }
+export function registerLines(r: List[Integer], bank: Integer, known: Boolean): List[String]
+    return (
+        for register := 0 to UsedRegisters - 1
+        do "{asHexWord($D000 + register)} {asHexByte(r[register])} {describe(r, register, bank, known)}"
+    )

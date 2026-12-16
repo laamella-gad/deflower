@@ -410,9 +410,11 @@ function runSnippet(t: Tester, kind: String, input: String): Result[String, Stri
             return Ok(runFlo(t, resolved(t.resources, words[0])))
         "init":
             return runInit(t, words)
-        "dump", "find", "strings":
+        "dump", "find", "info", "strings":
             let args := concat(["--{kind}"], words)
-            return Ok(endLine(printed(t, args, t.resources)))
+            { Nothing found is an empty line. }
+            let output := printed(t, args, t.resources)
+            return Ok(if output = "" then "\n" else endLine(output))
         else:
             return Err("unknown kind of snippet {kind}")
 
