@@ -1,4 +1,4 @@
-// Tests m6502.h's instructions (issue 0158). tests/test_m6502.nim builds it
+// Tests m6502.h's instructions (issue 0174). tests/test_m6502.nim builds it
 // with gcc and runs it in oscar64's emulator; main returns the number of
 // failed checks and prints the line of each.
 //
@@ -6,7 +6,7 @@
 // zero page at $fb-$fe and the bottom of the stack page.
 
 #define M6502_IMPLEMENTATION
-#include "../../src/deflower/c/m6502.h"
+#include "../../src/c/m6502.h"
 #include <stdio.h>
 
 void m6502_untranslated(m6502_word address, const char *instruction) {

@@ -1,4 +1,4 @@
-// m6502.h: the 6502 instructions for the C that `deflower --c` writes (issue 0158).
+// m6502.h: the 6502 instructions for the C that `deflower --c` writes (issue 0174).
 //
 // Each instruction sets the registers and flags as the 6502 does. The C builds
 // with oscar64 and with gcc or clang. Define M6502_IMPLEMENTATION in one file
@@ -57,7 +57,7 @@ m6502_byte m6502_memory[0x10000];
 
 #define UNTRANSLATED(address, instruction) m6502_untranslated(address, instruction)
 
-// Hooks the port can define before the include (issues 0161, 0162).
+// Hooks the port can define before the include (issues 0177, 0178).
 // M6502_LOOP runs before each backward branch or jump is taken, with the
 // branch's address and the cycles of one pass through the loop, roughly: a
 // place to run the interrupt handler or move the raster on, so a wait loop

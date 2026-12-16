@@ -195,18 +195,21 @@ function hexDump(data: List[Byte]): String
     return join(lines)
 
 { Runs Deflower on the .flo file. The result is what it printed, the .asm files and the other
-  files. }
-function runFlo(t: Tester, floFile: Path): String
+  files. With `c`, the second part is the .c files rather than the .asm, and m6502.h is left out
+  of the third. }
+function runFlo(t: Tester, floFile: Path, c: Boolean := false): String
     let directory := parent(floFile)
-    let output := printed(t, ["--verify", name(floFile)], directory)
+    let args := if c then ["--verify", "--c", name(floFile)] else ["--verify", name(floFile)]
+    let output := printed(t, args, directory)
     var asmNames: List[String] := []
     var otherNames: List[String] := []
     let out := resolved(directory, "{stem(floFile)}_out")
+    let shown := if c then ".c" else ".asm"
     if isDir(out) then
         for name in must(listDir(out)) do
-            if endsWith(name, suffix: ".asm") then
+            if endsWith(name, suffix: shown) then
                 add(var asmNames, name)
-            else
+            else if not (endsWith(name, suffix: ".asm") or endsWith(name, suffix: ".c") or name = "m6502.h") then
                 add(var otherNames, name)
     sort(var asmNames)
     sort(var otherNames)
@@ -219,7 +222,7 @@ function runFlo(t: Tester, floFile: Path): String
     for name in otherNames do
         let file := resolved(out, name)
         add(var others, "--- {name}\n")
-        if endsWith(name, suffix: ".map") or endsWith(name, suffix: ".vs") then
+        if endsWith(name, suffix: ".map") or endsWith(name, suffix: ".vs") or endsWith(name, suffix: ".h") then
             add(var others, must(readText(file)))
         else
             add(var others, hexDump(must(readBytes(file))))
@@ -359,7 +362,29 @@ function reassemblyProblem(directory: Path): String
 
 { The kinds of snippets. }
 
-function runShort(t: Tester, parts: List[String]): Result[String, String]
+{ The program on the PATH, or `None`. }
+function onPath(executable: String): Option[Path]
+    for directory in split(env("PATH").getOr(""), separator: ":") do
+        if directory <> "" and isFile(resolved(path(directory), executable)) then
+            return Some(resolved(path(directory), executable))
+    return None
+
+{ Every .c in the output compiles with gcc, without a warning, or what gcc says. }
+function compileProblem(t: Tester, directory: Path): String
+    let out := resolved(directory, "test_out")
+    let gcc := onPath("gcc")
+    if gcc.isNone() or not isDir(out) then
+        return if gcc.isNone() then "gcc isn't on the PATH" else ""
+    for name in must(listDir(out)) do
+        if endsWith(name, suffix: ".c") then
+            let file := resolved(t.scratch, "gcc")
+            let flags := ["-std=c99", "-Wall", "-Wextra", "-Werror", "-Wno-unused-label", "-c", "-o", "{name}.o", name]
+            let status := must(run(gcc.get(), flags, output: Some(file), dir: Some(out), timeout: 60000))
+            if status <> 0 then
+                return "{name} doesn't compile:\n{must(readText(file))}"
+    return ""
+
+function runShort(t: Tester, parts: List[String], c: Boolean := false): Result[String, String]
     if length(parts) < 2 then
         return Err("input parts: assembly, then the .flo file")
     let directory := resolved(t.scratch, "short")
@@ -375,9 +400,12 @@ function runShort(t: Tester, parts: List[String]): Result[String, String]
         let stop := find(parts[i], sub: "\n").getOr(byteLength(parts[i]))
         let name := trim(slice(parts[i], byteLength(FileHeader), stop))
         _ := try writeInput(directory, name: name, text: after(parts[i], stop + 1))
-    let output := runFlo(t, resolved(directory, "test.flo"))
+    let output := runFlo(t, resolved(directory, "test.flo"), c: c)
     let problem := reassemblyProblem(directory)
-    return if problem = "" then Ok(output) else Err(problem)
+    if problem <> "" then
+        return Err(problem)
+    let compiling := if c then compileProblem(t, directory) else ""
+    return if compiling = "" then Ok(output) else Err(compiling)
 
 { `--init` on a copy of the file on its own, as there is a .flo file next to the original.
   The skeleton it writes, or what it says is wrong. }
@@ -400,8 +428,8 @@ function runInit(t: Tester, words: List[String]): Result[String, String]
 
 function runSnippet(t: Tester, kind: String, input: String): Result[String, String]
     let parts := inputParts(input)
-    if kind = "short" then
-        return runShort(t, parts)
+    if kind = "short" or kind = "c" then
+        return runShort(t, parts, c: kind = "c")
     if length(parts) <> 1 then
         return Err("input: one line")
     let words := words(trim(input))

@@ -1,0 +1,1075 @@
+unit CWriters
+
+{ Writes <flo name>_out/<binary>.c with `--c`: one C statement per instruction on the macros of
+  m6502.h, a function per routine, the labels as address defines and the loaded memory as
+  segments to copy in. Flags nothing reads aren't computed, computed jumps go through a
+  dispatcher, and loops and stack resets call the port's hooks. }
+
+uses (
+    BuiltIns, Collections, Findings, Hex, Images, Operands, Paths, ResultWriter, Specification from "../mpu6502",
+    Strings, Subjects, Warnings
+)
+
+type
+    Flags = BitSet[Flag]
+
+    Exit = (
+        { The flow only goes on in `next`, or an rti. }
+        Through,
+        { An rts: the flags go back to the callers. }
+        Return,
+        { Anything can happen next. }
+        Unknown,
+    )
+
+    { Where the flow goes after an instruction. }
+    Flow = record
+        { The addresses it goes on at; -1 for somewhere unknown. }
+        next: List[Integer] := []
+        { The routine a jsr calls, or -1. }
+        call: Integer := -1
+        { True for a jsr to a banked name, unloaded memory or a written address. }
+        callUnknown: Boolean := false
+        { Where the flow goes on after the jsr returns, or -1. }
+        after: Integer := -1
+        exit: Exit := Exit.Through
+
+    { A segment of the image: start and end. }
+    Segment = record
+        start: Integer
+        finish: Integer
+
+    { The part of an exported region a segment holds, and the parts. }
+    ExportPart = record
+        region: ExportRegion
+        part: Integer
+        count: Integer
+
+    Segments = record
+        segments: List[Segment]
+        parts: Map[Integer, ExportPart]
+
+    { A `.h` file that holds an exported file's bytes. }
+    export HeaderFile = record
+        export name: String
+        export text: String
+
+    Pending = record
+        address: Integer
+        depth: Integer
+
+    Define = record
+        name: String
+        value: String
+
+    { The C of one run: laid out by `layoutC`, written by `writeC`. }
+    export CWriter = record
+        subject: Subject
+        { The binary's name, without the extension. }
+        name: String
+        { What the layout warns about, for the runner to print with the others. }
+        export warnings: List[Warning] := []
+        { The binary's name as a C name, the prefix of the segments and the dispatcher. }
+        base: String := ""
+        { The C name of each label, by its address. }
+        names: Map[Integer, String] := [:]
+        { The names taken outside the functions. }
+        globals: Set[String] := []
+        { The labels written as address defines: all but those on the start of an instruction,
+          which name a function or a goto label. }
+        defined: Set[Integer] := []
+        { The C name of each name a refers line brings in, by that name. }
+        refersNames: Map[String, String] := [:]
+        { The instructions hidden in a bit's operand. }
+        hidden: Map[Integer, Area] := [:]
+        { The addresses of all instructions, the hidden ones too, in order. }
+        code: List[Integer] := []
+        { The addresses instructions write or modify. }
+        written: Set[Integer] := []
+        { The instructions that start a routine whatever their label: the targets of a jump
+          from another routine, of an address in the data or the code and of a stack reset. }
+        forced: Set[Integer] := []
+        { The instructions an address in the data, an address setup or a vector points to,
+          which code we don't see may call. }
+        addressTaken: Set[Integer] := []
+        { The start of the routine each instruction is in, by its address. }
+        routineOf: Map[Integer, Integer] := [:]
+        { The routine starts, in order. }
+        routines: List[Integer] := []
+        { The instructions of each routine, by its start. }
+        members: Map[Integer, List[Integer]] := [:]
+        { Where each jsr with inline data returns to, by its address. }
+        returnAddresses: Map[Integer, Integer] := [:]
+        { The banked names called, as C names. }
+        banked: List[String] := []
+        { The rts instructions that return to an address the routine pushed. }
+        dispatches: Set[Integer] := []
+        { How many callers a routine may return past, by its start. }
+        unwinds: Map[Integer, Integer] := [:]
+        { The txs instructions that set the stack to a constant. }
+        stackResets: Set[Integer] := []
+        { The flags read after each instruction before they are set again. }
+        liveOut: Map[Integer, Flags] := [:]
+        export untranslated: Integer := 0
+        lines: List[String] := []
+        { The `.h` files that hold the exported files' bytes for a compiler without oscar64's
+          `#embed`. }
+        headers: List[HeaderFile] := []
+
+const
+    { The names m6502.h defines as macros or functions: the instructions it has, as `lda_imm`,
+      `lda_mem`, `asl_a` or `tax`, are the ones the C has. }
+    Macros = headerNames(M6502Header)
+    { Names a label can't have in the C: the language's (to C23), m6502.h's, main and the
+      library functions gcc knows without a declaration. }
+    Keywords = concat(
+        [
+            "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern",
+            "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short", "signed",
+            "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "main",
+            "a", "x", "y", "sp", "c", "z", "n", "v", "d", "i", "jsr", "rts", "rti", "MEM", "ZPX", "ZPY", "INDX", "INDY",
+            "UNTRANSLATED", "abort", "exit", "printf", "puts", "putchar", "malloc", "calloc", "realloc", "free",
+            "memcpy", "memmove", "memset", "memcmp", "strlen", "strcpy", "strncpy", "strcmp", "strncmp", "strcat",
+            "abs", "labs", "sqrt", "sin", "cos", "tan", "exp", "log", "pow", "floor", "ceil", "round", "fabs", "rand",
+            "srand", "time", "clock", "signal", "raise", "setjmp", "longjmp", "alignas", "alignof", "bool", "constexpr",
+            "false", "nullptr", "static_assert", "thread_local", "true", "typeof", "typeof_unqual", "_Bool", "_Complex",
+            "_Imaginary", "_Generic", "_Noreturn", "_Atomic", "_Alignas", "_Alignof", "_Static_assert", "_Thread_local",
+            "asm", "NULL",
+        ],
+        Macros,
+    )
+    CommentColumn = 52
+    { The most bytes in one segment's array, well within a signed 16-bit int, as oscar64's
+      int is. }
+    SegmentLimit = $4000
+
+{ The flags the C computes only where they are read; I and D are always kept. }
+function allFlags(): Flags
+    return [Flag.Negative, Flag.Overflow, Flag.Zero, Flag.Carry]
+
+function headerNames(text: String): List[String]
+    var names: List[String] := []
+    for line in lines(text) do
+        let words := for w in split(
+            replace(replace(line, target: "(", replacement: " ( "), target: "\t", replacement: " "),
+            separator: " ",
+        ) do if w = "" then continue else w
+        if length(words) >= 2 and words[0] = "#define" then
+            add(var names, words[1])
+        else if length(words) >= 3 and words[0] = "static" then
+            for k := 1 to length(words) - 1 do
+                if words[k] = "(" then
+                    add(var names, words[k - 1])
+                    break
+    return names
+
+function condition(opcode: Opcode): String
+    return case opcode of
+        Opcode.BCC: "!c"
+        Opcode.BCS: "c"
+        Opcode.BEQ: "z"
+        Opcode.BNE: "!z"
+        Opcode.BMI: "n"
+        Opcode.BPL: "!n"
+        Opcode.BVC: "!v"
+        else: "v"
+
+function isIdentChar(c: Char): Boolean
+    return Integer(c) < 128 and (isLetterOrDigit(c) or c = '_')
+
+function isDigit(text: String): Boolean
+    for c in text do
+        return isDigit(c)
+    return false
+
+{ The name with what C doesn't allow in a name made `_`. }
+function cIdentifier(name: String): String
+    var text := join(for c in name do if isIdentChar(c) then "{c}" else "_")
+    if text = "" or isDigit(slice(text, start: 0, stop: 1)) then
+        text := "_{text}"
+    return text
+
+function reserved(name: String): Boolean
+    return name in Keywords or startsWith(name, prefix: "m6502_") or startsWith(name, prefix: "M6502")
+
+{ A banked name as a C function name, the same at every call. }
+function bankedName(name: String): String
+    var text := cIdentifier(name)
+    while reserved(text) do
+        text := "{text}_"
+    return text
+
+function unique(name: String, var taken: Set[String]): String
+    var text := cIdentifier(name)
+    while reserved(text) or text in taken do
+        text := "{text}_"
+    add(var taken, text)
+    return text
+
+{ The instruction at the address, a hidden one too. }
+function instr(w: CWriter, address: Integer): Option[Area]
+    if address < 0 or address >= MemorySize then
+        return None
+    if get(w.hidden, address) is Some(area) then
+        return Some(area)
+    return w.subject.instructionAt(address)
+
+function isCode(w: CWriter, address: Integer): Boolean
+    return w.instr(address).isSome()
+
+function at(w: CWriter, address: Integer): Area
+    return w.instr(address).get()
+
+function number(value, digits: Integer): String
+    return "0x{hexDigits(value, digits: digits)}"
+
+function opcodeName(instruction: Instruction): String
+    return lowerCase("{instruction.opcode}")
+
+{ The flags the instruction reads that the C computes. }
+function usedFlags(instruction: Instruction): Flags
+    return instruction.flagsRead * allFlags()
+
+{ The flags the instruction sets that the C computes. }
+function defs(instruction: Instruction): Flags
+    return instruction.flagsWritten * allFlags()
+
+{ True when the code writes the instruction's operand, so the C reads it at run time. }
+function operandWritten(w: CWriter, area: Area): Boolean
+    return w.subject.facts.operandModified(area.address)
+
+{ True when the C has the instruction: a jump, call or branch, or one m6502.h has a macro
+  for. }
+function translatable(w: CWriter, area: Area): Boolean
+    let instruction := area.instruction()
+    if area.address in w.written then
+        return false
+    let name := opcodeName(instruction)
+    return case instruction.addressingMode of
+        AddressingMode.Relative: not (area.address + 1 in w.written)
+        AddressingMode.Jam: false
+        AddressingMode.Immediate: "{name}_imm" in Macros
+        AddressingMode.Accumulator: "{name}_a" in Macros
+        AddressingMode.None: name in Macros
+        else: instruction.memoryAccess = MemoryAccess.Flow or "{name}_mem" in Macros
+
+function flowOf(w: CWriter, area: Area): Flow
+    let subject := w.subject
+    var flow := Flow()
+    if not w.translatable(area) then
+        flow.exit := Exit.Unknown
+        return flow
+    let opcode := area.instruction().opcode
+    let fall := (area.address + area.size) and $FFFF
+    case area.instruction().addressingMode of
+        AddressingMode.Relative:
+            add(var flow.next, if subject.bankedTarget(area) <> -1 then -1 else subject.target(area))
+            if not area.alwaysTaken then
+                add(var flow.next, fall)
+        AddressingMode.Indirect:
+            flow.exit := Exit.Unknown
+        AddressingMode.Absolute:
+            if opcode = Opcode.JMP then
+                if w.operandWritten(area) then
+                    flow.exit := Exit.Unknown
+                else
+                    add(var flow.next, if subject.bankedTarget(area) <> -1 then -1 else subject.target(area))
+            else if opcode = Opcode.JSR then
+                let target := subject.target(area)
+                if w.operandWritten(area) or subject.bankedTarget(area) <> -1 or not w.isCode(target) then
+                    flow.callUnknown := true
+                else
+                    flow.call := target
+                let noReturn := if get(subject.routines, target) is Some(routine) then routine.noReturn else false
+                if not noReturn then
+                    flow.after := getOr(w.returnAddresses, area.address, default: fall)
+            else
+                add(var flow.next, fall)
+        AddressingMode.None:
+            case opcode of
+                Opcode.RTS: flow.exit := if area.address in w.dispatches then Exit.Unknown else Exit.Return
+                Opcode.RTI: flow.exit := Exit.Through
+                Opcode.BRK: flow.exit := Exit.Unknown
+                else: add(var flow.next, fall)
+        else:
+            add(var flow.next, fall)
+    return flow
+
+function targetsOf(flow: Flow): List[Integer]
+    return concat(flow.next, [flow.after])
+
+procedure nameLabels(var w: CWriter)
+    for address := 0 to MemorySize - 1 do
+        if w.subject.memory[address].label is Some(label) and not w.isCode(address) then
+            w.names[address] := unique(label.name, var w.globals)
+            add(var w.defined, address)
+    var refers := for name in w.subject.facts.refersDefines do name
+    sort(var refers)
+    for name in refers do
+        w.refersNames[name] := unique(name, var w.globals)
+    for address := 0 to MemorySize - 1 do
+        if w.subject.memory[address].label is Some(label) and not (address in w.defined) then
+            if address in w.subject.facts.routineStarts then
+                w.names[address] := unique(label.name, var w.globals)
+            else
+                { Goto labels have a namespace of their own, but not against the defines. }
+                var name := cIdentifier(label.name)
+                while name in Keywords or name in w.globals or startsWith(name, prefix: "m6502_") do
+                    name := "{name}_"
+                w.names[address] := name
+
+{ True when x holds a constant at the instruction at `address`, which no jump goes to: an
+  `ldx #imm` runs into it (`ldx #$ff`, `sei`, `txs`). }
+function loadsX(w: CWriter, address: Integer): Boolean
+    return w.subject.memory[address].label.isNone() and w.subject.immediateLoadBefore(address, Register.X) <> -1
+
+{ The hidden instructions, all instructions, what they write, the addresses the data and the
+  code point to and the stack resets. }
+procedure findCode(var w: CWriter)
+    let subject := w.subject
+    for address in subject.facts.hiddenEntries do
+        if subject.instructionAt(address).isNone() and InstructionByNr[subject.image.byteAt(address)].isSome() then
+            w.hidden[address] := instructionArea(address, opcode: subject.image.byteAt(address))
+    for address := 0 to MemorySize - 1 do
+        if w.isCode(address) then
+            add(var w.code, address)
+    for address in w.code do
+        let area := w.at(address)
+        if changesTarget(area.instruction()) then
+            let target := subject.target(area)
+            if target >= 0 then
+                add(var w.written, target)
+    var pointers: List[Integer] := []
+    for reference in subject.references() do
+        case reference.source of
+            ReferenceSource.Addr, ReferenceSource.Rta:
+                if not subject.isVirtualAt(reference.at) then
+                    add(var pointers, reference.target)
+            ReferenceSource.Setup:
+                add(var pointers, reference.target)
+            ReferenceSource.Instruction:
+                { Where a jmp (vector) goes, as the image holds it. }
+                if subject.memory[reference.at].area is Some(area) then
+                    let instruction := area.instruction()
+                    let target := reference.target
+                    let high := pointerHighByte(target)
+                    let indirect := instruction.opcode = Opcode.JMP and instruction.addressingMode = AddressingMode.Indirect
+                    if indirect and subject.image.loaded[target] and subject.image.loaded[high] then
+                        add(var pointers, subject.image.byteAt(target) + 256 * subject.image.byteAt(high))
+    for address in pointers do
+        if w.isCode(address) then
+            add(var w.addressTaken, address)
+            add(var w.forced, address)
+    for address in w.code do
+        if w.at(address).instruction().opcode = Opcode.TXS and w.loadsX(address) then
+            add(var w.stackResets, address)
+            if w.isCode(address + 1) then
+                add(var w.addressTaken, address + 1)
+                add(var w.forced, address + 1)
+    for returnAddress in subject.facts.callsByReturnAddress do
+        w.returnAddresses[subject.facts.callsByReturnAddress[returnAddress]] := returnAddress
+
+{ A routine starts at the shared routine starts and, C's own extension of them, at code no
+  other instruction falls into or where `forced` says, and runs up to the next one. }
+procedure findRoutines(var w: CWriter)
+    let facts := w.subject.facts
+    w.routines := []
+    w.routineOf := [:]
+    var current := -1
+    var previousEnd := -1
+    for address in w.code do
+        let unlabelled := w.subject.memory[address].label.isNone()
+        let continues := address = previousEnd or address in facts.callsByReturnAddress or address in w.hidden
+        if current = -1 or address in w.forced or address in facts.routineStarts or unlabelled and not continues then
+            current := address
+            add(var w.routines, address)
+        w.routineOf[address] := current
+        if not (address in w.hidden) then
+            previousEnd := address + w.at(address).size
+
+{ Splits the routines until every call, and every jump from another routine, goes to the start
+  of one, and names them. }
+procedure layout(var w: CWriter)
+    while true do
+        findRoutines(var w)
+        var more: List[Integer] := []
+        for address in w.code do
+            let flow := w.flowOf(w.at(address))
+            let routine := w.routineOf[address]
+            for target in targetsOf(flow) do
+                if w.isCode(target) and w.routineOf[target] <> target and w.routineOf[target] <> routine then
+                    add(var more, target)
+            if flow.call <> -1 and w.routineOf[flow.call] <> flow.call then
+                add(var more, flow.call)
+        if length(more) = 0 then
+            break
+        for target in more do
+            add(var w.forced, target)
+    for address in w.code do
+        let routine := w.routineOf[address]
+        var list := getOr(w.members, routine, default: [])
+        add(var list, address)
+        w.members[routine] := list
+    var scope := ""
+    for start in w.routines do
+        if not (start in w.names) then
+            let name := unique("routine_{hexDigits(start, digits: 4)}", var w.globals)
+            w.names[start] := name
+            add(
+                var w.warnings,
+                Warning(address: start, text: "the C starts a routine here, {name}; name it with a label"),
+            )
+        else if not (start in w.subject.facts.routineStarts) then
+            { A label made a routine start by C alone needs a name that is unique outside the
+              functions: its 64tass scope's in front. }
+            let label := w.subject.memory[start].label.get()
+            w.names[start] := unique(if label.auto then label.name else "{scope}{label.name}", var w.globals)
+        else
+            scope := w.names[start]
+
+{ Follows the stack depth through each routine: an rts with an address pushed returns through
+  it, one below the depth at the start returns past its caller (`pla pla rts`), and so do the
+  callers of a routine that returns past more than one. }
+procedure findStackUse(var w: CWriter)
+    for start in w.routines do
+        var depth: Map[Integer, Integer] := [:]
+        var stack := [Pending(address: start, depth: 0)]
+        while length(stack) > 0 do
+            let pending := stack[length(stack) - 1]
+            removeLast(var stack)
+            let address := pending.address
+            let entry := pending.depth
+            if address in depth then
+                continue
+            depth[address] := entry
+            let area := w.at(address)
+            var after := entry
+            case area.instruction().opcode of
+                Opcode.PHA, Opcode.PHP: inc(var after)
+                Opcode.PLA, Opcode.PLP: dec(var after)
+                Opcode.TXS: continue
+                Opcode.RTS:
+                    if entry >= 2 then
+                        add(var w.dispatches, address)
+                    else if entry < 0 then
+                        w.unwinds[start] := max(getOr(w.unwinds, start, default: 0), (1 - entry) div 2)
+                else: pass
+            for target in targetsOf(w.flowOf(area)) do
+                if w.isCode(target) and w.routineOf[target] = start and target <> start then
+                    add(var stack, Pending(address: target, depth: after))
+    var changed := true
+    while changed do
+        changed := false
+        for start in w.routines do
+            var levels := getOr(w.unwinds, start, default: 0)
+            for address in w.members[start] do
+                let flow := w.flowOf(w.at(address))
+                if flow.call <> -1 then
+                    levels := max(levels, getOr(w.unwinds, flow.call, default: 0) - 1)
+                for target in flow.next do
+                    if w.isCode(target) and w.routineOf[target] = target and target <> start then
+                        levels := max(levels, getOr(w.unwinds, target, default: 0))
+            if levels > getOr(w.unwinds, start, default: 0) then
+                w.unwinds[start] := levels
+                changed := true
+
+{ The flags read from the address on, seen from the routine. }
+function liveAt(
+    w: CWriter,
+    liveIn: Map[Integer, Flags],
+    entryLive: Map[Integer, Flags],
+    routine: Integer,
+    address: Integer,
+): Flags
+    if not w.isCode(address) then
+        return allFlags()
+    if w.routineOf[address] = routine and address <> routine then
+        return getOr(liveIn, address, default: [])
+    if w.routineOf[address] = address then
+        return getOr(entryLive, address, default: [])
+    return allFlags()
+
+{ The flags read after each instruction, over all routines: at a jsr what the routine reads,
+  at its rts what its callers read after the call. A routine code we don't see may enter
+  returns them all. }
+procedure findLiveFlags(var w: CWriter)
+    var entryLive: Map[Integer, Flags] := [:]
+    var exitLive: Map[Integer, Flags] := [:]
+    var liveIn: Map[Integer, Flags] := [:]
+    var known: Set[Integer] := []
+    for address in w.code do
+        let flow := w.flowOf(w.at(address))
+        if flow.call <> -1 then
+            add(var known, flow.call)
+        for target in flow.next do
+            if w.isCode(target) and w.routineOf[target] = target and w.routineOf[address] <> target then
+                add(var known, target)
+    for start in w.routines do
+        if not (start in known) or start in w.addressTaken then
+            exitLive[start] := allFlags()
+    for entry in w.subject.codeLines do
+        { Code we don't see may call a code line, as README says. }
+        if w.isCode(entry) then
+            exitLive[w.routineOf[entry]] := allFlags()
+    var changed := true
+    while changed do
+        changed := false
+        for start in w.routines do
+            let members := w.members[start]
+            var local := true
+            while local do
+                local := false
+                for k := length(members) - 1 downto 0 do
+                    let address := members[k]
+                    let area := w.at(address)
+                    let flow := w.flowOf(area)
+                    var output: Flags := []
+                    case flow.exit of
+                        Exit.Unknown: output := allFlags()
+                        Exit.Return: output := getOr(exitLive, start, default: [])
+                        Exit.Through: pass
+                    for target in flow.next do
+                        output := output + w.liveAt(liveIn, entryLive, routine: start, address: target)
+                    var input: Flags := []
+                    if flow.exit = Exit.Unknown or flow.callUnknown then
+                        output := allFlags()
+                        input := allFlags()
+                    else if flow.call <> -1 then
+                        if flow.after <> -1 then
+                            output := w.liveAt(liveIn, entryLive, routine: start, address: flow.after)
+                        if getOr(w.unwinds, flow.call, default: 0) > 0 then
+                            output := output + getOr(exitLive, start, default: [])
+                        input := getOr(entryLive, flow.call, default: [])
+                    else
+                        input := usedFlags(area.instruction()) + (output - defs(area.instruction()))
+                    if not (address in w.liveOut) or output <> w.liveOut[address] then
+                        w.liveOut[address] := output
+                        local := true
+                    if not (address in liveIn) or input <> liveIn[address] then
+                        liveIn[address] := input
+                        local := true
+            let entry := getOr(liveIn, start, default: [])
+            if entry <> getOr(entryLive, start, default: []) then
+                entryLive[start] := entry
+                changed := true
+            for address in members do
+                let flow := w.flowOf(w.at(address))
+                if flow.call <> -1 then
+                    let exit := getOr(exitLive, flow.call, default: []) + w.liveOut[address]
+                    if exit <> getOr(exitLive, flow.call, default: []) then
+                        exitLive[flow.call] := exit
+                        changed := true
+                for target in flow.next do
+                    if w.isCode(target) and w.routineOf[target] = target and target <> start then
+                        let exit := getOr(exitLive, target, default: []) + getOr(exitLive, start, default: [])
+                        if exit <> getOr(exitLive, target, default: []) then
+                            exitLive[target] := exit
+                            changed := true
+
+{ An address as the C names it: a define, a define plus the offset, or a number. }
+function valueName(w: CWriter, address, digits: Integer): String
+    if address in w.defined then
+        return w.names[address]
+    if w.subject.peek(address) is Some(area) then
+        let labelAddress := w.subject.labelAddressFor(area, address)
+        if labelAddress <> -1 and labelAddress in w.defined then
+            return "{w.names[labelAddress]} + {number(address - labelAddress, digits: 1)}"
+    return number(address, digits: digits)
+
+{ The C name of the operand a refers line names, plus or minus the distance to the value, or
+  empty when it has no define in the C. }
+function refersName(w: CWriter, operand: OperandRef, immediate: Boolean): String
+    if operand.kind <> OperandKind.Refers then
+        return ""
+    let labelAddress := operand.labelAddress
+    var name := ""
+    if get(w.refersNames, operand.name) is Some(n) then
+        name := n
+    else if labelAddress in w.defined and w.subject.labelName(labelAddress) = operand.name then
+        name := w.names[labelAddress]
+    else
+        return ""
+    if immediate then
+        return name
+    let value := operand.target
+    if value > labelAddress then
+        return "{name} + {number(value - labelAddress, digits: 1)}"
+    if value < labelAddress then
+        return "{name} - {number(labelAddress - value, digits: 1)}"
+    return name
+
+{ The C reads an operand the code writes at run time, even under a refers line. }
+function immediate(w: CWriter, area: Area): String
+    if w.operandWritten(area) then
+        return "MEM({number(area.address + 1, digits: 4)})"
+    let operand := w.subject.resolveOperand(area)
+    if operand.half <> SetupHalf.None then
+        var name := w.refersName(operand, immediate: true)
+        if name = "" then
+            name := w.valueName(operand.target, digits: 4)
+        if not startsWith(name, prefix: "0x") then
+            return if operand.half = SetupHalf.Low then "(m6502_byte)({name})" else "(m6502_byte)(({name}) >> 8)"
+    return number(w.subject.image.byteAt(area.address + 1), digits: 2)
+
+{ The address a memory operand names, as a C expression: read from the code at run time when
+  the code writes it. }
+function memoryOperand(w: CWriter, area: Area): String
+    let mode := area.instruction().addressingMode
+    let zeroPage := mode in [
+        AddressingMode.ZeroPage,
+        AddressingMode.ZeroPageX,
+        AddressingMode.ZeroPageY,
+        AddressingMode.IndX,
+        AddressingMode.IndY,
+    ]
+    var name := ""
+    if w.operandWritten(area) then
+        let operandAddress := number(area.address + 1, digits: 4)
+        name := if zeroPage then "MEM({operandAddress})" else "m6502_word_at({operandAddress})"
+    else
+        let operand := w.subject.resolveOperand(area)
+        name := w.refersName(operand, immediate: false)
+        if name = "" then
+            name := w.valueName(operand.target, digits: if zeroPage then 2 else 4)
+    return case mode of
+        AddressingMode.ZeroPageX: "ZPX({name})"
+        AddressingMode.ZeroPageY: "ZPY({name})"
+        AddressingMode.AbsoluteX: "{name} + x"
+        AddressingMode.AbsoluteY: "{name} + y"
+        AddressingMode.IndX: "INDX({name})"
+        AddressingMode.IndY: "INDY({name})"
+        else: name
+
+function asmText(area: Area, subject: Subject): String
+    return trim("{mnemonicText(area)} {operandText(subject, area)}")
+
+function untranslatedText(var w: CWriter, address: Integer, area: Area): String
+    inc(var w.untranslated)
+    let text := replace(
+        replace(asmText(area, w.subject), target: "\\", replacement: "\\\\"),
+        target: "\"",
+        replacement: "\\\"",
+    )
+    return "UNTRANSLATED({number(address, digits: 4)}, \"{text}\");"
+
+{ The goto label of an instruction: the start of a routine has one of its own, as oscar64
+  doesn't take a label with the function's name, and an instruction without a label gets one
+  from its address. }
+function gotoName(w: CWriter, address: Integer): String
+    if w.routineOf[address] = address then
+        return "m6502_start"
+    if get(w.names, address) is Some(name) then
+        return name
+    return "m6502_{hexDigits(address, digits: 4)}"
+
+{ The port's hook before a jump back, with the cycles of the instructions from the target up
+  to the jump. A jump to another routine counts only its own cycles: the code in between isn't
+  a loop body. }
+function loopHook(w: CWriter, area: Area, target: Integer): String
+    if target > area.address then
+        return ""
+    var cycles := 0
+    if w.routineOf[target] <> w.routineOf[area.address] then
+        cycles := area.instruction().cycles
+    else
+        for k := lowerBound(w.code, target) to lowerBound(w.code, area.address) do
+            let address := w.code[k]
+            if not (address in w.hidden) then
+                inc(var cycles, w.at(address).instruction().cycles)
+    if area.instruction().addressingMode = AddressingMode.Relative then
+        inc(var cycles)
+    return "M6502_LOOP({number(area.address, digits: 4)}, {cycles}); "
+
+function jsrText(area: Area): String
+    return "jsr({number(area.address + 2, digits: 4)});"
+
+{ A jsr to the start of a routine, with a return after it when the routine returned past this
+  one. }
+function callText(w: CWriter, area: Area, target: Integer): String
+    let call := "{jsrText(area)} {w.names[target]}();"
+    if getOr(w.unwinds, target, default: 0) > 0 then
+        return "\{ m6502_byte m6502_s = sp; {call} if (sp != m6502_s) return; }"
+    return call
+
+{ A jsr (`call`), or a jmp, branch or fall-through, to the target from the instruction in
+  `area`: a call, a goto inside the routine, or a call and a return for another routine. }
+function transfer(
+    var w: CWriter,
+    area: Area,
+    target: Integer,
+    call: Boolean,
+    var gotos: Set[Integer],
+): String
+    let subject := w.subject
+    if subject.bankedTarget(area) = target and target <> -1 and (area.address + area.size <> target or call) then
+        let name := bankedName(subject.memory[target].banked.get().name)
+        if not (name in w.banked) then
+            add(var w.banked, name)
+        { A call pushes the return address as on the 6502: the port's function returns with
+          rts(), as generated code does. }
+        return if call then "{jsrText(area)} {name}();" else "{name}(); return;"
+    let current := w.routineOf[area.address]
+    let isCode := w.isCode(target)
+    if isCode and not call and w.routineOf[target] = current then
+        if target <> current or area.instruction().opcode <> Opcode.JSR then
+            add(var gotos, target)
+            return "{w.loopHook(area, target)}goto {w.gotoName(target)};"
+    if isCode and w.routineOf[target] = target then
+        return if call then w.callText(area, target) else "{w.loopHook(area, target)}{w.names[target]}(); return;"
+    if not subject.image.loaded[target] then
+        let callUnloaded := "m6502_call({number(target, digits: 4)});"
+        return if call then "{jsrText(area)} {callUnloaded}" else "{callUnloaded} return;"
+    return untranslatedText(var w, area.address, area)
+
+{ The instruction as plain C, without its flags, or `None` when it has no such form; `operand`
+  is its address, or its value for an immediate. Empty for one that does nothing but set
+  flags. }
+function plain(area: Area, operand: String): Option[String]
+    let opcode := area.instruction().opcode
+    let mode := area.instruction().addressingMode
+    let value := if mode = AddressingMode.Immediate then operand else if operand = "" then "" else "MEM({operand})"
+    let text := case opcode of
+        Opcode.LDA: "a = {value};"
+        Opcode.LDX: "x = {value};"
+        Opcode.LDY: "y = {value};"
+        Opcode.LAX: "a = x = {value};"
+        Opcode.STA: "{value} = a;"
+        Opcode.STX: "{value} = x;"
+        Opcode.STY: "{value} = y;"
+        Opcode.SAX: "{value} = a & x;"
+        Opcode.TXS: "sp = x;"
+        Opcode.TAX: "x = a;"
+        Opcode.TAY: "y = a;"
+        Opcode.TXA: "a = x;"
+        Opcode.TYA: "a = y;"
+        Opcode.TSX: "x = sp;"
+        Opcode.INX: "x++;"
+        Opcode.INY: "y++;"
+        Opcode.DEX: "x--;"
+        Opcode.DEY: "y--;"
+        Opcode.INC: "{value}++;"
+        Opcode.DEC: "{value}--;"
+        Opcode.AND: "a &= {value};"
+        Opcode.ORA: "a |= {value};"
+        Opcode.EOR: "a ^= {value};"
+        Opcode.ASL: if value = "" then "a <<= 1;" else "{value} <<= 1;"
+        Opcode.LSR: if value = "" then "a >>= 1;" else "{value} >>= 1;"
+        Opcode.PLA: "a = m6502_pull();"
+        { The read stays, as it may be I/O. }
+        Opcode.CMP, Opcode.CPX, Opcode.CPY, Opcode.BIT: if mode = AddressingMode.Immediate then "" else "(void){value};"
+        Opcode.CLC, Opcode.SEC, Opcode.CLV: ""
+        else: "?"
+    return if text = "?" then None else Some(text)
+
+{ The macro call, or the plain C when nothing reads the flags it sets. }
+function instructionText(w: CWriter, area: Area, operand, full: String): String
+    if defs(area.instruction()) * getOr(w.liveOut, area.address, default: allFlags()) = [] then
+        if plain(area, operand) is Some(text) then
+            return text
+    return full
+
+function countSemicolons(text: String): Integer
+    var count := 0
+    for c in text do
+        if c = ';' then
+            inc(var count)
+    return count
+
+{ The C of the instruction in `area`, then what makes the flow go on to the instruction after
+  it, when that isn't `next`. }
+function statements(var w: CWriter, area: Area, next: Integer, var gotos: Set[Integer]): List[String]
+    let subject := w.subject
+    let instruction := area.instruction()
+    let opcode := instruction.opcode
+    let name := opcodeName(instruction)
+    let mode := instruction.addressingMode
+    var fallsTo := area.address + area.size
+    var statement := ""
+    if not w.translatable(area) then
+        statement := untranslatedText(var w, area.address, area)
+    else
+        case mode of
+            AddressingMode.Relative:
+                let target := subject.target(area)
+                let jump := transfer(var w, area, target, call: false, gotos: var gotos)
+                let body := if countSemicolons(jump) > 1 then "\{ {jump} }" else jump
+                statement := "if ({condition(opcode)}) {body}"
+            AddressingMode.Immediate:
+                let value := w.immediate(area)
+                statement := w.instructionText(area, value, full: "{name}_imm({value});")
+            AddressingMode.Accumulator:
+                statement := w.instructionText(area, "", full: "{name}_a();")
+            AddressingMode.None:
+                if opcode = Opcode.RTS then
+                    statement := (
+                        if area.address in w.dispatches
+                        then "{w.base}_goto((m6502_word)(m6502_pull_address() + 1)); return;"
+                        else "rts();"
+                    )
+                else if opcode = Opcode.RTI then
+                    statement := "rti();"
+                else
+                    statement := w.instructionText(area, "", full: "{name}();")
+                if area.address in w.stackResets and fallsTo in w.addressTaken then
+                    statement := "{statement} M6502_RESET_STACK({number(fallsTo, digits: 4)});"
+            AddressingMode.Absolute:
+                let operandAddress := number(area.address + 1, digits: 4)
+                if opcode = Opcode.JSR then
+                    if w.operandWritten(area) then
+                        statement := "{jsrText(area)} {w.base}_goto(m6502_word_at({operandAddress}));"
+                    else
+                        statement := transfer(var w, area, subject.target(area), call: true, gotos: var gotos)
+                    fallsTo := w.flowOf(area).after
+                else if opcode = Opcode.JMP then
+                    if w.operandWritten(area) then
+                        statement := "{w.base}_goto(m6502_word_at({operandAddress})); return;"
+                    else
+                        statement := transfer(var w, area, subject.target(area), call: false, gotos: var gotos)
+                else
+                    let operand := w.memoryOperand(area)
+                    statement := w.instructionText(area, operand, full: "{name}_mem({operand});")
+            AddressingMode.Indirect:
+                let pointer := (
+                    if w.operandWritten(area) then "m6502_word_at({number(area.address + 1, digits: 4)})"
+                    else w.valueName(subject.target(area), digits: 4)
+                )
+                statement := "{w.base}_goto(m6502_vector({pointer})); return;"
+                fallsTo := -1
+            else:
+                let operand := w.memoryOperand(area)
+                statement := w.instructionText(area, operand, full: "{name}_mem({operand});")
+    let comment := "// {asmText(area, subject)}"
+    let indent := if statement = "" then 0 else max(1, CommentColumn - 4 - charCount(statement))
+    var result := ["{statement}{repeated(" ", indent)}{comment}"]
+    if area.endsFlow() or opcode = Opcode.BRK or fallsTo = -1 or fallsTo = next then
+        return result
+    fallsTo := fallsTo and $FFFF
+    if w.isCode(fallsTo) then
+        if w.routineOf[fallsTo] = w.routineOf[area.address] then
+            add(var gotos, fallsTo)
+            add(var result, "goto {w.gotoName(fallsTo)};")
+        else
+            add(var result, "{w.names[fallsTo]}(); return;")
+    else
+        inc(var w.untranslated)
+        add(var result, "UNTRANSLATED({number(fallsTo, digits: 4)}, \"runs into memory that isn't code\");")
+    return result
+
+procedure addComment(var w: CWriter, address: Integer, indent: String)
+    for line in w.subject.memory[address].comment do
+        add(var w.lines, trimEnd("{indent}// {line}"))
+
+function trimEnd(text: String): String
+    var stop := byteLength(text)
+    while stop > 0 and slice(text, start: stop - 1, stop: stop) = " " do
+        dec(var stop)
+    return slice(text, start: 0, stop: stop)
+
+procedure writeRoutine(var w: CWriter, start: Integer)
+    let addresses := w.members[start]
+    var gotos: Set[Integer] := []
+    var bodies: List[List[String]] := []
+    for k := 0 to length(addresses) - 1 do
+        let next := if k + 1 < length(addresses) then addresses[k + 1] else -1
+        add(var bodies, statements(var w, w.at(addresses[k]), next, gotos: var gotos))
+    add(var w.lines, "")
+    addComment(var w, start, indent: "")
+    add(var w.lines, "void {w.names[start]}(void) \{")
+    for k := 0 to length(addresses) - 1 do
+        let address := addresses[k]
+        if k > 0 then
+            addComment(var w, address, indent: "    ")
+        if address in gotos then
+            add(var w.lines, "{w.gotoName(address)}:")
+        for statement in bodies[k] do
+            add(var w.lines, "    {statement}")
+    add(var w.lines, "}")
+
+{ The function a jump to a computed address goes through. }
+procedure writeDispatcher(var w: CWriter)
+    add(var w.lines, "")
+    add(var w.lines, "// A jmp or rts to a computed address: the routine there.")
+    add(var w.lines, "void {w.base}_goto(m6502_word address) \{")
+    add(var w.lines, "    switch (address) \{")
+    for start in w.routines do
+        add(var w.lines, "    case {number(start, digits: 4)}: {w.names[start]}(); return;")
+    add(var w.lines, "    }")
+    add(var w.lines, "    m6502_untranslated(address, \"a jump to an address without a routine\");")
+    add(var w.lines, "}")
+
+{ The name of the `.h` file that holds (part of) an exported file's bytes: `charset.bin` gives
+  `charset.h`, unless another export has that stem. }
+function headerName(subject: Subject, region: ExportRegion, part, parts: Integer): String
+    let file := path(region.fileName)
+    var name := stem(file)
+    for other in subject.exports do
+        if other <> region and stem(path(other.fileName)) = stem(file) then
+            let extension := extension(file)
+            name := "{name}_{slice(extension, start: 1, stop: byteLength(extension))}"
+            break
+    if parts > 1 then
+        name := "{name}_{part}"
+    return "{name}.h"
+
+{ The loaded memory that isn't virtual as segments, and the export segments by start. }
+function imageSegments(subject: Subject): Segments
+    var exportAt: Map[Integer, ExportRegion] := [:]
+    for region in subject.exports do
+        if not subject.isVirtualAt(region.start) then
+            exportAt[region.start] := region
+    var segments: List[Segment] := []
+    var parts: Map[Integer, ExportPart] := [:]
+    var address := 0
+    while address < MemorySize do
+        if get(exportAt, address) is Some(region) then
+            let count := (region.finish - region.start + SegmentLimit - 1) div SegmentLimit
+            for part := 0 to count - 1 do
+                let start := region.start + part * SegmentLimit
+                add(var segments, Segment(start: start, finish: min(region.finish, start + SegmentLimit)))
+                parts[start] := ExportPart(region: region, part: part + 1, count: count)
+            address := region.finish
+        else if subject.image.loaded[address] and not subject.isVirtualAt(address) then
+            let start := address
+            while (
+                address < MemorySize
+                and address - start < SegmentLimit
+                and subject.image.loaded[address]
+                and not subject.isVirtualAt(address)
+                and (address = start or not (address in exportAt))
+            ) do
+                inc(var address)
+            add(var segments, Segment(start: start, finish: address))
+        else
+            inc(var address)
+    return Segments(segments: segments, parts: parts)
+
+function labelSuffix(subject: Subject, address: Integer): String
+    let label := subject.labelName(address)
+    return if label = "" then "" else " {label}"
+
+procedure flushData(var w: CWriter, var line: String, lineStart: Integer)
+    if line <> "" then
+        let comment := "// ${hexDigits(lineStart, digits: 4)}{labelSuffix(w.subject, lineStart)}"
+        add(var w.lines, "    {line}{repeated(" ", max(1, CommentColumn - 4 - charCount(line)))}{comment}")
+        line := ""
+
+{ The loaded memory that isn't virtual, as arrays and a table of them. An exported region is a
+  segment of its own, read from its file. }
+procedure writeImage(var w: CWriter)
+    let subject := w.subject
+    let base := w.base
+    let found := imageSegments(subject)
+    for segment in found.segments do
+        let start := segment.start
+        let finish := segment.finish
+        add(var w.lines, "")
+        let declaration := "static const m6502_byte {base}_{hexDigits(start, digits: 4)}[] = \{"
+        if get(found.parts, start) is Some(p) then
+            let region := p.region
+            let header := headerName(subject, region, part: p.part, parts: p.count)
+            let padding := repeated(" ", max(1, CommentColumn - charCount(declaration)))
+            let place := "${hexDigits(start, digits: 4)}{labelSuffix(subject, start)}"
+            add(var w.lines, "{declaration}{padding}// {place}, {region.fileName}")
+            add(var w.lines, "#ifdef __OSCAR64C__")
+            let offset := headerSize(region) + start - region.start
+            add(var w.lines, "#embed {finish - start} {offset} \"{region.fileName}\"")
+            add(var w.lines, "#else")
+            add(var w.lines, "#include \"{header}\"")
+            add(var w.lines, "#endif")
+            add(var w.lines, "};")
+            let partText := if p.count > 1 then ", part {p.part} of {p.count}" else ""
+            var text := "// {region.fileName}{partText}, for a compiler without oscar64's #embed.\n"
+            var lineStart := start
+            while lineStart < finish do
+                let lineEnd := min(finish, lineStart + 16)
+                let values := for a := lineStart to lineEnd - 1 do "{number(subject.image.byteAt(a), digits: 2)},"
+                text := "{text}{join(values, separator: " ")}\n"
+                inc(var lineStart, 16)
+            add(var w.headers, HeaderFile(name: header, text: text))
+            continue
+        add(var w.lines, declaration)
+        var line := ""
+        var lineStart := start
+        for address := start to finish - 1 do
+            if line <> "" and (address - lineStart >= 8 or subject.memory[address].label.isSome()) then
+                flushData(var w, var line, lineStart)
+            if line = "" then
+                lineStart := address
+            line := "{line}{number(subject.image.byteAt(address), digits: 2)},"
+            if address - lineStart < 7 then
+                line := "{line} "
+        flushData(var w, var line, lineStart)
+        add(var w.lines, "};")
+    add(var w.lines, "")
+    add(var w.lines, "const M6502Segment {base}_segments[] = \{")
+    for segment in found.segments do
+        let size := segment.finish - segment.start
+        let array := "{base}_{hexDigits(segment.start, digits: 4)}"
+        add(var w.lines, "    \{{number(segment.start, digits: 4)}, {size}, {array}},")
+    add(var w.lines, "};")
+    add(var w.lines, "const unsigned {base}_segment_count = {length(found.segments)};")
+
+{ Lays the analysed subject out as C for `<name>.c`: its routines, names, stack use and live
+  flags, and the `warnings` that brings. }
+export function layoutC(subject: Subject, name: String): CWriter
+    var w := CWriter(subject: subject, name: name)
+    w.base := cIdentifier(name)
+    for suffix in ["_goto", "_segments", "_segment_count"] do
+        add(var w.globals, "{w.base}{suffix}")
+    for segment in imageSegments(subject).segments do
+        add(var w.globals, "{w.base}_{hexDigits(segment.start, digits: 4)}")
+    findCode(var w)
+    nameLabels(var w)
+    layout(var w)
+    findStackUse(var w)
+    findLiveFlags(var w)
+    return w
+
+{ The laid out C as the text of `<name>.c`; `untranslated` then holds the number of statements
+  left untranslated, and `headerFiles` the `.h` files for the exported files. }
+export function writeC(var w: CWriter, floName: String): String
+    var routines: List[String] := []
+    for start in w.routines do
+        let before := length(w.lines)
+        writeRoutine(var w, start)
+        add(var routines, join(for k := before to length(w.lines) - 1 do w.lines[k], separator: "\n"))
+    w.lines := []
+    if length(w.routines) > 0 then
+        writeDispatcher(var w)
+    writeImage(var w)
+    let image := join(w.lines, separator: "\n")
+    w.lines := []
+    add(var w.lines, "// {w.name}.c, written by Deflower from {floName} (issue 0174).")
+    add(var w.lines, "// The instructions are m6502.h's, or plain C where nothing reads the flags")
+    add(var w.lines, "// they set; the original after each one.")
+    add(var w.lines, "")
+    add(var w.lines, "#include \"m6502.h\"")
+    var defined := for address in w.defined do address
+    sort(var defined)
+    var defines := for address in defined do Define(name: w.names[address], value: number(address, digits: 4))
+    for refers in w.subject.facts.refersDefines do
+        add(
+            var defines,
+            Define(name: w.refersNames[refers], value: number(w.subject.facts.refersDefines[refers], digits: 4)),
+        )
+    if length(defines) > 0 then
+        add(var w.lines, "")
+        for define in defines do
+            add(var w.lines, "#define {define.name} {define.value}")
+    if length(w.routines) > 0 or length(w.banked) > 0 then
+        add(var w.lines, "")
+        var banked := w.banked
+        sort(var banked)
+        for name in banked do
+            add(var w.lines, "void {name}(void);")
+        for start in w.routines do
+            add(var w.lines, "void {w.names[start]}(void);")
+        if length(w.routines) > 0 then
+            add(var w.lines, "void {w.base}_goto(m6502_word address);")
+    var text := "{join(w.lines, separator: "\n")}\n"
+    for routine in routines do
+        text := "{text}{routine}\n"
+    return "{text}{image}\n"
+
+export function headerFiles(w: CWriter): List[HeaderFile]
+    return w.headers

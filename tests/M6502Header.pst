@@ -1,0 +1,27 @@
+unit M6502Header
+
+{ Runs the m6502.h unit tests in c/test_m6502.c, compiled with gcc. }
+
+uses Disk from "../src", Env, Files, Paths, Processes, Strings
+
+{ The program on the PATH, or `None`. }
+function onPath(executable: String): Option[Path]
+    for directory in split(env("PATH").getOr(""), separator: ":") do
+        if directory <> "" and isFile(resolved(path(directory), executable)) then
+            return Some(resolved(path(directory), executable))
+    return None
+
+test "m6502.h passes its tests with gcc"
+    let gcc := onPath("gcc")
+    assert gcc.isSome()
+    let directory := tempDir().get()
+    let output := resolved(directory, "output")
+    let binary := resolved(directory, "test_m6502")
+    let source := realPath(path("c/test_m6502.c")).get()
+    let flags := ["-std=c99", "-Wall", "-Wextra", "-Werror", "-o", toString(binary), toString(source)]
+    let compiled := run(gcc.get(), flags, output: Some(output)).get()
+    assert compiled = 0
+    assert run(binary, [], output: Some(output)).get() = 0
+    let printed := lines(readText(output).get())
+    assert endsWith(printed[length(printed) - 1], suffix: "0 failed")
+    _ := removeTree(directory)

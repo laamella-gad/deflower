@@ -39,7 +39,7 @@ test "--help prints the manual"
 test "no arguments print the usage and fail"
     let p := printed([])
     assert p.status = 2 and length(p.output) = 0
-    assert p.errors[0] = "Usage: deflower [--verify] [--watch] <file.flo>"
+    assert p.errors[0] = "Usage: deflower [--verify] [--watch] [--c] <file.flo>"
     assert p.errors[length(p.errors) - 1] = "       deflower --help"
 
 test "an unknown flag prints the usage and fails"

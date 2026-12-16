@@ -4,6 +4,8 @@ unit BuiltIns
 
 const
     embed("help.txt") export HelpText: String
+    { The macros the C of `--c` is written on, written next to each .c. }
+    embed("c/m6502.h") export M6502Header: String
     embed("includes/c128.flo") C128Flo: String
     embed("includes/c128_basic.flo") C128BasicFlo: String
     embed("includes/c128_io.flo") C128IoFlo: String

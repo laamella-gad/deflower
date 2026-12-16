@@ -6,7 +6,7 @@ uses BuiltIns, Files, Initializer, IO, Look, Paths, Runner, Strings, Watchers
 
 const
     Usage = """
-        Usage: deflower [--verify] [--watch] <file.flo>
+        Usage: deflower [--verify] [--watch] [--c] <file.flo>
                deflower --init <file> [bank <n>] [<part>] [at <address>] [c128]
                deflower --dump <file> [<options>] <start>-<end> ..
                deflower --dump <file.vsf> vic|colour
@@ -53,11 +53,13 @@ export function command(args: List[String]): Integer
                 return 2
     var verifying := false
     var watching := false
+    var c := false
     var paths: List[String] := []
     for arg in args do
         case arg of
             "--verify": verifying := true
             "--watch": watching := true
+            "--c": c := true
             else: add(var paths, arg)
     if length(paths) <> 1 or startsWith(paths[0], prefix: "-") then
         writeErr(Usage)
@@ -67,10 +69,10 @@ export function command(args: List[String]): Integer
         writelnErr("No such file: {paths[0]}")
         return 2
     if watching then
-        if watch(floFile, verifying) is Err(e) then
+        if watch(floFile, verifying, c: c) is Err(e) then
             writelnErr(e)
             return 2
         return 0
     var files: List[Path] := []
-    let outcome := run(floFile, verifying, keepOnError: false, files: var files)
+    let outcome := run(floFile, verifying, keepOnError: false, files: var files, c: c)
     return if outcome = Outcome.Fine then 0 else 1

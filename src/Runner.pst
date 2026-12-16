@@ -5,8 +5,8 @@ unit Runner
   output directory. }
 
 uses (
-    Annotators, Disk, Files, Finders, FloLines, FloReader, FlowAnalyser, IO, Images, Loaders, MemoryMap, Operands,
-    Paths, ResultWriter, Strings, Subjects, Verifier, Warnings
+    Annotators, BuiltIns, CWriters, Disk, Files, Finders, FloLines, FloReader, FlowAnalyser, IO, Images, Loaders,
+    MemoryMap, Operands, Paths, ResultWriter, Strings, Subjects, Verifier, Warnings
 )
 
 type
@@ -167,12 +167,25 @@ function write(job: Job): Result[Done, String]
     _ := try writeOutput(job, name: job.outputFile(".map"), data: bytes(linesText(mapLines(subject))))
     return writeOutput(job, name: job.outputFile(".vs"), data: bytes(linesText(viceLabels(subject))))
 
+{ Writes the run as C, m6502.h next to it, and the .h files that hold the exported files'
+  bytes. }
+function writeCFiles(job: Job, var c: CWriter, floName: String): Result[Done, String]
+    let text := writeC(var c, floName)
+    let name := job.outputFile(".c")
+    writeln("Writing {job.outputName}/{name} ({c.untranslated} untranslated)")
+    _ := try writeBytesTo(resolved(job.outputPath, rest: name), bytes(text))
+    _ := try writeBytesTo(resolved(job.outputPath, rest: "m6502.h"), bytes(M6502Header))
+    for header in headerFiles(c) do
+        _ := try writeBytesTo(resolved(job.outputPath, rest: header.name), bytes(header.text))
+    return Ok(Done)
+
 { `run`, or the problem that stopped it. }
 function tryRun(
     path: Path,
     verifying: Boolean,
     keepOnError: Boolean,
     var files: List[Path],
+    c: Boolean,
 ): Result[Outcome, String]
     var jobs := try configure(path, var files)
     if length(jobs) = 0 then
@@ -191,7 +204,14 @@ function tryRun(
     var outcome := if failed then Outcome.Failed else Outcome.Fine
     for job in jobs do
         let subject := job.subject
-        for line in warningLines(subject.diagnostics.warnings) do
+        { The C's layout warns too. }
+        var cWriter: Option[CWriter] := None
+        var warnings := subject.diagnostics.warnings
+        if c and length(subject.diagnostics.errors) = 0 and writing then
+            let laidOut := layoutC(subject, name: job.outputFile(""))
+            warnings := concat(warnings, laidOut.warnings)
+            cWriter := Some(laidOut)
+        for line in warningLines(warnings) do
             writeln(line)
         for hint in subject.diagnostics.hints do
             writeln(hint.text)
@@ -201,6 +221,9 @@ function tryRun(
             writelnErr("Errors detected for {job.outputFileName}, not writing output.")
         else if writing then
             _ := try write(job)
+            if cWriter is Some(laidOut) then
+                var writer := laidOut
+                _ := try writeCFiles(job, var writer, floName: name(path))
             if verifying then
                 let name := "{job.outputName}/{job.outputFileName}"
                 let asmFile := resolved(directory, rest: job.outputFileName)
@@ -219,8 +242,9 @@ export function run(
     verifying: Boolean,
     keepOnError: Boolean,
     var files: List[Path],
+    c: Boolean := false,
 ): Outcome
-    case tryRun(path, verifying, keepOnError: keepOnError, files: var files) of
+    case tryRun(path, verifying, keepOnError: keepOnError, files: var files, c: c) of
         Ok(outcome):
             return outcome
         Err(e):

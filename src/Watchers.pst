@@ -9,6 +9,8 @@ type
     export Watcher = record
         path: Path
         verifying: Boolean
+        { Writes the C too. }
+        c: Boolean
         { The files to watch, the .flo file first, with their modification times when the last
           run started. }
         stamps: Map[Path, Option[Instant]]
@@ -30,8 +32,8 @@ function stampAll(stamps: Map[Path, Option[Instant]]): Map[Path, Option[Instant]
         current[file] := stamp(file)
     return current
 
-export function watcher(path: Path, verifying: Boolean): Watcher
-    return Watcher(path: path, verifying: verifying, stamps: [path: None])
+export function watcher(path: Path, verifying: Boolean, c: Boolean := false): Watcher
+    return Watcher(path: path, verifying: verifying, c: c, stamps: [path: None])
 
 { Whether a watched file changed since the last run started. }
 export function changed(w: Watcher): Boolean
@@ -45,7 +47,7 @@ export function runOnce(var w: Watcher): Outcome
     inc(var w.runs)
     let before := stampAll(w.stamps)
     var found: List[Path] := []
-    let outcome := run(w.path, w.verifying, keepOnError: true, files: var found)
+    let outcome := run(w.path, w.verifying, keepOnError: true, files: var found, c: w.c)
     { A failed run may have stopped before it found all of its files. }
     var stamps := before
     if outcome <> Outcome.Failed then
@@ -77,9 +79,9 @@ function settle(w: Watcher, stop: ref Signals.Signals): Boolean
 
 { Runs the .flo file, then again after every change, until Ctrl-C. A run that has started
   is finished first. }
-export function watch(path: Path, verifying: Boolean): Result[Done, String]
+export function watch(path: Path, verifying: Boolean, c: Boolean := false): Result[Done, String]
     let stop := try signals([Signal.Interrupt])
-    var w := watcher(path, verifying)
+    var w := watcher(path, verifying, c: c)
     _ := runOnce(var w)
     while pause(stop) do
         if w.changed() then
