@@ -152,9 +152,9 @@ procedure subtractWithBorrow[B: Bus](var mpu: Mpu6502[B], data: Integer)
 
 { Compares a register's value with the operand. }
 procedure cmp[B: Bus](var mpu: Mpu6502[B], op: Integer, register: Integer)
-    compare(var mpu, register, data: operand(var mpu, op))
+    compareRegister(var mpu, register, data: operand(var mpu, op))
 
-procedure compare[B: Bus](var mpu: Mpu6502[B], register: Integer, data: Integer)
+procedure compareRegister[B: Bus](var mpu: Mpu6502[B], register: Integer, data: Integer)
     let temp := (register - data) and $FF
     mpu.flags := (
         (mpu.flags and not (FlagMask.Carry or FlagMask.Negative or FlagMask.Zero))
@@ -247,7 +247,7 @@ function stableIllegal[B: Bus](var mpu: Mpu6502[B], op: Integer): Boolean
             addWithCarry(var mpu, value)
         Opcode.DCP:
             let value := modified(var mpu, op)
-            compare(var mpu, mpu.a, data: value)
+            compareRegister(var mpu, mpu.a, data: value)
         Opcode.ISC:
             let value := modified(var mpu, op)
             subtractWithBorrow(var mpu, value)
