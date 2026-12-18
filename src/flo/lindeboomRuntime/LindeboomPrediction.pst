@@ -236,9 +236,7 @@ export function decodedNetwork(states, decisions, rules: List[Integer]): Network
     var at := 0
     var edgeLists: List[List[AtnEdge]] := []
     while at < length(states) do
-        var edges: List[AtnEdge] := []
-        for i := 1 to readNumber(states, var at) do
-            add(var edges, readEdge(states, var at))
+        let edges := for i := 1 to readNumber(states, var at) do readEdge(states, var at)
         add(var edgeLists, edges)
     at := 0
     var choices: List[AtnDecision] := []
@@ -496,7 +494,7 @@ export function visiblePredicates(net: Network, decision: Integer): KindSet
 { The configurations that leave the start rule at the end of the input: at once, or after
   explicit `EOF`s, which as in ANTLR match the end of the input again and again. }
 function ending(net: Network, configs: List[Config], local: Boolean, s: ref Stacks): List[Config]
-    var result := for c in configs do if c.state < 0 then c else continue
+    var result := for c in configs do if c.state < 0 then c
     var seen: Set[Config] := []
     var current := advanced(net, configs, kind: 0)
     while length(current) > 0 do
@@ -784,7 +782,7 @@ function predictInContext(
         context := intern(s, [frame])
     let seed := seedOf(d, stack: context, precedence: precedence)
     var configs := closure(net, seed, local: false, s: s, failing: failing)
-    if length(configs) = 0 and isNone(withoutAlternative(d)) then
+    if length(configs) = 0 and withoutAlternative(d) is None then
         return NoAlternative(at: at, expected: kindSet())
     while true do
         let kind := tokens[at].kind

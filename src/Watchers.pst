@@ -80,7 +80,7 @@ function settle(w: Watcher, stop: ref Signals.Signals): Boolean
 { Runs the .flo file, then again after every change, until Ctrl-C. A run that has started
   is finished first. }
 export function watch(path: Path, verifying: Boolean, c: Boolean := false): Result[Done, String]
-    let stop := try signals([Signal.Interrupt])
+    let stop := try interceptSignals([Signal.Interrupt])
     var w := watcher(path, verifying, c: c)
     _ := runOnce(var w)
     while pause(stop) do

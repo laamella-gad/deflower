@@ -65,7 +65,7 @@ function fourInstructions(subject: Subject, address: Integer): List[Area]
     var found: List[Area] := []
     while length(found) < 4 do
         if length(found) > 0 and address < MemorySize then
-            if subject.memory[address].label.isSome() then
+            if subject.memory[address].label is Some(_) then
                 break
         if subject.instructionAt(address) is Some(area) then
             add(var found, area)
@@ -101,8 +101,8 @@ export procedure findAddressSetups(var subject: Subject)
         address := four[3].address + four[3].size
     let setups := subject.facts.lowByteSetups
     for _, built in setups do
-        let gap := subject.peek(built).isNone() and subject.image.loaded[built]
-        if gap and subject.memory[built].label.isNone() then
+        let gap := subject.peek(built) is None and subject.image.loaded[built]
+        if gap and subject.memory[built].label is None then
             ensureLabelled(var subject, built, prefix: "d", insideRoutine: false)
         else
             labelDataReference(var subject, built)
@@ -148,10 +148,10 @@ export procedure resolveRefersNames(var subject: Subject)
             name := resolved.name
         let place := "Refers line at {asHexWord(address)}"
         let found := subject.instructionAt(address)
-        if found.isNone() then
+        if found is None then
             add(var subject.diagnostics.errors, "{place}: no instruction there")
             continue
-        let area := found.get()
+        let area := found.value()
         let partner := subject.setupPartner(address)
         var value := -1
         if partner <> -1 then
@@ -203,7 +203,7 @@ export procedure resolveRefersNames(var subject: Subject)
 export procedure dropSelfModifiedAutoLabels(var subject: Subject)
     let referenced := subject.referencedAddresses()
     for address, _ in subject.facts.operandWriters do
-        let target := subject.target(subject.peek(address).get())
+        let target := subject.target(subject.peek(address).value())
         if target <> -1 and not (target in referenced) then
             if subject.memory[target].label is Some(label) and label.auto then
                 subject.memory[target].label := None
@@ -213,7 +213,7 @@ export procedure findRoutineStarts(var subject: Subject)
     subject.facts.routineStarts := []
     for address := 0 to MemorySize - 1 do
         if startsRoutine(subject.memory[address].label) then
-            if subject.instructionAt(address).isSome() or address in subject.facts.hiddenEntries then
+            if subject.instructionAt(address) is Some(_) or address in subject.facts.hiddenEntries then
                 add(var subject.facts.routineStarts, address)
 
 { The copy loop whose load is the instruction at the address: `lda source, x|y`, maybe a

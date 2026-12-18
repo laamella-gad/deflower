@@ -74,7 +74,7 @@ function parseArguments(args: List[String]): Result[Arguments, String]
     a.image.first := start
     if size <> -1 then
         var first := start
-        if first = -1 and endsWith(lowerCase(a.image.name), suffix: ".prg") then
+        if first = -1 and endsWith(toLowerCase(a.image.name), suffix: ".prg") then
             if readBytes(path(a.file)) is Ok(data) then
                 if length(data) >= 2 then
                     first := Integer(data[0]) + 256 * Integer(data[1])
@@ -90,7 +90,7 @@ function parseArguments(args: List[String]): Result[Arguments, String]
     if a.output = "" then
         let file := path(a.file)
         let output := "{stem(file)}_run.bin"
-        a.output := if length(names(file)) > 1 then toString(resolved(parent(file), output)) else output
+        a.output := if length(names(file)) > 1 then toString(resolve(parent(file), output)) else output
     return Ok(a)
 
 { Loads the file into the machine and sets where it starts: a snapshot's registers, I/O and
@@ -121,7 +121,7 @@ function load(var m: Machine, var a: Arguments): Result[Done, String]
                 m.cpu.bus.io[$800 + i] := Integer(vic.colourRam[i])
         if a.start >= 0 then
             m.cpu.pc := a.start
-        else if cpu.isNone() then
+        else if cpu is None then
             return Err("{a.image.name} has no CPU registers; give --run <address>")
         else
             a.start := m.cpu.pc
@@ -230,23 +230,23 @@ export function flower(args: List[String]): Integer
         Ok(parsed):
             a := parsed
         Err(e):
-            writelnErr(e)
+            writelnError(e)
             if e = "No file" then
-                writeErr(Usage)
+                writeError(Usage)
             return 2
     let problem := imageProblem(a.image)
     if problem <> "" then
-        writelnErr(problem)
+        writelnError(problem)
         return 2
     if load(var m, var a) is Err(e) then
-        writelnErr(e)
+        writelnError(e)
         return 2
     let stop := run(var m, a.stops, limit: a.limit)
     for line in report(m, a, stop) do
         writeln(line)
     let dump := for value in m.cpu.bus.ram do Byte(value)
     if writeBytesTo(path(a.output), dump) is Err(e) then
-        writelnErr(e)
+        writelnError(e)
         return 2
     writeln("Writing {a.output}, for: deflower {name(path(a.output))} at $0000")
     let normal := length(a.stops) = 0 and (stop = Stop.Limit or stop = Stop.Returned)

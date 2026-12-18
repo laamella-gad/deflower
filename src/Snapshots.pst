@@ -97,7 +97,7 @@ function readName(var r: Reader): Result[String, String]
     var data := try readBytes(var r, 16)
     while length(data) > 0 and data[length(data) - 1] = 0 do
         removeLast(var data)
-    return Ok(fromBytes(data))
+    return Ok(ofBytes(data))
 
 function readContent(
     machine: String,
@@ -170,7 +170,7 @@ function readModule(var r: Reader, machine: String): Result[Module, String]
 export function parseSnapshot(data: List[Byte]): Result[Snapshot, String]
     var r := Reader(data: data)
     let signature := "VICE Snapshot File\u{1A}"
-    if try readBytes(var r, byteLength(signature)) <> bytes(signature) then
+    if try readBytes(var r, byteLength(signature)) <> toBytes(signature) then
         return Err("Not a VICE snapshot file")
     let format := for b in try readValues(var r, 2) do toSignedByte(b)
     let machine := try readName(var r)
@@ -179,7 +179,7 @@ export function parseSnapshot(data: List[Byte]): Result[Snapshot, String]
     let start := r.position
     let version := "VICE Version\u{1A}"
     var viceVersion := ""
-    if try readBytes(var r, byteLength(version)) = bytes(version) then
+    if try readBytes(var r, byteLength(version)) = toBytes(version) then
         let numbers := try readValues(var r, 4)
         let v := try readValues(var r, 4)
         let revision := word(v[0], v[1]) + word(v[2], v[3]) * $10000

@@ -214,14 +214,13 @@ procedure modify[B: Bus](var mpu: Mpu6502[B], op: Integer)
 function modified[B: Bus](var mpu: Mpu6502[B], op: Integer): Integer
     let address := operandAddress(var mpu, op)
     let value := read(var mpu.bus, address)
-    var result := 0
-    case InstructionByNr[op].get().opcode of
-        Opcode.ASL, Opcode.SLO: result := asl(var mpu, value)
-        Opcode.LSR, Opcode.SRE: result := lsr(var mpu, value)
-        Opcode.ROL, Opcode.RLA: result := rol(var mpu, value)
-        Opcode.ROR, Opcode.RRA: result := ror(var mpu, value)
-        Opcode.DEC, Opcode.DCP: result := decremented(var mpu, value)
-        else: result := incremented(var mpu, value)
+    let result := case InstructionByNr[op].value().opcode of
+        ASL, SLO: asl(var mpu, value)
+        LSR, SRE: lsr(var mpu, value)
+        ROL, RLA: rol(var mpu, value)
+        ROR, RRA: ror(var mpu, value)
+        DEC, DCP: decremented(var mpu, value)
+        else: incremented(var mpu, value)
     { The 6502 writes the value back unchanged before the result, which an I/O register sees. }
     write(var mpu.bus, address, value: value)
     write(var mpu.bus, address, value: result)
@@ -230,53 +229,53 @@ function modified[B: Bus](var mpu: Mpu6502[B], op: Integer): Integer
 { Runs the illegal instruction `op` when it has a stable result, and says whether it did. XAA,
   AHX, TAS, SHX, SHY and LAX # depend on the chip and are left out. }
 function stableIllegal[B: Bus](var mpu: Mpu6502[B], op: Integer): Boolean
-    if op = $AB or InstructionByNr[op].isNone() then
+    if op = $AB or InstructionByNr[op] is None then
         return false
-    case InstructionByNr[op].get().opcode of
-        Opcode.SLO:
+    case InstructionByNr[op].value().opcode of
+        SLO:
             let value := modified(var mpu, op)
             mpu.a := loaded(var mpu, mpu.a or value)
-        Opcode.RLA:
+        RLA:
             let value := modified(var mpu, op)
             mpu.a := loaded(var mpu, mpu.a and value)
-        Opcode.SRE:
+        SRE:
             let value := modified(var mpu, op)
             mpu.a := loaded(var mpu, mpu.a xor value)
-        Opcode.RRA:
+        RRA:
             let value := modified(var mpu, op)
             addWithCarry(var mpu, value)
-        Opcode.DCP:
+        DCP:
             let value := modified(var mpu, op)
             compareRegister(var mpu, mpu.a, data: value)
-        Opcode.ISC:
+        ISC:
             let value := modified(var mpu, op)
             subtractWithBorrow(var mpu, value)
-        Opcode.SAX:
+        SAX:
             let address := operandAddress(var mpu, op)
             write(var mpu.bus, address, value: mpu.a and mpu.x)
-        Opcode.LAX:
+        LAX:
             mpu.a := loaded(var mpu, operand(var mpu, op))
             mpu.x := mpu.a
-        Opcode.ANC:
+        ANC:
             let value := operand(var mpu, op)
             mpu.a := loaded(var mpu, mpu.a and value)
             setFlag(var mpu, FlagMask.Carry, on: isSet(mpu.a, $80))
-        Opcode.ALR:
+        ALR:
             let value := operand(var mpu, op)
             mpu.a := lsr(var mpu, mpu.a and value)
-        Opcode.ARR:
+        ARR:
             let data := operand(var mpu, op)
             let value := (mpu.a and data) shr 1
             mpu.a := loaded(var mpu, value or ((mpu.flags and FlagMask.Carry) shl 7))
             setFlag(var mpu, FlagMask.Carry, on: isSet(mpu.a, $40))
             setFlag(var mpu, FlagMask.Overflow, on: isSet((mpu.a shr 6) xor (mpu.a shr 5), 1))
-        Opcode.AXS:
+        AXS:
             let data := operand(var mpu, op)
             let temp := (mpu.a and mpu.x) - data
             setFlag(var mpu, FlagMask.Carry, on: temp >= 0)
             mpu.x := loaded(var mpu, temp)
-        Opcode.SBC: sbc(var mpu, op)
-        Opcode.LAS:
+        SBC: sbc(var mpu, op)
+        LAS:
             let data := operand(var mpu, op)
             mpu.a := loaded(var mpu, data and mpu.sp)
             mpu.x := mpu.a
@@ -983,20 +982,20 @@ test "every opcode but the jams and the unstable illegal ones is implemented"
         if AddressingModes[op] = AddressingMode.Jam then
             assert state = RunState.Jammed
         else if isImplemented(op) then
-            assert state = RunState.Running, "${hexText(op, digits: 2)}"
+            assert state = RunState.Running, "${toHex(op, digits: 2)}"
         else
-            assert state = RunState.UnimplementedOpcode, "${hexText(op, digits: 2)}"
+            assert state = RunState.UnimplementedOpcode, "${toHex(op, digits: 2)}"
 
 test "instruction lengths follow the addressing modes"
     for op := 0 to 255 do
         if isImplemented(op) and not isFlow(op) then
             var mpu := machine([op, 0, 0])
             assert step(var mpu) = RunState.Running
-            assert mpu.pc = $0200 + totalBytes(AddressingModes[op]), "${hexText(op, digits: 2)}"
+            assert mpu.pc = $0200 + totalBytes(AddressingModes[op]), "${toHex(op, digits: 2)}"
 
 test "cycles follow the table where nothing crosses a page"
     for op := 0 to 255 do
         if isImplemented(op) and not isFlow(op) then
             var mpu := machine([op, 0, 0])
             _ := step(var mpu)
-            assert mpu.cycles = CpuCycles[op], "${hexText(op, digits: 2)}"
+            assert mpu.cycles = CpuCycles[op], "${toHex(op, digits: 2)}"

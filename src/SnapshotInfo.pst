@@ -55,7 +55,7 @@ function flags(status: Integer): String
     return join((
         for i := 0 to 7
         do if names[i] <> "-"
-        and (status and 1 shl (7 - i)) <> 0 then upperCase(names[i]) else names[i]
+        and (status and 1 shl (7 - i)) <> 0 then toUpperCase(names[i]) else names[i]
     ))
 
 function ciaLine(name: String, cia: Cia): String
@@ -104,7 +104,7 @@ export function info(path: Path): Result[List[String], String]
             bank := vicBank(c.portA, c.directionA)
             line := "{line}bank {bank} ({asHexWord(bank * $4000)}-{asHexWord(bank * $4000 + $3FFF)}), "
         let display := if displayOn(r) then "on" else "off"
-        line := "{line}{ModeNames[mode(r)]}, {memoryText(r, bank, cia2.isSome())}, display {display}"
+        line := "{line}{ModeNames[mode(r)]}, {memoryText(r, bank, cia2 is Some(_))}, display {display}"
         line := "{line}, border {colourName(r[$20])}, background {colourName(r[$21])}, sprites on: {sprites(r[$15])}"
         let sources := interruptSources(r[$1A])
         let raster := "raster at line ${hexDigits(rasterLine(r), digits: 3)}"

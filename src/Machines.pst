@@ -50,12 +50,12 @@ type
 
 export function text(stop: Stop): String
     return case stop of
-        Stop.Until: "reached --until"
-        Stop.Limit: "instruction limit"
-        Stop.Returned: "returned to BASIC"
-        Stop.Jammed: "jammed"
-        Stop.Unstable: "unstable illegal opcode"
-        Stop.Brk: "brk with the KERNAL banked in"
+        Until: "reached --until"
+        Limit: "instruction limit"
+        Returned: "returned to BASIC"
+        Jammed: "jammed"
+        Unstable: "unstable illegal opcode"
+        Brk: "brk with the KERNAL banked in"
 
 { The LORAM, HIRAM and CHAREN bits: the port's outputs, and 1 for inputs. }
 function banking(bus: C64Bus): Integer

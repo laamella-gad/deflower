@@ -16,14 +16,14 @@ const
 
 { What the built program prints. }
 function printed(args: List[String], executable: String := Program): Printed
-    let directory := tempDir().get()
-    let output := resolved(directory, "output")
-    let errors := resolved(directory, "errors")
-    let status := run(path(executable), args, output: Some(output), errors: Some(errors)).get()
+    let directory := tempDirectory().value()
+    let output := resolve(directory, "output")
+    let errors := resolve(directory, "errors")
+    let status := run(path(executable), args, output: Some(output), errors: Some(errors)).value()
     let result := Printed(
         status: status,
-        output: lines(readText(output).get()),
-        errors: lines(readText(errors).get()),
+        output: toLines(readText(output).value()),
+        errors: toLines(readText(errors).value()),
     )
     _ := removeTree(directory)
     return result
@@ -33,8 +33,8 @@ test "--help prints the manual"
         let p := printed([flag])
         assert p.status = 0 and length(p.errors) = 0
         assert startsWith(p.output[0], prefix: "Deflower disassembles")
-        assert any(iter(p.output), (line) => find(line, sub: "--strings").isSome())
-        assert any(iter(p.output), (line) => find(line, sub: "[until $xx]").isSome())
+        assert any(iter(p.output), (line) => find(line, part: "--strings") is Some(_))
+        assert any(iter(p.output), (line) => find(line, part: "[until $xx]") is Some(_))
         assert p.output[length(p.output) - 1] = "The full manual is README.md."
 
 test "no arguments print the usage and fail"

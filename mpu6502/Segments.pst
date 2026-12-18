@@ -11,9 +11,9 @@ type
 
 { "$1000 A9 0F ". }
 export function toString(segment: Segment): String
-    var text := "${hexText(segment.loadAddress, digits: 4)} "
+    var text := "${toHex(segment.loadAddress, digits: 4)} "
     for b in segment.data do
-        text := "{text}{hexText(Integer(b), digits: 2)} "
+        text := "{text}{toHex(Integer(b), digits: 2)} "
     return text
 
 test "as text"

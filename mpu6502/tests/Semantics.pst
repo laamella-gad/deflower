@@ -91,16 +91,15 @@ function run(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Integ
         Pointer: indirect and $FF,
         Pointer + 1: (indirect shr 8) and $FF,
     ]
-    var mpu := start
-    mpu.bus := RecordingBus(memory: memory, seed: seed)
-    mpu.pc := Code
-    if step(var mpu) <> RunState.Running then
+    start.bus := RecordingBus(memory: memory, seed: seed)
+    start.pc := Code
+    if step(var start) <> RunState.Running then
         return None
-    var written := mpu.bus.memory
+    var written := start.bus.memory
     for address in [Code, Code + 1, Code + 2, Pointer, Pointer + 1] do
-        if not (address in mpu.bus.writes) then
+        if not (address in start.bus.writes) then
             remove(var written, address)
-    return Some(State(mpu: mpu, written: written))
+    return Some(State(mpu: start, written: written))
 
 function randomMpu(var random: Random): Mpu6502[RecordingBus]
     var mpu := mpu6502(RecordingBus(memory: [:], seed: 0))
@@ -124,9 +123,9 @@ function effectiveAddress(mode: AddressingMode): Integer
 { Checks one instruction from one state; the result is what is wrong, or "". }
 function check(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Integer, var random: Random): String
     let ran := run(instruction, start, seed)
-    if ran.isNone() then
+    if ran is None then
         return ""
-    let after := ran.get()
+    let after := ran.value()
     for register in Register do
         if not (register in instruction.registersWritten) and get(after.mpu, register) <> get(start, register) then
             return "changes {register}"
@@ -155,9 +154,9 @@ function check(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Int
             var other := start
             set(var other, register, value: get(start, register) xor (1 + next(var random, 253)))
             let rerun := run(instruction, other, seed)
-            if rerun.isNone() then
+            if rerun is None then
                 return "doesn't run with another {register}"
-            let changed := rerun.get()
+            let changed := rerun.value()
             if changed.written <> after.written or changed.mpu.pc <> after.mpu.pc or changed.mpu.flags <> after.mpu.flags then
                 return "reads {register}"
             for writtenRegister in instruction.registersWritten do
@@ -168,9 +167,9 @@ function check(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Int
             var other := start
             other.flags := start.flags xor mask(flag)
             let rerun := run(instruction, other, seed)
-            if rerun.isNone() then
+            if rerun is None then
                 return "doesn't run with another {flag}"
-            let changed := rerun.get()
+            let changed := rerun.value()
             if changed.written <> after.written or changed.mpu.pc <> after.mpu.pc then
                 return "reads {flag}"
             for register in Register do

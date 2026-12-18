@@ -80,4 +80,4 @@ test "count until"
     var memory := image()
     _ := store(var memory, $C000, data: [Byte(1), Byte(2), Byte(0)], source: "a")
     assert memory.countUntil($C000, elementSize: 1, terminator: 0) = Some(3)
-    assert memory.countUntil($C000, elementSize: 1, terminator: 7).isNone()
+    assert memory.countUntil($C000, elementSize: 1, terminator: 7) is None

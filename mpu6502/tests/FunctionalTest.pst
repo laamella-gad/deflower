@@ -23,7 +23,7 @@ let bytes := readFile(path(args()[0]))
 if bytes is Err(e) then
     writeln("can't read {args()[0]}: {e}")
     halt(2)
-var mpu := mpu6502(onlyMemoryBus(bytes.get()))
+var mpu := mpu6502(onlyMemoryBus(bytes.value()))
 mpu.pc := Start
 var state := RunState.Running
 while state = RunState.Running do
@@ -34,5 +34,5 @@ while state = RunState.Running do
         halt(0)
     if mpu.pc = oldPc then
         break
-writeln("failed at ${hexText(mpu.pc, digits: 4)} after {mpu.cycles} cycles ({state})")
+writeln("failed at ${toHex(mpu.pc, digits: 4)} after {mpu.cycles} cycles ({state})")
 halt(1)

@@ -101,11 +101,11 @@ procedure printOrigin(var w: AssemblyWriter, address: Integer)
   area (a multi-byte element, an instruction's operand), or starts the next element of the
   same array. }
 function continuesPrevious(subject: Subject, area: Option[Area], address: Integer): Boolean
-    if area.isNone() or address = 0 then
+    if area is None or address = 0 then
         return false
     let previous := subject.peek(address - 1)
     if previous is Some(before) then
-        if before.address = area.get().address then
+        if before.address = area.value().address then
             return true
         return before.isData() and subject.continuesArray(before, address)
     return false
@@ -116,9 +116,9 @@ function continuesPrevious(subject: Subject, area: Option[Area], address: Intege
   `writeAssembly` and `findScopeStarts`. }
 function opensLine(subject: Subject, address: Integer): Boolean
     let found := subject.peek(address)
-    if found.isNone() then
+    if found is None then
         return false
-    let area := found.get()
+    let area := found.value()
     if area.isVirtual() or area.isInstruction() then
         return address = area.address
     if area.exported is Some(region) then
@@ -238,7 +238,7 @@ function printVirtualStretch(var w: AssemblyWriter, subject: Subject, address: I
     newLine(var w.output)
     printLine(var w.output, ".virtual {asHexWord(address)}")
     while address < MemorySize and subject.isVirtualAt(address) do
-        let area := subject.peek(address).get()
+        let area := subject.peek(address).value()
         let label := subject.labelName(address)
         printComments(var w, subject, address)
         if not subject.opensLine(address) then
@@ -396,7 +396,7 @@ procedure printInstruction(var w: AssemblyWriter, subject: Subject, area: Area)
         { The operand is only what the image holds. }
         var names: List[String] := []
         for writer in writers do
-            let name := referrerName(subject, subject.peek(writer).get())
+            let name := referrerName(subject, subject.peek(writer).value())
             if not (name in names) then
                 add(var names, name)
         add(var comments, "operand set by {join(names, separator: ", ")}")
@@ -435,7 +435,7 @@ function characterFor(encoding: String, value: Integer): Integer
 function textDirective(w: AssemblyWriter, subject: Subject, area: Area): String
     let address := area.address
     for inside := address + 1 to w.textEnd - 1 do
-        if length(subject.memory[inside].comment) > 0 and subject.memory[inside].label.isNone() then
+        if length(subject.memory[inside].comment) > 0 and subject.memory[inside].label is None then
             return ".text"
     if area.lengthByte then
         return if address = w.textStart then ".ptext" else ".text"
@@ -520,7 +520,7 @@ procedure printData(var w: AssemblyWriter, subject: Subject, area: Area)
 function isFillable(area: Option[Area]): Boolean
     if area is Some(a) then
         let byte := a.dataType = DataType.Byte or a.dataType = DataType.Unknown
-        return a.isData() and a.plain and byte and not a.isVirtual() and a.exported.isNone()
+        return a.isData() and a.plain and byte and not a.isVirtual() and a.exported is None
     return false
 
 { The length of the run of one byte value that starts at the address in plain bytes, up to a
@@ -532,7 +532,7 @@ function fillLength(subject: Subject, address: Integer): Integer
     var finish := address + 1
     while finish < MemorySize do
         let next := subject.peek(finish)
-        if not isFillable(next) or not subject.continuesArray(subject.peek(finish - 1).get(), finish) then
+        if not isFillable(next) or not subject.continuesArray(subject.peek(finish - 1).value(), finish) then
             break
         if subject.isAnnotated(finish) or subject.image.byteAt(finish) <> value then
             break
@@ -541,7 +541,7 @@ function fillLength(subject: Subject, address: Integer): Integer
 
 procedure printFill(var w: AssemblyWriter, subject: Subject, address, count: Integer)
     printOrigin(var w, address)
-    let area := subject.peek(address).get()
+    let area := subject.peek(address).value()
     var sameKind := false
     if w.lastArea is Some(last) then
         sameKind := last.isData() and last.dataType = area.dataType
@@ -570,13 +570,13 @@ export function writeAssembly(subject: Subject): String
         if not subject.continuesPrevious(current, address) then
             printDefines(var w, subject, deferred)
             deferred := []
-        if current.isNone() then
+        if current is None then
             if subject.isAnnotated(address) then
                 printDefines(var w, subject, [address])
             w.needsOrigin := true
             inc(var address)
             continue
-        let area := current.get()
+        let area := current.value()
         if area.isVirtual() then
             address := printVirtualStretch(var w, subject, address)
             continue
@@ -659,10 +659,10 @@ export function localLabelErrors(subject: Subject): List[String]
                 defined[key] := address
     for address := 0 to MemorySize - 1 do
         let found := subject.areaStartingAt(address)
-        if found.isNone() or found.get().isVirtual() then
+        if found is None or found.value().isVirtual() then
             continue
         { The label the operand or value prints, if any. }
-        let labelAddress := subject.resolveOperand(found.get()).labelAddress
+        let labelAddress := subject.resolveOperand(found.value()).labelAddress
         if subject.isCheapLocal(labelAddress) and scopeOf(starts, labelAddress) <> scopeOf(starts, address) then
             let start := scopeOf(starts, labelAddress)
             let next := nextScope(starts, labelAddress)
@@ -685,7 +685,7 @@ export function duplicateLabelErrors(subject: Subject): List[String]
         if subject.memory[address].label is Some(label) then
             add(var labels, label)
         if subject.isPrintedBanked(address) then
-            add(var labels, subject.memory[address].banked.get())
+            add(var labels, subject.memory[address].banked.value())
         for label in labels do
             if label.cheapLocal then
                 continue

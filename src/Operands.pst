@@ -49,7 +49,7 @@ type
 export function labelAddress(subject: Subject, address: Integer): Integer
     if subject.peek(address) is Some(area) then
         return subject.labelAddressFor(area, address)
-    return if subject.memory[address].label.isSome() then address else -1
+    return if subject.memory[address].label is Some(_) then address else -1
 
 { The label on `address` itself, or "" also for "label + offset". }
 export function exactLabel(subject: Subject, address: Integer): String
@@ -57,7 +57,7 @@ export function exactLabel(subject: Subject, address: Integer): String
         if subject.peek(address) is Some(area) then subject.labelFor(area, address)
         else subject.labelName(address)
     )
-    return if find(label, sub: " ").isSome() then "" else label
+    return if find(label, part: " ") is Some(_) then "" else label
 
 { The banked name for an address as a value: an .addr value or what an address setup builds,
   like the KERNAL's IRQ handler put in the IRQ vector. "" when there is none, or when the RAM
@@ -96,7 +96,7 @@ function resolveInstruction(subject: Subject, area: Area): OperandRef
     if subject.facts.operandModified(area.address) then
         return OperandRef(kind: OperandKind.Numeric, target: subject.target(area))
     if subject.bankedTarget(area) <> -1 then
-        let name := subject.memory[target].banked.get().name
+        let name := subject.memory[target].banked.value().name
         return OperandRef(kind: OperandKind.Banked, target: target, name: name)
     if half <> SetupHalf.None then
         var name := subject.exactLabel(builtAddress)
@@ -157,7 +157,7 @@ export function references(subject: Subject): List[Reference]
     return found
 
 function areaAt(subject: Subject, address: Integer): Area
-    return subject.peek(address).get()
+    return subject.peek(address).value()
 
 { Every address an instruction's operand names, a (not virtual) .addr value holds, an .rta value
   returns to, and the address an address setup builds when its label would be on that address
@@ -212,11 +212,11 @@ export procedure dropUnusedIncludes(var subject: Subject)
     for address := 0 to MemorySize - 1 do
         let location := subject.memory[address]
         let area := location.area
-        let onIncludedArea := area.isIncludedData() and not area.get().virtual
+        let onIncludedArea := area.isIncludedData() and not area.value().virtual
         { A label on an instruction's first byte always prints, as a code line's. }
         var onCodeLine := false
         if area is Some(a) then
-            onCodeLine := a.isInstruction() and location.label.isSome() and a.address = address
+            onCodeLine := a.isInstruction() and location.label is Some(_) and a.address = address
         if location.label is Some(label) then
             if not label.origin.isOwn() and not onIncludedArea and not onCodeLine and not (address in labelAddresses) then
                 subject.memory[address].label := None

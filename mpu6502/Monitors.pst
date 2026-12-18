@@ -51,7 +51,7 @@ export function addMemoryValueBreakpoint[B: Bus](
     return addBreakpoint(var monitor, mpu => peek(mpu.bus, address) = breakValue)
 
 function hex(value: Integer): String
-    return hexText(value, digits: 2)
+    return toHex(value, digits: 2)
 
 function flagsString(flags: Integer): String
     let letters := ["N", "V", "1", "B", "D", "I", "Z", "C"]
@@ -71,7 +71,7 @@ export function toString[B: Bus](monitor: Monitor[B]): String
     let bytes := disassembleBytes(opcode, byte1, byte2)
     let asm := disassembleAsm(opcode, byte1, byte2, addr: mpu.pc)
     let registers := "A:{hex(mpu.a)} X:{hex(mpu.x)} Y:{hex(mpu.y)} SP:{hex(mpu.sp)}"
-    return "{hexText(mpu.pc, digits: 4)} {bytes:-12} {asm:-14} - {registers} {flagsString(mpu.flags)}    {mpu.cycles}"
+    return "{toHex(mpu.pc, digits: 4)} {bytes:-12} {asm:-14} - {registers} {flagsString(mpu.flags)}    {mpu.cycles}"
 
 function looping(): Monitor[OnlyMemoryBus]
     { $0200: INX, STX $10, JMP $0200 }

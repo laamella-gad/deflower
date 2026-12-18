@@ -96,10 +96,10 @@ procedure unnameIncludedArrays(var subject: Subject, origin: Origin, start, fini
     var a := start
     while a < finish do
         let found := subject.memory[a].area
-        if not found.isIncludedData() or not origin.wins(found.get().origin) then
+        if not found.isIncludedData() or not origin.wins(found.value().origin) then
             inc(var a)
             continue
-        let existing := found.get()
+        let existing := found.value()
         let arrayStart := existing.arrayStart()
         let name := existing.arrayLabel
         var elements: List[Area] := []
@@ -108,7 +108,7 @@ procedure unnameIncludedArrays(var subject: Subject, origin: Origin, start, fini
             let here := subject.memory[b].area
             if not here.isIncludedData() then
                 break
-            let area := here.get()
+            let area := here.value()
             if area.arrayLabel <> name or area.arrayStart() <> arrayStart then
                 break
             if area.address = b then
@@ -211,7 +211,7 @@ procedure annotateCode(var subject: Subject, annotation: Annotation, replacesLab
     let address := annotation.address
     let origin := annotation.origin
     if replacesLabel then
-        var label := subject.memory[address].label.get()
+        var label := subject.memory[address].label.value()
         label.codeLine := true
         subject.memory[address].label := Some(label)
     { A code line on a data line it doesn't win over loses, as an overlapped data line does,
@@ -276,9 +276,9 @@ procedure annotateData(var subject: Subject, annotation: Annotation, nameless: B
     let size := sizeInBytes(dataType)
     let origin := annotation.origin
     let counted := elementCount(var subject, annotation)
-    if counted.isNone() then
+    if counted is None then
         return
-    let amount := counted.get()
+    let amount := counted.value()
     if amount <= 0 then
         { An empty array, or a range too short to hold one element, is a mistake. }
         add(var subject.diagnostics.errors, "Zero-size {name(dataType)} at {asHexWord(address)}")
@@ -292,7 +292,7 @@ procedure annotateData(var subject: Subject, annotation: Annotation, nameless: B
     var region: Option[ExportRegion] := None
     if annotation.exportFile <> "" then
         region := exportRegion(var subject, annotation.exportFile, start: address, finish: finish)
-        if region.isNone() then
+        if region is None then
             return
     var unloaded: List[String] := []
     var unloadedStart := -1

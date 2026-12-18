@@ -32,14 +32,14 @@ type
   its memory. }
 export function isGap(subject: Subject, address: Integer): Boolean
     let location := subject.memory[address]
-    return subject.image.loaded[address] and location.area.isNone() and not location.droppedVirtual
+    return subject.image.loaded[address] and location.area is None and not location.droppedVirtual
 
 export function rangeText(start, finish: Integer): String
     return "{asHexWord(start)}-{asHexWord(finish)}"
 
 { Whether an instruction that doesn't start a routine starts at the address. }
 function continuesCode(subject: Subject, address: Integer): Boolean
-    return subject.instructionAt(address).isSome() and not (address in subject.facts.routineStarts)
+    return subject.instructionAt(address) is Some(_) and not (address in subject.facts.routineStarts)
 
 { Whether the element `count` places after `first` starts at the address. }
 function continuesArray(subject: Subject, first: Area, count: Integer, address: Integer): Boolean
@@ -114,9 +114,9 @@ function loopArrays(subject: Subject): List[Extra]
     var found: Map[Span, List[String]] := [:]
     for address := 0 to MemorySize - 1 do
         let decoded := subject.instructionAt(address)
-        if decoded.isNone() then
+        if decoded is None then
             continue
-        let branch := decoded.get()
+        let branch := decoded.value()
         case branch.instruction().opcode of
             BNE, BCC, BPL: pass
             else: continue
@@ -124,18 +124,18 @@ function loopArrays(subject: Subject): List[Extra]
         if loop >= branch.address then
             continue
         let index := subject.loopIndex(branch, loop)
-        if index.isNone() then
+        if index is None then
             continue
-        let first := index.get().first
-        let last := index.get().last
-        let register := index.get().register
+        let first := index.value().first
+        let last := index.value().last
+        let register := index.value().register
         let letter := if register = Register.X then "x" else "y"
         var at := loop
         while at < branch.address do
             let inside := subject.instructionAt(at)
-            if inside.isNone() then
+            if inside is None then
                 break
-            let area := inside.get()
+            let area := inside.value()
             let instruction := area.instruction()
             let mode := instruction.addressingMode
             let zeroPage := mode = AddressingMode.ZeroPageX or mode = AddressingMode.ZeroPageY
@@ -202,7 +202,7 @@ export function mapLines(subject: Subject): List[String]
             address := first.address + first.size
             if first.isInstruction() then
                 while address < MemorySize and subject.continuesCode(address) do
-                    inc(var address, subject.peek(address).get().size)
+                    inc(var address, subject.peek(address).value().size)
                 add(var lines, "{rangeText(start, address)} code{labelText(subject.labelName(start))}")
             else
                 var count := 1
@@ -214,7 +214,7 @@ export function mapLines(subject: Subject): List[String]
             add(var starts, start)
         else
             let gap := subject.isGap(address)
-            while address < MemorySize and subject.peek(address).isNone() and subject.isGap(address) = gap do
+            while address < MemorySize and subject.peek(address) is None and subject.isGap(address) = gap do
                 inc(var address)
             if gap then
                 add(var lines, "{rangeText(start, address)} gap")
@@ -249,7 +249,7 @@ export function viceLabels(subject: Subject): List[String]
         let location := subject.memory[address]
         let at := hexDigits(address, digits: 4)
         if subject.isPrintedBanked(address) then
-            add(var lines, "al C:{at} .{location.banked.get().name}")
+            add(var lines, "al C:{at} .{location.banked.value().name}")
         if location.label is Some(label) and not label.auto and not label.cheapLocal then
             add(var lines, "al C:{at} .{label.name}")
     return lines

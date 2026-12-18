@@ -21,4 +21,4 @@ export function writeBytesTo(path: Path, data: List[Byte]): Result[Done, String]
 
 { Reads a file by its name in `directory`, `None` when it can't. }
 export function filesIn(directory: Path): function(String): Option[List[Byte]]
-    return (name) => if readBytes(resolved(directory, name)) is Ok(bytes) then bytes
+    return (name) => if readBytes(resolve(directory, name)) is Ok(bytes) then bytes

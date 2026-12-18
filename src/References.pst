@@ -53,17 +53,17 @@ function referrerAddress(subject: Subject, area: Area): Integer
             previous := subject.peek(area.address - 1)
         if get(subject.facts.callsByReturnAddress, area.address) is Some(call) then
             previous := subject.peek(call)
-        if previous.isNone() and area.address > 0 then
+        if previous is None and area.address > 0 then
             { Past the untraced bytes after a branch that is always taken, as past the
               instruction they would have been. }
             var address := area.address - 1
-            while address > 0 and subject.peek(address).isNone() do
+            while address > 0 and subject.peek(address) is None do
                 dec(var address)
             if subject.peek(address) is Some(before) and before.isInstruction() and before.alwaysTaken then
                 previous := Some(before)
         if not previous.isInstruction() then
             return -1
-        area := previous.get()
+        area := previous.value()
     return -1
 
 { The routine label of the code the instruction is in, or the instruction's address. }

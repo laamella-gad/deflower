@@ -42,7 +42,7 @@ export function outputDirectoryName(floFile: Path): String
   earlier ones. }
 function loadFiles(var subject: Subject, run: DeflowerRun, directory: Path, var files: List[Path]): Result[Done, String]
     for image in concat([run.image], run.loads) do
-        let file := resolved(directory, rest: image.name)
+        let file := resolve(directory, rest: image.name)
         if not (file in files) then
             add(var files, file)
         _ := try loadImage(var subject.image, file, image)
@@ -78,7 +78,7 @@ procedure shareLabels(var subjects: List[Subject])
             if subjects[own].memory[address].label is Some(label) then
                 add(var names, label.name)
         for address := 0 to MemorySize - 1 do
-            let free := not subjects[own].image.loaded[address] and subjects[own].memory[address].label.isNone()
+            let free := not subjects[own].image.loaded[address] and subjects[own].memory[address].label is None
             if free then
                 let name := sharedName(subjects, own: own, address: address)
                 if name <> "" and not (name in names) then
@@ -104,7 +104,7 @@ export function configure(path: Path, var files: List[Path]): Result[List[Job], 
             var jobs,
             Job(
                 subject: subject,
-                outputPath: resolved(directory, rest: outputName),
+                outputPath: resolve(directory, rest: outputName),
                 outputName: outputName,
                 outputFileName: outputFileNameFor(run.image.name),
             ),
@@ -153,7 +153,7 @@ function outputFile(job: Job, extension: String): String
 
 function writeOutput(job: Job, name: String, data: List[Byte]): Result[Done, String]
     writeln("Writing {job.outputName}/{name}")
-    return writeBytesTo(resolved(job.outputPath, rest: name), data)
+    return writeBytesTo(resolve(job.outputPath, rest: name), data)
 
 function linesText(lines: List[String]): String
     return join(for line in lines do "{line}\n")
@@ -161,11 +161,11 @@ function linesText(lines: List[String]): String
 { Writes the .asm, the exported binaries, the .map and the .vs of the run. }
 function write(job: Job): Result[Done, String]
     let subject := job.subject
-    _ := try writeOutput(job, name: job.outputFileName, data: bytes(writeAssembly(subject)))
+    _ := try writeOutput(job, name: job.outputFileName, data: toBytes(writeAssembly(subject)))
     for region in subject.exports do
         _ := try writeOutput(job, name: region.fileName, data: subject.bytesOf(region))
-    _ := try writeOutput(job, name: job.outputFile(".map"), data: bytes(linesText(mapLines(subject))))
-    return writeOutput(job, name: job.outputFile(".vs"), data: bytes(linesText(viceLabels(subject))))
+    _ := try writeOutput(job, name: job.outputFile(".map"), data: toBytes(linesText(mapLines(subject))))
+    return writeOutput(job, name: job.outputFile(".vs"), data: toBytes(linesText(viceLabels(subject))))
 
 { Writes the run as C, m6502.h next to it, and the .h files that hold the exported files'
   bytes. }
@@ -173,10 +173,10 @@ function writeCFiles(job: Job, var c: CWriter, floName: String): Result[Done, St
     let text := writeC(var c, floName)
     let name := job.outputFile(".c")
     writeln("Writing {job.outputName}/{name} ({c.untranslated} untranslated)")
-    _ := try writeBytesTo(resolved(job.outputPath, rest: name), bytes(text))
-    _ := try writeBytesTo(resolved(job.outputPath, rest: "m6502.h"), bytes(M6502Header))
+    _ := try writeBytesTo(resolve(job.outputPath, rest: name), toBytes(text))
+    _ := try writeBytesTo(resolve(job.outputPath, rest: "m6502.h"), toBytes(M6502Header))
     for header in headerFiles(c) do
-        _ := try writeBytesTo(resolved(job.outputPath, rest: header.name), bytes(header.text))
+        _ := try writeBytesTo(resolve(job.outputPath, rest: header.name), toBytes(header.text))
     return Ok(Done)
 
 { `run`, or the problem that stopped it. }
@@ -198,9 +198,9 @@ function tryRun(
     let directory := jobs[0].outputPath
     { Once for all runs, so that one doesn't delete another's output. }
     if writing then
-        if fileInfo(directory).isOk() then
+        if fileInfo(directory) is Ok(_) then
             _ := try removeTree(directory)
-        _ := try makeDir(directory)
+        _ := try makeDirectory(directory)
     var outcome := if failed then Outcome.Failed else Outcome.Fine
     for job in jobs do
         let subject := job.subject
@@ -217,8 +217,8 @@ function tryRun(
             writeln(hint.text)
         if length(subject.diagnostics.errors) > 0 then
             for error in subject.diagnostics.errors do
-                writelnErr(error)
-            writelnErr("Errors detected for {job.outputFileName}, not writing output.")
+                writelnError(error)
+            writelnError("Errors detected for {job.outputFileName}, not writing output.")
         else if writing then
             _ := try write(job)
             if cWriter is Some(laidOut) then
@@ -226,7 +226,7 @@ function tryRun(
                 _ := try writeCFiles(job, var writer, floName: name(path))
             if verifying then
                 let name := "{job.outputName}/{job.outputFileName}"
-                let asmFile := resolved(directory, rest: job.outputFileName)
+                let asmFile := resolve(directory, rest: job.outputFileName)
                 let report := verify(subject, asmFile, name: name)
                 for line in report.lines do
                     writeln(line)
@@ -248,5 +248,5 @@ export function run(
         Ok(outcome):
             return outcome
         Err(e):
-            writelnErr(e)
+            writelnError(e)
             return Outcome.Failed

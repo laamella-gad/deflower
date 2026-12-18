@@ -1,5 +1,4 @@
-# Builds Deflower and flower for Linux and Windows with Turbo Pasthon (pinned to c551759, the last
-# commit before v0.13's renames, until v0.13 is tagged), runs the tests on Linux,
+# Builds Deflower and flower for Linux and Windows with Turbo Pasthon's release v0.13, runs the tests on Linux,
 # checks on Windows that the Windows build gives what the Linux build gives, and publishes
 # both for a version tag (v*).
 name: ci
@@ -18,13 +17,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: deflower
-      - uses: actions/checkout@v4
-        with:
-          repository: matozoid/turbo_pasthon
-          ref: c551759f7cd4fa840d053aa2c1f6b517c87a5c83
-          path: turbo_pasthon
-      - name: Build the Pasthon compiler
-        run: turbo_pasthon/scripts/bootstrap.sh
+      # The release, not a build of its source: building needs the release before it as a seed.
+      - name: Get the Pasthon compiler
+        run: |
+          mkdir -p turbo_pasthon/build
+          curl -sSfL https://github.com/matozoid/turbo_pasthon/releases/download/v0.13/pst-linux-x86_64.tar.gz | tar xz -C turbo_pasthon/build
+          turbo_pasthon/build/pst --version
       - name: Build Deflower and flower for Linux and Windows
         working-directory: deflower
         run: |

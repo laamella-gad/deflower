@@ -35,7 +35,7 @@ const
     ChipSignature = "CHIP"
 
 function kind(image: ImageFile): String
-    return lowerCase(extension(path(image.name)))
+    return toLowerCase(extension(path(image.name)))
 
 export function isSnapshot(image: ImageFile): Boolean
     return image.kind() = ".vsf"
@@ -204,7 +204,7 @@ export function readSnapshot(path: Path): Result[Snapshot, String]
     let parsed := parseSnapshot(try readFile(path))
     if parsed is Err(e) then
         return Err("{name(path)}: {e}")
-    let snapshot := parsed.get()
+    let snapshot := parsed.value()
     if not (snapshot.machine in ["C64", "C64SC", "C128"]) then
         return Err("{name(path)}: only C64 and C128 snapshots are supported")
     return Ok(snapshot)

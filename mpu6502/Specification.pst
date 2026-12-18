@@ -406,7 +406,7 @@ function instructionList(): List[Instruction]
             if abbreviation <> "" then
                 name := "{name}_{abbreviation}"
             if row.illegal then
-                name := "{name}_{hexText(nr, digits: 2)}"
+                name := "{name}_{toHex(nr, digits: 2)}"
             let opcode := opcodeNamed(row.name)
             let effects := semantics(opcode, mode: row.mode)
             add(
@@ -444,17 +444,17 @@ function effects(
   loads A, X and S with the operand and S, XAA ANDs X into A, and AHX (SHA), SHX, SHY and TAS
   store A, X or Y (and A and X into S for TAS) ANDed with the address' high byte plus one. }
 function semantics(opcode: Opcode): Semantics
-    let a: BitSet[Register] := [Register.A]
-    let x: BitSet[Register] := [Register.X]
-    let y: BitSet[Register] := [Register.Y]
-    let s: BitSet[Register] := [Register.S]
+    let a: BitSet[Register] := [A]
+    let x: BitSet[Register] := [X]
+    let y: BitSet[Register] := [Y]
+    let s: BitSet[Register] := [S]
     let none: BitSet[Register] := []
-    let nz: BitSet[Flag] := [Flag.Zero, Flag.Negative]
-    let nzc: BitSet[Flag] := [Flag.Carry, Flag.Zero, Flag.Negative]
-    let nvzc: BitSet[Flag] := [Flag.Carry, Flag.Zero, Flag.Overflow, Flag.Negative]
-    let cd: BitSet[Flag] := [Flag.Carry, Flag.Decimal]
-    let c: BitSet[Flag] := [Flag.Carry]
-    let all: BitSet[Flag] := [Flag.Carry, Flag.Zero, Flag.Interrupt, Flag.Decimal, Flag.Overflow, Flag.Negative]
+    let nz: BitSet[Flag] := [Zero, Negative]
+    let nzc: BitSet[Flag] := [Carry, Zero, Negative]
+    let nvzc: BitSet[Flag] := [Carry, Zero, Overflow, Negative]
+    let cd: BitSet[Flag] := [Carry, Decimal]
+    let c: BitSet[Flag] := [Carry]
+    let all: BitSet[Flag] := [Carry, Zero, Interrupt, Decimal, Overflow, Negative]
     let no: BitSet[Flag] := []
     let read := MemoryAccess.Read
     let write := MemoryAccess.Write
@@ -471,7 +471,7 @@ function semantics(opcode: Opcode): Semantics
             a,
             written: none,
             flagsRead: no,
-            flagsWritten: [Flag.Zero, Flag.Overflow, Flag.Negative],
+            flagsWritten: [Zero, Overflow, Negative],
             access: read,
         )
         LDA: effects(none, written: a, flagsRead: no, flagsWritten: nz, access: read)
@@ -509,18 +509,18 @@ function semantics(opcode: Opcode): Semantics
         PHP: effects(s, written: s, flagsRead: all, flagsWritten: no, access: neither)
         PLP: effects(s, written: s, flagsRead: no, flagsWritten: all, access: neither)
         CLC, SEC: effects(none, written: none, flagsRead: no, flagsWritten: c, access: neither)
-        CLI, SEI: effects(none, written: none, flagsRead: no, flagsWritten: [Flag.Interrupt], access: neither)
-        CLD, SED: effects(none, written: none, flagsRead: no, flagsWritten: [Flag.Decimal], access: neither)
-        CLV: effects(none, written: none, flagsRead: no, flagsWritten: [Flag.Overflow], access: neither)
+        CLI, SEI: effects(none, written: none, flagsRead: no, flagsWritten: [Interrupt], access: neither)
+        CLD, SED: effects(none, written: none, flagsRead: no, flagsWritten: [Decimal], access: neither)
+        CLV: effects(none, written: none, flagsRead: no, flagsWritten: [Overflow], access: neither)
         BCC, BCS: effects(none, written: none, flagsRead: c, flagsWritten: no, access: flow)
-        BEQ, BNE: effects(none, written: none, flagsRead: [Flag.Zero], flagsWritten: no, access: flow)
-        BMI, BPL: effects(none, written: none, flagsRead: [Flag.Negative], flagsWritten: no, access: flow)
-        BVC, BVS: effects(none, written: none, flagsRead: [Flag.Overflow], flagsWritten: no, access: flow)
+        BEQ, BNE: effects(none, written: none, flagsRead: [Zero], flagsWritten: no, access: flow)
+        BMI, BPL: effects(none, written: none, flagsRead: [Negative], flagsWritten: no, access: flow)
+        BVC, BVS: effects(none, written: none, flagsRead: [Overflow], flagsWritten: no, access: flow)
         JMP: effects(none, written: none, flagsRead: no, flagsWritten: no, access: flow)
         JSR: effects(s, written: s, flagsRead: no, flagsWritten: no, access: flow)
         RTS: effects(s, written: s, flagsRead: no, flagsWritten: no, access: neither)
         RTI: effects(s, written: s, flagsRead: no, flagsWritten: all, access: neither)
-        BRK: effects(s, written: s, flagsRead: all, flagsWritten: [Flag.Interrupt], access: neither)
+        BRK: effects(s, written: s, flagsRead: all, flagsWritten: [Interrupt], access: neither)
 
 { The opcode's semantics in the addressing mode: the index register read, the accumulator for
   the accumulator mode, no memory for an immediate. }
@@ -528,18 +528,18 @@ function semantics(opcode: Opcode, mode: AddressingMode): Semantics
     var result := semantics(opcode)
     case mode of
         IndX, ZeroPageX, AbsoluteX:
-            result.read := result.read + [Register.X]
+            result.read := result.read + [X]
         IndY, ZeroPageY, AbsoluteY:
-            result.read := result.read + [Register.Y]
+            result.read := result.read + [Y]
         Accumulator:
-            result.read := result.read + [Register.A]
-            result.written := result.written + [Register.A]
+            result.read := result.read + [A]
+            result.written := result.written + [A]
             result.access := MemoryAccess.None
         Immediate:
             result.access := MemoryAccess.None
             if opcode = Opcode.LAX then
                 { LAX # ANDs the operand with A ORed with a chip-dependent constant. }
-                result.read := result.read + [Register.A]
+                result.read := result.read + [A]
         None:
             result.access := MemoryAccess.None
         else:
@@ -603,18 +603,18 @@ export function find(opcode: Opcode): Map[AddressingMode, Instruction]
   addressing mode, illegal, cycles and special cycles, or "-" where there is none. }
 test "every opcode decodes like the Java table"
     var count := 0
-    for line in lines(readAll(open(path("opcodes.txt")).get()).get()) do
+    for line in toLines(readAll(open(path("opcodes.txt")).value()).value()) do
         let f := for part in split(line, separator: " ") do if part <> "" then part
-        let nr := parseInteger(f[0], base: 16).get()
+        let nr := parseInteger(f[0], base: 16).value()
         assert OpcodeName[nr] = f[1]
         assert "{AddressingModes[nr]}" = f[2]
         assert "{Illegal[nr]}" = f[3]
         assert "{CpuCycles[nr]}" = f[4]
         assert "{SpecialCycles[nr]}" = f[5]
         if f[6] = "-" then
-            assert InstructionByNr[nr].isNone()
+            assert InstructionByNr[nr] is None
         else
-            let i := InstructionByNr[nr].get()
+            let i := InstructionByNr[nr].value()
             assert i.nr = nr and i.name = f[6] and "{i.opcode}" = f[7]
             assert "{i.addressingMode}" = f[8] and "{i.illegal}" = f[9]
             assert "{i.cycles}" = f[10] and "{i.specialCycles}" = f[11]
@@ -633,20 +633,20 @@ test "operand syntax"
     assert operandSyntax(AddressingMode.Accumulator, byteOperand: "", wordOperand: "") = ""
 
 test "semantics"
-    let lda := find(Opcode.LDA, AddressingMode.AbsoluteY).get()
-    assert lda.registersRead = [Register.Y]
-    assert lda.registersWritten = [Register.A]
-    assert lda.flagsWritten = [Flag.Zero, Flag.Negative]
+    let lda := find(Opcode.LDA, AddressingMode.AbsoluteY).value()
+    assert lda.registersRead = [Y]
+    assert lda.registersWritten = [A]
+    assert lda.flagsWritten = [Zero, Negative]
     assert lda.memoryAccess = MemoryAccess.Read
-    let asl := find(Opcode.ASL, AddressingMode.Accumulator).get()
-    assert asl.memoryAccess = MemoryAccess.None and asl.registersWritten = [Register.A]
-    assert find(Opcode.DCP, AddressingMode.ZeroPage).get().memoryAccess = MemoryAccess.ReadModifyWrite
-    let sax := find(Opcode.SAX, AddressingMode.ZeroPageY).get()
-    assert sax.registersRead = [Register.A, Register.X, Register.Y]
-    assert find(Opcode.JMP, AddressingMode.Indirect).get().memoryAccess = MemoryAccess.Flow
-    assert find(Opcode.ORA, AddressingMode.Immediate).get().memoryAccess = MemoryAccess.None
+    let asl := find(Opcode.ASL, AddressingMode.Accumulator).value()
+    assert asl.memoryAccess = MemoryAccess.None and asl.registersWritten = [A]
+    assert find(Opcode.DCP, AddressingMode.ZeroPage).value().memoryAccess = MemoryAccess.ReadModifyWrite
+    let sax := find(Opcode.SAX, AddressingMode.ZeroPageY).value()
+    assert sax.registersRead = [A, X, Y]
+    assert find(Opcode.JMP, AddressingMode.Indirect).value().memoryAccess = MemoryAccess.Flow
+    assert find(Opcode.ORA, AddressingMode.Immediate).value().memoryAccess = MemoryAccess.None
 
 test "find"
-    assert find(Opcode.LDA, AddressingMode.Immediate).get().nr = $A9
-    assert find(Opcode.JMP, AddressingMode.Immediate).isNone()
+    assert find(Opcode.LDA, AddressingMode.Immediate).value().nr = $A9
+    assert find(Opcode.JMP, AddressingMode.Immediate) is None
     assert length(find(Opcode.JMP)) = 2

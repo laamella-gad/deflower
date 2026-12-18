@@ -137,7 +137,7 @@ procedure warnFlow(var subject: Subject, entry: CodeEntry, into: String, entryPr
     if entry.source = -1 then
         warn(var subject.diagnostics, entry.address, "code entry {entryProblem}")
         return
-    let origin := subject.peek(entry.source).get()
+    let origin := subject.peek(entry.source).value()
     if origin.isData() then
         warnFlowInto(
             var subject.diagnostics,
@@ -218,7 +218,7 @@ procedure countSteps(var subject: Subject, var tracer: Tracer, entry: CodeEntry,
     if start.source = -1 then
         warn(var subject.diagnostics, start.address, "code entry reaches {found}")
     else
-        let source := subject.peek(start.source).get()
+        let source := subject.peek(start.source).value()
         let flow := if source.isData() then "rta" else mnemonicText(source)
         warn(var subject.diagnostics, start.source, "{flow} {subject.targetText(start.address)} reaches {found}")
 
@@ -300,7 +300,7 @@ procedure traceHidden(var subject: Subject, var tracer: Tracer, address: Integer
 procedure markFree(var subject: Subject, address: Integer, dataType: DataType)
     let loaded := subject.image.loaded[address] and (sizeInBytes(dataType) = 1 or subject.image.loaded[address + 1])
     let existing := subject.peek(address)
-    if loaded and (existing.isNone() or existing.isPlaceholder()) then
+    if loaded and (existing is None or existing.isPlaceholder()) then
         registerArea(var subject, dataArea(address, dataType, virtual: false, arrayLabel: "", indexInArray: 0))
 
 { Two different branches on the same flag. }
@@ -321,7 +321,7 @@ function decidedBranch(subject: Subject, entry: CodeEntry, branch: Instruction):
     let before := subject.peek(entry.source)
     if not before.isInstruction() then
         return -1
-    let previous := before.get().instruction()
+    let previous := before.value().instruction()
     if previous.isImmediateLoad() and not (entry.source in subject.refersNames) then
         let value := subject.image.byteAt(entry.source + 1)
         case branch.opcode of
@@ -338,7 +338,7 @@ function decidedBranch(subject: Subject, entry: CodeEntry, branch: Instruction):
 procedure undecide(var subject: Subject, var tracer: Tracer, address: Integer)
     let skipped := tracer.decidedBranches[address].skipped
     remove(var tracer.decidedBranches, address)
-    var area := subject.peek(address).get()
+    var area := subject.peek(address).value()
     area.alwaysTaken := false
     replaceArea(var subject, area)
     addCodeEntry(var subject, var tracer.entries, skipped.address, source: address, fallsThrough: skipped.fallsThrough)
@@ -388,11 +388,11 @@ procedure analyseCodeFlow(var subject: Subject, var tracer: Tracer, entry: CodeE
         return
     let opcode := subject.image.byteAt(address)
     let found := InstructionByNr[opcode]
-    if found.isNone() then
+    if found is None then
         let jam := "${hexDigits(opcode, digits: 2)}"
         warn(var subject.diagnostics, address, "jam ({jam}), not decoded{tracer.fromCodeLine(entry)}")
         return
-    let instruction := found.get()
+    let instruction := found.value()
     if runsIntoExistingArea(var subject, tracer, entry, address, instruction) then
         return
     var decoded := instructionArea(address, opcode)

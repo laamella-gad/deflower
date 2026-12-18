@@ -293,7 +293,7 @@ function assembleOperation(
     else
         return Err("{where(assemblable)}the operand of {OpcodeName[opcode]} is undefined")
     if operation.relative then
-        operand := branchDistance(assemblable.address.get(), target: operand)
+        operand := branchDistance(assemblable.address.value(), target: operand)
         if operand < -128 or operand > 127 then
             return Err("{where(assemblable)}branch target is {operand} bytes away, out of range")
     else
@@ -361,7 +361,7 @@ function generateMachineCode(a: Assembler): Result[List[Segment], String]
             EndVirtual:
                 dec(var virtualDepth)
             else:
-                if virtualDepth = 0 and start.isSome() then
+                if virtualDepth = 0 and start is Some(_) then
                     _ := try assembleTo(a, assemblable, var data)
     if start is Some(loadAddress) then
         add(var segments, Segment(loadAddress: loadAddress, data: data))
@@ -390,7 +390,7 @@ test "assemblables built in code"
             bytes([0]),
         ],
     )
-    let segments := assemble(var a).get()
+    let segments := assemble(var a).value()
     assert length(segments) = 1
     assert segments[0].loadAddress = $1000
     assert segments[0].data = [$A9, $0F, $8D, $06, $10, $02, $00]
@@ -406,7 +406,7 @@ test "undefined values"
     _ := add(var a, [org($1000), instruction($AD, operand: symbol("nowhere"))])
     assert assemble(var a) = Err("the operand of LDA is undefined")
     var other := assembler()
-    _ := add(var other, [org($1000), values(1, signed: false, values: [Some(symbol("nowhere"))]).get()])
+    _ := add(var other, [org($1000), values(1, signed: false, values: [Some(symbol("nowhere"))]).value()])
     assert assemble(var other) = Err("a value is undefined")
 
 test "a symbol is defined once"

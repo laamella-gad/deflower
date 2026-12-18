@@ -132,7 +132,7 @@ export function subject(): Subject
     return Subject(image: image(), memory: for i := 1 to MemorySize do blank)
 
 export function name(dataType: DataType): String
-    return lowerCase("{dataType}")
+    return toLowerCase("{dataType}")
 
 export function sizeInBytes(dataType: DataType): Integer
     return case dataType of
@@ -199,7 +199,7 @@ export function instructionArea(address: Integer, opcode: Integer): Area
     return Area(address: address, size: totalBytes(AddressingModes[opcode]), opcode: opcode)
 
 export function instruction(area: Area): Instruction
-    return InstructionByNr[area.opcode].get()
+    return InstructionByNr[area.opcode].value()
 
 export function isData(area: Area): Boolean
     return area.opcode = -1
@@ -230,7 +230,7 @@ export function describe(area: Area): String
 
 { The instruction's mnemonic as the output writes it. }
 export function mnemonicText(area: Area): String
-    return lowerCase("{area.instruction().opcode}")
+    return toLowerCase("{area.instruction().opcode}")
 
 function exportFileName(area: Area): String
     return if area.exported is Some(region) then region.fileName else ""
@@ -257,7 +257,7 @@ export function isIncludedData(area: Option[Area]): Boolean
 { Memory that isn't understood yet, which any later annotation may narrow and the flow
   analyser may decode. An exported range is fixed data, even without a type. }
 export function isPlaceholder(area: Area): Boolean
-    return area.isData() and area.dataType = DataType.Unknown and area.exported.isNone()
+    return area.isData() and area.dataType = DataType.Unknown and area.exported is None
 
 export function isPlaceholder(area: Option[Area]): Boolean
     if area is Some(a) then
@@ -332,11 +332,11 @@ export function labelFor(subject: Subject, area: Area, address: Integer): String
 { The address of the label `labelFor` names `address` by, or -1: the place a reference to
   `address` is listed as a cross-reference. }
 export function labelAddressFor(subject: Subject, area: Area, address: Integer): Integer
-    if subject.memory[address].label.isSome() then
+    if subject.memory[address].label is Some(_) then
         return address
     if area.isData() then
         return if area.arrayLabel <> "" then area.arrayStart() else -1
-    return if subject.memory[area.address].label.isSome() then area.address else -1
+    return if subject.memory[area.address].label is Some(_) then area.address else -1
 
 { Whether an area starts at the address; gives it. }
 export function areaStartingAt(subject: Subject, address: Integer): Option[Area]
@@ -372,13 +372,13 @@ export procedure replaceArea(var subject: Subject, area: Area)
         subject.memory[address].area := Some(area)
 
 export procedure ensureLabelled(var subject: Subject, address: Integer, prefix: String, insideRoutine: Boolean)
-    if subject.memory[address].label.isNone() then
-        let name := "{prefix}{hexText(address, digits: 4)}"
+    if subject.memory[address].label is None then
+        let name := "{prefix}{toHex(address, digits: 4)}"
         subject.memory[address].label := Some(autoLabel(name, insideRoutine))
 
 { Labels a branch target that isn't traced, as tracing it would. }
 export procedure labelBranchTarget(var subject: Subject, address: Integer)
-    if subject.memory[address].banked.isNone() then
+    if subject.memory[address].banked is None then
         ensureLabelled(var subject, address, prefix: "l", insideRoutine: true)
 
 { Labels the target of a data reference, unless it is free memory, an area from an included
@@ -400,7 +400,7 @@ export procedure addCodeEntry(
     fallsThrough: Boolean := false,
 )
     if not fallsThrough then
-        if subject.memory[address].banked.isSome() then
+        if subject.memory[address].banked is Some(_) then
             { Something else is banked in there. }
             add(var subject.facts.usedBanked, address)
             return
@@ -411,7 +411,7 @@ export procedure addCodeEntry(
   when a branch or jmp labelled it first. }
 export procedure addCallTarget(var subject: Subject, var entries: List[CodeEntry], address: Integer, source: Integer)
     addCodeEntry(var subject, var entries, address, source: source)
-    if subject.memory[address].banked.isNone() then
+    if subject.memory[address].banked is None then
         if subject.memory[address].label is Some(label) and label.insideRoutine then
             subject.memory[address].label := Some(autoLabel(label.name, insideRoutine: false))
 
@@ -453,7 +453,7 @@ export function bankedTarget(subject: Subject, area: Area): Integer
     let flow := instruction.memoryAccess = MemoryAccess.Flow and instruction.addressingMode <> AddressingMode.Indirect
     if flow then
         let address := subject.target(area)
-        if subject.memory[address].banked.isSome() then
+        if subject.memory[address].banked is Some(_) then
             return address
     return -1
 
@@ -465,7 +465,7 @@ export function isVirtualAt(subject: Subject, address: Integer): Boolean
 { Whether the address has a label or a comment. }
 export function isAnnotated(subject: Subject, address: Integer): Boolean
     let location := subject.memory[address]
-    return location.label.isSome() or length(location.comment) > 0
+    return location.label is Some(_) or length(location.comment) > 0
 
 { The first address after `start` and before `finish` with a label or comment, or
   `finish`. }
@@ -494,7 +494,7 @@ export function continuesArray(subject: Subject, area: Area, address: Integer): 
     if address >= MemorySize then
         return false
     let location := subject.memory[address]
-    if length(location.comment) > 0 and location.label.isNone() then
+    if length(location.comment) > 0 and location.label is None then
         return false
     if location.area is Some(next) then
         return (
@@ -580,9 +580,9 @@ export function instructionBefore(subject: Subject, address: Integer): Option[Ar
 export function immediateLoadBefore(subject: Subject, address: Integer, register: Register): Integer
     while true do
         let found := subject.instructionBefore(address)
-        if found.isNone() then
+        if found is None then
             return -1
-        let area := found.get()
+        let area := found.value()
         if area.endsFlow() then
             return -1
         for inside := area.address + 1 to area.address + area.size - 1 do
@@ -592,7 +592,7 @@ export function immediateLoadBefore(subject: Subject, address: Integer, register
         if instruction.isImmediateLoad() and register in instruction.registersWritten then
             return if subject.facts.operandModified(area.address) then -1 else subject.image.byteAt(area.address + 1)
         let changes := register in instruction.registersWritten or instruction.opcode = Opcode.JSR
-        if changes or subject.memory[area.address].label.isSome() then
+        if changes or subject.memory[area.address].label is Some(_) then
             return -1
         address := area.address
     return -1

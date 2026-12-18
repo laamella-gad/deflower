@@ -41,7 +41,7 @@ export function command(args: List[String]): Integer
                 Ok(written):
                     return if written then 0 else 1
                 Err(e):
-                    writelnErr(e)
+                    writelnError(e)
                     return 2
         case look(args[0], path: path(args[1]), arguments: rest) of
             Ok(lines):
@@ -49,7 +49,7 @@ export function command(args: List[String]): Integer
                     writeln(line)
                 return 0
             Err(e):
-                writelnErr(e)
+                writelnError(e)
                 return 2
     var verifying := false
     var watching := false
@@ -62,15 +62,15 @@ export function command(args: List[String]): Integer
             "--c": c := true
             else: add(var paths, arg)
     if length(paths) <> 1 or startsWith(paths[0], prefix: "-") then
-        writeErr(Usage)
+        writeError(Usage)
         return 2
     let floFile := path(paths[0])
     if not isFile(floFile) then
-        writelnErr("No such file: {paths[0]}")
+        writelnError("No such file: {paths[0]}")
         return 2
     if watching then
         if watch(floFile, verifying, c: c) is Err(e) then
-            writelnErr(e)
+            writelnError(e)
             return 2
         return 0
     var files: List[Path] := []

@@ -12,9 +12,9 @@ const
 { The .pst files in the directory and below, relative to it, sorted. }
 function generatedFiles(directory: Path, prefix: String := ""): List[String]
     var found: List[String] := []
-    for name in listDir(directory).get() do
-        let file := resolved(directory, name)
-        if isDir(file) then
+    for name in listDirectory(directory).value() do
+        let file := resolve(directory, name)
+        if isDirectory(file) then
             found := concat(found, generatedFiles(file, prefix: "{prefix}{name}/"))
         else if endsWith(name, suffix: ".pst") then
             add(var found, "{prefix}{name}")
@@ -23,30 +23,30 @@ function generatedFiles(directory: Path, prefix: String := ""): List[String]
 
 test "the generated parser matches the grammar"
     let lindeboom := path(env("LINDEBOOM_SRC").getOr("../../lindeboom"))
-    let generator := resolved(lindeboom, "pasthon/generator/Lindeboom.pst")
+    let generator := resolve(lindeboom, "pasthon/generator/Lindeboom.pst")
     let flo := path(Flo)
     if isFile(generator) then
-        let work := tempDir().get()
-        let exe := resolved(work, "lindeboom-pst")
-        let log := Some(resolved(work, "log"))
+        let work := tempDirectory().value()
+        let exe := resolve(work, "lindeboom-pst")
+        let log := Some(resolve(work, "log"))
         let localPst := path("../../turbo_pasthon/build/pst")
         let pst := if env("PST") is Some(text) then path(text) else if isFile(localPst) then localPst else path("pst")
         { Lindeboom finds its runtime next to the program. }
-        let runtime := realPath(resolved(lindeboom, "pasthon/runtime")).get()
-        assert run(path("/bin/ln"), ["-s", "{runtime}", "{resolved(work, "runtime")}"]).get() = 0
-        assert run(pst, ["release", "{generator}", "-o", "{exe}"], output: log).get() = 0
-        let into := resolved(work, "flo")
-        let args := ["gen", "--standalone", "-o", "{into}", "{resolved(flo, "flo.ldb")}"]
-        assert run(exe, args, output: log).get() = 0
+        let runtime := realPath(resolve(lindeboom, "pasthon/runtime")).value()
+        assert run(path("/bin/ln"), ["-s", "{runtime}", "{resolve(work, "runtime")}"]).value() = 0
+        assert run(pst, ["release", "{generator}", "-o", "{exe}"], output: log).value() = 0
+        let into := resolve(work, "flo")
+        let args := ["gen", "--standalone", "-o", "{into}", "{resolve(flo, "flo.ldb")}"]
+        assert run(exe, args, output: log).value() = 0
         let files := generatedFiles(into)
         assert length(files) > 0 and files = generatedFiles(flo)
         for file in files do
             { Run tools/flo.sh when this fails. }
-            assert readText(resolved(into, file)).get() = readText(resolved(flo, file)).get()
+            assert readText(resolve(into, file)).value() = readText(resolve(flo, file)).value()
         _ := removeTree(work)
 
 test "README.md shows the grammar"
-    let grammar := readText(resolved(path(Flo), "flo.ldb")).get()
-    let start := find(grammar, sub: "grammar Flo;").get()
+    let grammar := readText(resolve(path(Flo), "flo.ldb")).value()
+    let start := find(grammar, part: "grammar Flo;").value()
     let shown := slice(grammar, start, byteLength(grammar))
-    assert find(readText(path("../README.md")).get(), sub: shown).isSome()
+    assert find(readText(path("../README.md")).value(), part: shown) is Some(_)

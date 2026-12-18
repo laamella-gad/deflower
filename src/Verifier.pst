@@ -25,7 +25,7 @@ const
 function numericText(instruction: Instruction, operand: Integer): String
     let value := max(operand, 0)
     let text := operandSyntax(instruction.addressingMode, asHexByte(value and $FF), asHexWord(value))
-    return trim("{lowerCase("{instruction.opcode}")} {text}")
+    return trim("{toLowerCase("{instruction.opcode}")} {text}")
 
 function text(subject: Subject, area: Area): String
     let immediate := area.instruction().addressingMode = AddressingMode.Immediate
@@ -40,9 +40,9 @@ function decodes(subject: Subject, address, finish: Integer): String
     var count := 0
     while address < finish do
         let found := InstructionByNr[subject.image.byteAt(address)]
-        if found.isNone() then
+        if found is None then
             return ""
-        let instruction := found.get()
+        let instruction := found.value()
         if instruction.illegal or instruction.opcode = Opcode.BRK then
             return ""
         let size := totalBytes(instruction.addressingMode)
@@ -74,10 +74,10 @@ function onlyArrayBetween(subject: Subject, target, start: Integer): Boolean
     for address := target + 1 to start - 1 do
         if not subject.isGap(address) then
             let between := subject.peek(address)
-            if base.isNone() or between.isNone() then
+            if base is None or between is None then
                 return false
-            let b := base.get()
-            let a := between.get()
+            let b := base.value()
+            let a := between.value()
             if not b.isData() or not a.isData() or a.arrayStart() <> b.arrayStart() then
                 return false
     return true
@@ -114,7 +114,7 @@ function gapFacts(subject: Subject, start, finish: Integer): List[String]
         let inside := target >= start and target < finish
         case reference.source of
             Instruction:
-                let area := subject.peek(reference.at).get()
+                let area := subject.peek(reference.at).value()
                 let mode := area.instruction().addressingMode
                 let indexed := case mode of
                     AbsoluteX, AbsoluteY, ZeroPageX, ZeroPageY: true
@@ -187,7 +187,7 @@ export function verify(subject: Subject, asmFile: Path, name: String): Report
                 add(var differences, "differ {asHexWord(address)} expected {expected} got {asHexByte(got)}")
     var virtual := 0
     for address := 0 to MemorySize - 1 do
-        if subject.isVirtualAt(address) or subject.memory[address].area.isNone() and subject.memory[address].droppedVirtual then
+        if subject.isVirtualAt(address) or subject.memory[address].area is None and subject.memory[address].droppedVirtual then
             inc(var virtual)
     let gaps := gaps(subject)
     let count := length(differences)

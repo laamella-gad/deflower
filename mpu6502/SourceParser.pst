@@ -65,7 +65,7 @@ const
 function opcodesByName(): Map[String, ModeOpcodes]
     var all: Map[String, ModeOpcodes] := [:]
     for opcode := 0 to 255 do
-        let name := lowerCase(OpcodeName[opcode])
+        let name := toLowerCase(OpcodeName[opcode])
         if not (name in all) then
             all[name] := [:]
         let mode := sourceMode(opcode)
@@ -77,7 +77,7 @@ function opcodesByName(): Map[String, ModeOpcodes]
     return all
 
 function assembledOpcodes(): List[Integer]
-    return for opcode := 0 to 255 do OpcodesByName[lowerCase(OpcodeName[opcode])][sourceMode(opcode)]
+    return for opcode := 0 to 255 do OpcodesByName[toLowerCase(OpcodeName[opcode])][sourceMode(opcode)]
 
 { A jam is written without an operand. }
 function sourceMode(opcode: Integer): AddressingMode
@@ -90,7 +90,7 @@ export function assembledOpcode(opcode: Integer): Integer
     return AssembledOpcodes[opcode]
 
 function opcodesOf(mnemonic: String): Option[ModeOpcodes]
-    let name := lowerCase(mnemonic)
+    let name := toLowerCase(mnemonic)
     return get(OpcodesByName, getOr(Aliases, name, default: name))
 
 function opcodeFor(mnemonic: String, mode: AddressingMode): Option[Integer]
@@ -117,7 +117,7 @@ function isBlank(line: List[Char], start: Integer): Boolean
 
 { The line up to the first `;` outside a string or character literal. }
 function withoutComment(text: String): List[Char]
-    let line := collect(chars(text))
+    let line := collect(toChars(text))
     var kept: List[Char] := []
     var inString := false
     var literalEnd := -1
@@ -308,7 +308,7 @@ function opcode(p: SourceParser, mnemonic: String, mode: AddressingMode): Result
 function expectIndex(var p: SourceParser, register: String): Result[Done, String]
     skipSpaces(var p)
     let index := try identifier(var p)
-    if lowerCase(index) <> register then
+    if toLowerCase(index) <> register then
         return Err(p.failure("expected index register {register}, not {index}"))
     return Ok(Done)
 
@@ -338,7 +338,7 @@ function indirectInstruction(var p: SourceParser, mnemonic: String): Result[Done
     return Ok(Done)
 
 function instruction(var p: SourceParser, mnemonic: String): Result[Done, String]
-    if opcodesOf(mnemonic).isNone() then
+    if opcodesOf(mnemonic) is None then
         return Err(p.failure("unknown mnemonic {mnemonic}"))
     skipSpaces(var p)
     if p.atEnd() then
@@ -367,7 +367,7 @@ function instruction(var p: SourceParser, mnemonic: String): Result[Done, String
     var index := ""
     if acceptAfterSpaces(var p, ',') then
         skipSpaces(var p)
-        index := lowerCase(try identifier(var p))
+        index := toLowerCase(try identifier(var p))
     _ := try expectEnd(var p)
     var absolute := AddressingMode.Absolute
     var zeroPage := AddressingMode.ZeroPage
@@ -429,9 +429,7 @@ function fill(var p: SourceParser): Result[Done, String]
     let count := try constant(var p)
     if acceptAfterSpaces(var p, ',') then
         let value := try expression(var p)
-        var list: List[Option[Value]] := []
-        for i := 1 to count do
-            add(var list, Some(value))
+        let list: List[Option[Value]] := for i := 1 to count do Some(value)
         add(var p, Values(width: 1, signed: false, values: list))
     else
         add(var p, Fill(amountOfBytes: count))
@@ -485,7 +483,7 @@ function binary(var p: SourceParser): Result[Done, String]
 
 function parseDirective(var p: SourceParser): Result[Done, String]
     _ := try expect(var p, '.')
-    let name := lowerCase(try identifier(var p))
+    let name := toLowerCase(try identifier(var p))
     skipSpaces(var p)
     case name of
         "byte": _ := try values(var p, 1)
@@ -545,7 +543,7 @@ function parseLine(var p: SourceParser, text: String): Result[Done, String]
         add(var p, Define(name: scopedName, value: value))
         return expectEnd(var p)
     let colon := accept(var p, ':')
-    if colon or atLineStart and opcodesOf(name).isNone() then
+    if colon or atLineStart and opcodesOf(name) is None then
         if not startsWith(name, prefix: "_") then
             p.scope := name
         let scopedName := p.scoped(name)
@@ -561,7 +559,7 @@ function noFiles(name: String): Option[List[Byte]]
   `.binary` names. The errors are the Java version's messages. }
 export function assemble(source: String, files: BinaryFiles := noFiles): Result[List[Segment], String]
     var p := SourceParser(assembler: assembler(), files: files, references: [:], line: [])
-    for line in lines(source) do
+    for line in toLines(source) do
         inc(var p.lineNumber)
         _ := try parseLine(var p, line)
     for name, line in p.references do
@@ -573,7 +571,7 @@ function hexBytes(source: String): String
     return case assemble(source) of
         Err(e): e
         Ok(segments): join(
-            (for s in segments do "{hexText(s.loadAddress)}:{join(for b in s.data do hexText(Integer(b), digits: 2))}"),
+            (for s in segments do "{toHex(s.loadAddress)}:{join(for b in s.data do toHex(Integer(b), digits: 2))}"),
             separator: " ",
         )
 
@@ -628,7 +626,7 @@ function dataFile(name: String): Option[List[Byte]]
     return if name = "data.bin" then Some([1, 2, 3, 4]) else None
 
 function assembleOne(source: String): List[Integer]
-    let segments := assemble(source, files: dataFile).get()
+    let segments := assemble(source, files: dataFile).value()
     assert length(segments) = 1
     return for b in segments[0].data do Integer(b)
 
@@ -792,7 +790,7 @@ test "every opcode"
             AbsoluteY: "$1234, y"
             Relative: "here"
             Indirect: "($1234)"
-        let source := "*=$1000\nhere:\t{lowerCase(OpcodeName[opcode])} {operand}"
+        let source := "*=$1000\nhere:\t{toLowerCase(OpcodeName[opcode])} {operand}"
         assert assembleOne(source)[0] = canonical(opcode)
 
 test "data directives, ported"
@@ -885,7 +883,7 @@ test "segments and virtual blocks"
         after = label + 1
                 .word   after
         """
-    let segments := assemble(source).get()
+    let segments := assemble(source).value()
     assert length(segments) = 2
     assert segments[0].loadAddress = $1000 and segments[0].data = [$A5, $57, $8D, $20, $D0]
     assert segments[1].loadAddress = $2000 and segments[1].data = [1, $01, $20]

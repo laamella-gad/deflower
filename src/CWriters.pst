@@ -145,11 +145,11 @@ const
 
 { The flags the C computes only where they are read; I and D are always kept. }
 function allFlags(): Flags
-    return [Flag.Negative, Flag.Overflow, Flag.Zero, Flag.Carry]
+    return [Negative, Overflow, Zero, Carry]
 
 function headerNames(text: String): List[String]
     var names: List[String] := []
-    for line in lines(text) do
+    for line in toLines(text) do
         let words := for w in split(
             replace(replace(line, target: "(", replacement: " ( "), target: "\t", replacement: " "),
             separator: " ",
@@ -165,13 +165,13 @@ function headerNames(text: String): List[String]
 
 function condition(opcode: Opcode): String
     return case opcode of
-        Opcode.BCC: "!c"
-        Opcode.BCS: "c"
-        Opcode.BEQ: "z"
-        Opcode.BNE: "!z"
-        Opcode.BMI: "n"
-        Opcode.BPL: "!n"
-        Opcode.BVC: "!v"
+        BCC: "!c"
+        BCS: "c"
+        BEQ: "z"
+        BNE: "!z"
+        BMI: "n"
+        BPL: "!n"
+        BVC: "!v"
         else: "v"
 
 function isIdentChar(c: Char): Boolean
@@ -215,16 +215,16 @@ function instr(w: CWriter, address: Integer): Option[Area]
     return w.subject.instructionAt(address)
 
 function isCode(w: CWriter, address: Integer): Boolean
-    return w.instr(address).isSome()
+    return w.instr(address) is Some(_)
 
 function at(w: CWriter, address: Integer): Area
-    return w.instr(address).get()
+    return w.instr(address).value()
 
 function number(value, digits: Integer): String
     return "0x{hexDigits(value, digits: digits)}"
 
 function opcodeName(instruction: Instruction): String
-    return lowerCase("{instruction.opcode}")
+    return toLowerCase("{instruction.opcode}")
 
 { The flags the instruction reads that the C computes. }
 function usedFlags(instruction: Instruction): Flags
@@ -246,11 +246,11 @@ function translatable(w: CWriter, area: Area): Boolean
         return false
     let name := opcodeName(instruction)
     return case instruction.addressingMode of
-        AddressingMode.Relative: not (area.address + 1 in w.written)
-        AddressingMode.Jam: false
-        AddressingMode.Immediate: "{name}_imm" in Macros
-        AddressingMode.Accumulator: "{name}_a" in Macros
-        AddressingMode.None: name in Macros
+        Relative: not (area.address + 1 in w.written)
+        Jam: false
+        Immediate: "{name}_imm" in Macros
+        Accumulator: "{name}_a" in Macros
+        None: name in Macros
         else: instruction.memoryAccess = MemoryAccess.Flow or "{name}_mem" in Macros
 
 function flowOf(w: CWriter, area: Area): Flow
@@ -262,13 +262,13 @@ function flowOf(w: CWriter, area: Area): Flow
     let opcode := area.instruction().opcode
     let fall := (area.address + area.size) and $FFFF
     case area.instruction().addressingMode of
-        AddressingMode.Relative:
+        Relative:
             add(var flow.next, if subject.bankedTarget(area) <> -1 then -1 else subject.target(area))
             if not area.alwaysTaken then
                 add(var flow.next, fall)
-        AddressingMode.Indirect:
+        Indirect:
             flow.exit := Exit.Unknown
-        AddressingMode.Absolute:
+        Absolute:
             if opcode = Opcode.JMP then
                 if w.operandWritten(area) then
                     flow.exit := Exit.Unknown
@@ -285,11 +285,11 @@ function flowOf(w: CWriter, area: Area): Flow
                     flow.after := getOr(w.returnAddresses, area.address, default: fall)
             else
                 add(var flow.next, fall)
-        AddressingMode.None:
+        None:
             case opcode of
-                Opcode.RTS: flow.exit := if area.address in w.dispatches then Exit.Unknown else Exit.Return
-                Opcode.RTI: flow.exit := Exit.Through
-                Opcode.BRK: flow.exit := Exit.Unknown
+                RTS: flow.exit := if area.address in w.dispatches then Exit.Unknown else Exit.Return
+                RTI: flow.exit := Exit.Through
+                BRK: flow.exit := Exit.Unknown
                 else: add(var flow.next, fall)
         else:
             add(var flow.next, fall)
@@ -321,14 +321,14 @@ procedure nameLabels(var w: CWriter)
 { True when x holds a constant at the instruction at `address`, which no jump goes to: an
   `ldx #imm` runs into it (`ldx #$ff`, `sei`, `txs`). }
 function loadsX(w: CWriter, address: Integer): Boolean
-    return w.subject.memory[address].label.isNone() and w.subject.immediateLoadBefore(address, Register.X) <> -1
+    return w.subject.memory[address].label is None and w.subject.immediateLoadBefore(address, Register.X) <> -1
 
 { The hidden instructions, all instructions, what they write, the addresses the data and the
   code point to and the stack resets. }
 procedure findCode(var w: CWriter)
     let subject := w.subject
     for address in subject.facts.hiddenEntries do
-        if subject.instructionAt(address).isNone() and InstructionByNr[subject.image.byteAt(address)].isSome() then
+        if subject.instructionAt(address) is None and InstructionByNr[subject.image.byteAt(address)] is Some(_) then
             w.hidden[address] := instructionArea(address, opcode: subject.image.byteAt(address))
     for address := 0 to MemorySize - 1 do
         if w.isCode(address) then
@@ -342,12 +342,12 @@ procedure findCode(var w: CWriter)
     var pointers: List[Integer] := []
     for reference in subject.references() do
         case reference.source of
-            ReferenceSource.Addr, ReferenceSource.Rta:
+            Addr, Rta:
                 if not subject.isVirtualAt(reference.at) then
                     add(var pointers, reference.target)
-            ReferenceSource.Setup:
+            Setup:
                 add(var pointers, reference.target)
-            ReferenceSource.Instruction:
+            Instruction:
                 { Where a jmp (vector) goes, as the image holds it. }
                 if subject.memory[reference.at].area is Some(area) then
                     let instruction := area.instruction()
@@ -378,7 +378,7 @@ procedure findRoutines(var w: CWriter)
     var current := -1
     var previousEnd := -1
     for address in w.code do
-        let unlabelled := w.subject.memory[address].label.isNone()
+        let unlabelled := w.subject.memory[address].label is None
         let continues := address = previousEnd or address in facts.callsByReturnAddress or address in w.hidden
         if current = -1 or address in w.forced or address in facts.routineStarts or unlabelled and not continues then
             current := address
@@ -422,7 +422,7 @@ procedure layout(var w: CWriter)
         else if not (start in w.subject.facts.routineStarts) then
             { A label made a routine start by C alone needs a name that is unique outside the
               functions: its 64tass scope's in front. }
-            let label := w.subject.memory[start].label.get()
+            let label := w.subject.memory[start].label.value()
             w.names[start] := unique(if label.auto then label.name else "{scope}{label.name}", var w.globals)
         else
             scope := w.names[start]
@@ -445,10 +445,10 @@ procedure findStackUse(var w: CWriter)
             let area := w.at(address)
             var after := entry
             case area.instruction().opcode of
-                Opcode.PHA, Opcode.PHP: inc(var after)
-                Opcode.PLA, Opcode.PLP: dec(var after)
-                Opcode.TXS: continue
-                Opcode.RTS:
+                PHA, PHP: inc(var after)
+                PLA, PLP: dec(var after)
+                TXS: continue
+                RTS:
                     if entry >= 2 then
                         add(var w.dispatches, address)
                     else if entry < 0 then
@@ -525,9 +525,9 @@ procedure findLiveFlags(var w: CWriter)
                     let flow := w.flowOf(area)
                     var output: Flags := []
                     case flow.exit of
-                        Exit.Unknown: output := allFlags()
-                        Exit.Return: output := getOr(exitLive, start, default: [])
-                        Exit.Through: pass
+                        Unknown: output := allFlags()
+                        Return: output := getOr(exitLive, start, default: [])
+                        Through: pass
                     for target in flow.next do
                         output := output + w.liveAt(liveIn, entryLive, routine: start, address: target)
                     var input: Flags := []
@@ -632,12 +632,12 @@ function memoryOperand(w: CWriter, area: Area): String
         if name = "" then
             name := w.valueName(operand.target, digits: if zeroPage then 2 else 4)
     return case mode of
-        AddressingMode.ZeroPageX: "ZPX({name})"
-        AddressingMode.ZeroPageY: "ZPY({name})"
-        AddressingMode.AbsoluteX: "{name} + x"
-        AddressingMode.AbsoluteY: "{name} + y"
-        AddressingMode.IndX: "INDX({name})"
-        AddressingMode.IndY: "INDY({name})"
+        ZeroPageX: "ZPX({name})"
+        ZeroPageY: "ZPY({name})"
+        AbsoluteX: "{name} + x"
+        AbsoluteY: "{name} + y"
+        IndX: "INDX({name})"
+        IndY: "INDY({name})"
         else: name
 
 function asmText(area: Area, subject: Subject): String
@@ -702,7 +702,7 @@ function transfer(
 ): String
     let subject := w.subject
     if subject.bankedTarget(area) = target and target <> -1 and (area.address + area.size <> target or call) then
-        let name := bankedName(subject.memory[target].banked.get().name)
+        let name := bankedName(subject.memory[target].banked.value().name)
         if not (name in w.banked) then
             add(var w.banked, name)
         { A call pushes the return address as on the 6502: the port's function returns with
@@ -729,35 +729,35 @@ function plain(area: Area, operand: String): Option[String]
     let mode := area.instruction().addressingMode
     let value := if mode = AddressingMode.Immediate then operand else if operand = "" then "" else "MEM({operand})"
     let text := case opcode of
-        Opcode.LDA: "a = {value};"
-        Opcode.LDX: "x = {value};"
-        Opcode.LDY: "y = {value};"
-        Opcode.LAX: "a = x = {value};"
-        Opcode.STA: "{value} = a;"
-        Opcode.STX: "{value} = x;"
-        Opcode.STY: "{value} = y;"
-        Opcode.SAX: "{value} = a & x;"
-        Opcode.TXS: "sp = x;"
-        Opcode.TAX: "x = a;"
-        Opcode.TAY: "y = a;"
-        Opcode.TXA: "a = x;"
-        Opcode.TYA: "a = y;"
-        Opcode.TSX: "x = sp;"
-        Opcode.INX: "x++;"
-        Opcode.INY: "y++;"
-        Opcode.DEX: "x--;"
-        Opcode.DEY: "y--;"
-        Opcode.INC: "{value}++;"
-        Opcode.DEC: "{value}--;"
-        Opcode.AND: "a &= {value};"
-        Opcode.ORA: "a |= {value};"
-        Opcode.EOR: "a ^= {value};"
-        Opcode.ASL: if value = "" then "a <<= 1;" else "{value} <<= 1;"
-        Opcode.LSR: if value = "" then "a >>= 1;" else "{value} >>= 1;"
-        Opcode.PLA: "a = m6502_pull();"
+        LDA: "a = {value};"
+        LDX: "x = {value};"
+        LDY: "y = {value};"
+        LAX: "a = x = {value};"
+        STA: "{value} = a;"
+        STX: "{value} = x;"
+        STY: "{value} = y;"
+        SAX: "{value} = a & x;"
+        TXS: "sp = x;"
+        TAX: "x = a;"
+        TAY: "y = a;"
+        TXA: "a = x;"
+        TYA: "a = y;"
+        TSX: "x = sp;"
+        INX: "x++;"
+        INY: "y++;"
+        DEX: "x--;"
+        DEY: "y--;"
+        INC: "{value}++;"
+        DEC: "{value}--;"
+        AND: "a &= {value};"
+        ORA: "a |= {value};"
+        EOR: "a ^= {value};"
+        ASL: if value = "" then "a <<= 1;" else "{value} <<= 1;"
+        LSR: if value = "" then "a >>= 1;" else "{value} >>= 1;"
+        PLA: "a = m6502_pull();"
         { The read stays, as it may be I/O. }
-        Opcode.CMP, Opcode.CPX, Opcode.CPY, Opcode.BIT: if mode = AddressingMode.Immediate then "" else "(void){value};"
-        Opcode.CLC, Opcode.SEC, Opcode.CLV: ""
+        CMP, CPX, CPY, BIT: if mode = AddressingMode.Immediate then "" else "(void){value};"
+        CLC, SEC, CLV: ""
         else: "?"
     return if text = "?" then None else Some(text)
 
@@ -789,17 +789,17 @@ function statements(var w: CWriter, area: Area, next: Integer, var gotos: Set[In
         statement := untranslatedText(var w, area.address, area)
     else
         case mode of
-            AddressingMode.Relative:
+            Relative:
                 let target := subject.target(area)
                 let jump := transfer(var w, area, target, call: false, gotos: var gotos)
                 let body := if countSemicolons(jump) > 1 then "\{ {jump} }" else jump
                 statement := "if ({condition(opcode)}) {body}"
-            AddressingMode.Immediate:
+            Immediate:
                 let value := w.immediate(area)
                 statement := w.instructionText(area, value, full: "{name}_imm({value});")
-            AddressingMode.Accumulator:
+            Accumulator:
                 statement := w.instructionText(area, "", full: "{name}_a();")
-            AddressingMode.None:
+            None:
                 if opcode = Opcode.RTS then
                     statement := (
                         if area.address in w.dispatches
@@ -812,7 +812,7 @@ function statements(var w: CWriter, area: Area, next: Integer, var gotos: Set[In
                     statement := w.instructionText(area, "", full: "{name}();")
                 if area.address in w.stackResets and fallsTo in w.addressTaken then
                     statement := "{statement} M6502_RESET_STACK({number(fallsTo, digits: 4)});"
-            AddressingMode.Absolute:
+            Absolute:
                 let operandAddress := number(area.address + 1, digits: 4)
                 if opcode = Opcode.JSR then
                     if w.operandWritten(area) then
@@ -828,7 +828,7 @@ function statements(var w: CWriter, area: Area, next: Integer, var gotos: Set[In
                 else
                     let operand := w.memoryOperand(area)
                     statement := w.instructionText(area, operand, full: "{name}_mem({operand});")
-            AddressingMode.Indirect:
+            Indirect:
                 let pointer := (
                     if w.operandWritten(area) then "m6502_word_at({number(area.address + 1, digits: 4)})"
                     else w.valueName(subject.target(area), digits: 4)
@@ -991,7 +991,7 @@ procedure writeImage(var w: CWriter)
         var line := ""
         var lineStart := start
         for address := start to finish - 1 do
-            if line <> "" and (address - lineStart >= 8 or subject.memory[address].label.isSome()) then
+            if line <> "" and (address - lineStart >= 8 or subject.memory[address].label is Some(_)) then
                 flushData(var w, var line, lineStart)
             if line = "" then
                 lineStart := address

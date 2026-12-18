@@ -15,40 +15,40 @@ const
 { Writes the file with a modification time later than any it had. }
 procedure change(directory: Path, name: String, text: String)
     _ := wait([after(20)])
-    assert writeText(resolved(directory, name), text: text).isOk()
+    assert writeText(resolve(directory, name), text: text) is Ok(_)
 
 procedure changeProgram(directory: Path, value: Byte)
     _ := wait([after(20)])
     let data: List[Byte] := [$00, $C0, $A9, value, $60]
-    assert writeBytesTo(resolved(directory, "test.prg"), data).isOk()
+    assert writeBytesTo(resolve(directory, "test.prg"), data) is Ok(_)
 
 { A directory with a .flo file, a file it includes and a program: lda #$01, rts at $c000. }
 function setUp(): Path
-    let directory := tempDir().get()
+    let directory := tempDirectory().value()
     changeProgram(directory, 1)
     change(directory, name: "labels.flo", text: "$c001 virtual byte unused\n")
     change(directory, name: "test.flo", text: Flo)
     return directory
 
 function written(directory: Path): String
-    return readText(resolved(directory, "test_out/test.asm")).get()
+    return readText(resolve(directory, "test_out/test.asm")).value()
 
 test "a change to the .flo file brings a new run"
     let directory := setUp()
-    var w := watcher(resolved(directory, "test.flo"), false)
+    var w := watcher(resolve(directory, "test.flo"), false)
     assert runOnce(var w) = Outcome.Fine
-    assert find(written(directory), sub: "start").isSome()
+    assert find(written(directory), part: "start") is Some(_)
     assert not w.changed()
     change(directory, name: "test.flo", text: replace(Flo, target: "start", replacement: "entry"))
     assert w.changed()
     assert runOnce(var w) = Outcome.Fine
-    assert find(written(directory), sub: "entry").isSome()
+    assert find(written(directory), part: "entry") is Some(_)
     assert not w.changed()
-    assert removeTree(directory).isOk()
+    assert removeTree(directory) is Ok(_)
 
 test "included files and binaries are watched"
     let directory := setUp()
-    var w := watcher(resolved(directory, "test.flo"), false)
+    var w := watcher(resolve(directory, "test.flo"), false)
     assert runOnce(var w) = Outcome.Fine
     change(directory, name: "labels.flo", text: "$c002 virtual byte unused\n")
     assert w.changed()
@@ -56,12 +56,12 @@ test "included files and binaries are watched"
     changeProgram(directory, 2)
     assert w.changed()
     assert runOnce(var w) = Outcome.Fine
-    assert find(written(directory), sub: "#$02").isSome()
-    assert removeTree(directory).isOk()
+    assert find(written(directory), part: "#$02") is Some(_)
+    assert removeTree(directory) is Ok(_)
 
 test "a run with errors leaves test_out/ as it was"
     let directory := setUp()
-    var w := watcher(resolved(directory, "test.flo"), false)
+    var w := watcher(resolve(directory, "test.flo"), false)
     assert runOnce(var w) = Outcome.Fine
     let before := written(directory)
     change(directory, name: "test.flo", text: "{Flo}$c001 byte start\n")
@@ -73,28 +73,28 @@ test "a run with errors leaves test_out/ as it was"
     { The files of the last good run are still watched. }
     change(directory, name: "labels.flo", text: "$c002 virtual byte unused\n")
     assert w.changed()
-    assert removeTree(directory).isOk()
+    assert removeTree(directory) is Ok(_)
 
 test "a missing binary fails the run, and its appearing brings a new one"
     let directory := setUp()
-    assert removeFile(resolved(directory, "test.prg")).isOk()
-    var w := watcher(resolved(directory, "test.flo"), false)
+    assert removeFile(resolve(directory, "test.prg")) is Ok(_)
+    var w := watcher(resolve(directory, "test.flo"), false)
     assert runOnce(var w) = Outcome.Failed
     changeProgram(directory, 1)
     assert w.changed()
     assert runOnce(var w) = Outcome.Fine
-    assert removeTree(directory).isOk()
+    assert removeTree(directory) is Ok(_)
 
 test "verify reports the bytes that differ and the gaps"
     let directory := setUp()
     let data: List[Byte] := [$00, $C0, $A9, $01, $60, $FF]
-    assert writeBytesTo(resolved(directory, "test.prg"), data).isOk()
+    assert writeBytesTo(resolve(directory, "test.prg"), data) is Ok(_)
     change(directory, name: "test.flo", text: "deflower test.prg\n")
     var files: List[Path] := []
-    let jobs := configure(resolved(directory, "test.flo"), var files).get()
+    let jobs := configure(resolve(directory, "test.flo"), var files).value()
     let source := "*=$c000\n\t\tlda #$02\n\t\trts\n*=$c004\n\t\t.byte $00\n"
     change(directory, name: "test.asm", text: source)
-    let report := verify(jobs[0].subject, resolved(directory, "test.asm"), name: "test.asm")
+    let report := verify(jobs[0].subject, resolve(directory, "test.asm"), name: "test.asm")
     assert not report.fine
     assert report.lines = [
         "Verify test.asm: 4 bytes emitted, 2 differ, 0 virtual, 1 gap",
@@ -103,4 +103,4 @@ test "verify reports the bytes that differ and the gaps"
         "differ $c004 expected nothing got $00",
         "gap $c000-$c004 ; decodes to 2 instructions up to rts at $c002; no references",
     ]
-    assert removeTree(directory).isOk()
+    assert removeTree(directory) is Ok(_)

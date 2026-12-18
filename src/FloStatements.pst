@@ -227,8 +227,8 @@ function partName(kind: FloTokenKind, expected: List[FloTokenKind], codeLine: Bo
         COMMENT: ""
         NL: if lineStart then "" else "the end of the line"
         { The words of the load line can be labels too. }
-        Load, Bank, At: if FloTokenKind.ID in expected then "a label" else lowerCase("{kind}")
-        Deflower, Include, Virtual, Banked, Refers, Export, Until, Lengthbyte: lowerCase("{kind}")
+        Load, Bank, At: if FloTokenKind.ID in expected then "a label" else toLowerCase("{kind}")
+        Deflower, Include, Virtual, Banked, Refers, Export, Until, Lengthbyte: toLowerCase("{kind}")
         else: FloNames.tokens[Integer(kind)]
 
 { "expected a type, a label or the end of the line, found 'x'". }
@@ -240,7 +240,7 @@ function describe(e: SyntaxError, lines: List[String]): String
         text := replace(text, target: "\r", replacement: "\\r")
         return "unexpected '{replace(text, target: "\t", replacement: "\\t")}'"
     let expected := for kind in e.expected do FloTokenKind(kind)
-    let before := join(for c in take(chars(lines[e.pos.line - 1]), e.pos.column - 1) do "{c}")
+    let before := join(for c in take(toChars(lines[e.pos.line - 1]), e.pos.column - 1) do "{c}")
     var words: List[String] := []
     for word in split(replace(before, target: "\t", replacement: " "), separator: " ") do
         if word <> "" then
@@ -309,7 +309,7 @@ export function parseFlo(text: String): Result[List[Statement], List[String]]
 
 test "an annotation line"
     let text := "; note\n$c000-$c010 virtual word[2*3+1] load export a.bin\n"
-    let statements := parseFlo(text).get()
+    let statements := parseFlo(text).value()
     assert length(statements) = 2
     assert statements[1].line = 2
     if statements[0].content is CommentLine(c) then
@@ -319,7 +319,7 @@ test "an annotation line"
     if statements[1].content is AnnotationLine(line) then
         assert line.address = $C000 and line.addressEnd = $C010 and line.virtual
         assert line.name = "load" and line.exportFile = "a.bin"
-        assert line.spec.get().size.amount = 7
+        assert line.spec.value().size.amount = 7
     else
         assert false
 

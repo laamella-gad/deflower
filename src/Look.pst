@@ -23,7 +23,7 @@ type
 const
     BytesPerLine = 16
     { The lower/upper character set from screen code $00 to $3f. }
-    ScreenCodes = collect(chars(
+    ScreenCodes = collect(toChars(
         "@abcdefghijklmnopqrstuvwxyz[£]↑← !\"#$%&'()*+,-./0123456789:;<=>?",
     ))
     { The fewest characters of a text, besides spaces, unless `min` says otherwise. }
@@ -47,7 +47,7 @@ export function number(text: String): Result[Integer, String]
     let isHex := startsWith(text, prefix: "$")
     let digits := if isHex then slice(text, 1, byteLength(text)) else text
     let problem := "For input string: \"{digits}\"{if isHex then " under radix 16" else ""}"
-    let valid := all(chars(digits), if isHex then isHexDigit else isDigit)
+    let valid := all(toChars(digits), if isHex then isHexDigit else isDigit)
     if digits <> "" and valid then
         if parseInteger(digits, base: if isHex then 16 else 10) is Ok(value) then
             if value <= $7FFFFFFF then
@@ -56,8 +56,8 @@ export function number(text: String): Result[Integer, String]
 
 function isNumber(text: String): Boolean
     if startsWith(text, prefix: "$") then
-        return byteLength(text) > 1 and all(chars(slice(text, 1, byteLength(text))), isHexDigit)
-    return text <> "" and all(chars(text), isDigit)
+        return byteLength(text) > 1 and all(toChars(slice(text, 1, byteLength(text))), isHexDigit)
+    return text <> "" and all(toChars(text), isDigit)
 
 { The bytes in a range as in a .flo file, the end exclusive: $c540-$c560 or 49472-49504. }
 function search(memory: List[Integer], range: String): Result[Search, String]
@@ -173,7 +173,7 @@ function dumpRegisters(path: Path): Result[List[String], String]
     var bank := 0
     if cia2 is Some(c) then
         bank := vicBank(c.portA, c.directionA)
-    return Ok(registerLines(vic.registers, bank, known: cia2.isSome()))
+    return Ok(registerLines(vic.registers, bank, known: cia2 is Some(_)))
 
 { The colour RAM of a snapshot: a line of 40 digits, the low nibbles, for each screen row. }
 function dumpColourRam(path: Path): Result[List[String], String]
@@ -287,9 +287,7 @@ function find(s: Search, arguments: List[String]): Result[List[String], String]
         hits := concat(hits, s.splitTables(address))
         sort(var hits)
         return Ok(hits)
-    var bytes: List[Integer] := []
-    for text in pattern do
-        add(var bytes, try byteValue(text))
+    let bytes := for text in pattern do try byteValue(text)
     for at := s.start to s.finish - 1 do
         if s.matches(at, bytes) then
             add(var hits, s.hit(at, "bytes"))
@@ -318,7 +316,7 @@ function oneCase(text: List[Char]): Boolean
     return not (lower and upper)
 
 function isVowel(c: Char): Boolean
-    return Integer(c) < 128 and find(Vowels, sub: "{c}").isSome()
+    return Integer(c) < 128 and find(Vowels, part: "{c}") is Some(_)
 
 function letterAt(text: List[Char], i: Integer, letter: Char): Boolean
     return i >= 0 and i < length(text) and text[i] = letter
@@ -332,7 +330,7 @@ function letterAt(text: List[Char], i: Integer, letter: Char): Boolean
   itself. Small numbers read as screen codes break these ("davdav", "da£bia", "eebqjj",
   "aotfdf"). }
 function likeWords(text: List[Char]): Boolean
-    let lower := for c in text do lowerCase(c)
+    let lower := for c in text do toLowerCase(c)
     var letters := 0
     var vowelCount := 0
     var wordLength := 0
@@ -448,7 +446,7 @@ function findText(s: Search, minimum: Integer, kind: String, decode: Decoder): L
     var at := s.start
     while at < s.finish do
         let start := at
-        while at < s.finish and s.character(at, decode).isSome() do
+        while at < s.finish and s.character(at, decode) is Some(_) do
             inc(var at)
         if at > start then
             { Three spaces in a row end a text: a screen line padded with spaces holds separate
@@ -474,7 +472,7 @@ function isType(word: String): Boolean
     return split(word, separator: "[")[0] in TypeNames
 
 function isPlace(word: String): Boolean
-    let first := take(chars(word), 1)
+    let first := take(toChars(word), 1)
     return any(first, c => c = '$' or isDigit(c))
 
 function inOtherBank(word: String): Boolean

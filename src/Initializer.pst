@@ -300,9 +300,9 @@ function pushedBefore(s: Skeleton, address, pc: Integer): Integer
             return -1
         if InstructionByNr[s.memory[address]] is Some(instruction) then
             case instruction.opcode of
-                Opcode.PHA, Opcode.PHP: inc(var pushed)
-                Opcode.PLA, Opcode.PLP: dec(var pushed)
-                Opcode.JMP, Opcode.RTS, Opcode.RTI, Opcode.BRK: return -1
+                PHA, PHP: inc(var pushed)
+                PLA, PLP: dec(var pushed)
+                JMP, RTS, RTI, BRK: return -1
                 else: pass
             inc(var address, totalBytes(instruction.addressingMode))
         else
@@ -384,7 +384,7 @@ procedure addVectors(var s: Skeleton, ramVectors: Boolean)
             let name := VectorNames[i]
             let vector := $314 + 2 * i
             let target := s.wordAt(vector)
-            let line := "{upperCase(name)} {asHexWord(vector)} -> {asHexWord(target)} ({s.place(target)})"
+            let line := "{toUpperCase(name)} {asHexWord(vector)} -> {asHexWord(target)} ({s.place(target)})"
             if i < 3 then
                 comment(var s, line)
                 addEntry(var s, target, name)
@@ -704,7 +704,7 @@ function isPlainName(name: String): Boolean
   characters a plain one can't. }
 function imageText(image: ImageFile): String
     { A .bin's and a .crt bank's part is offsets, the others' addresses. }
-    let kind := lowerCase(image.name)
+    let kind := toLowerCase(image.name)
     let digits := if endsWith(kind, suffix: ".bin") or endsWith(kind, suffix: ".crt") then 1 else 4
     var text := if isPlainName(image.name) then image.name else "\"{image.name}\""
     if image.bank <> -1 then
@@ -755,7 +755,7 @@ export function skeleton(
         else
             s.c128 := false
             _ := try readC64Snapshot(var s, snapshot, name: image.name)
-    else if endsWith(lowerCase(image.name), suffix: ".crt") then
+    else if endsWith(toLowerCase(image.name), suffix: ".crt") then
         _ := try readCartridgeImage(var s, path, image)
     else
         _ := try readProgram(var s, path, image)
@@ -769,9 +769,9 @@ export function writeSkeleton(
     image: ImageFile,
     c128: Boolean,
 ): Result[Boolean, String]
-    let target := withExtension(path, ext: ".flo")
+    let target := withExtension(path, extension: ".flo")
     if isFile(target) then
-        writelnErr("{target} already exists, not overwriting it.")
+        writelnError("{target} already exists, not overwriting it.")
         return Ok(false)
     let lines := try skeleton(path, image, c128)
     writeln("Writing {target}")

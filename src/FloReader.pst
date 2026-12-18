@@ -98,7 +98,7 @@ procedure loadFile(var r: FloReader, var s: Source, line: Integer, image: ImageF
     let problem := imageProblem(image, onTop: true)
     if s.isIncluded() then
         lineError(var s, line, "an included file can't load a file")
-    else if s.block.isSome() then
+    else if s.block is Some(_) then
         lineError(var s, line, "can't load inside a block")
     else if problem <> "" then
         lineError(var s, line, problem)
@@ -115,7 +115,7 @@ function includeFile(
     line: Integer,
     name: String,
 ): Result[Done, String]
-    if s.block.isSome() then
+    if s.block is Some(_) then
         lineError(var s, line, "can't include inside a block")
         return Ok(Done)
     { A comment above an include line is about the include. }
@@ -126,11 +126,11 @@ function includeFile(
     if isAbsolute(path(name)) then
         local := Some(path(name))
     else if s.path is Some(own) then
-        local := Some(resolved(parent(own), name))
+        local := Some(resolve(parent(own), name))
     var onDisk := false
     if local is Some(file) then
         onDisk := isFile(file)
-    let key := if onDisk then toString(normalized(local.get())) else name
+    let key := if onDisk then toString(normalize(local.value())) else name
     if key in s.keys then
         let chain := join(s.chain, separator: " -> ")
         lineError(var s, line, "include cycle: {chain} -> {name}")
@@ -173,7 +173,7 @@ function exportProblem(r: FloReader, s: Source, a: AnnotationLine, virtual: Bool
         return "code can't be exported"
     if virtual then
         return "a virtual area can't be exported"
-    if a.spec.isNone() and a.addressEnd = -1 then
+    if a.spec is None and a.addressEnd = -1 then
         return "export needs a type or a range"
     if get(r.exportLines, file) is Some(first) then
         return "{file} is already exported on line {first}"
@@ -204,7 +204,7 @@ function routineParameters(raw: List[RawParameter]): Result[List[Parameter], Str
 
 { Whether the line has more than an address, perhaps `virtual`, and a label. }
 function hasMore(a: AnnotationLine): Boolean
-    return (a.addressEnd <> -1 or a.spec.isSome() or a.parameters.isSome() or a.noReturn or a.exportFile <> "")
+    return (a.addressEnd <> -1 or a.spec is Some(_) or a.parameters is Some(_) or a.noReturn or a.exportFile <> "")
 
 { A block's opening line only gives the base address and `virtual` for the lines inside. A comment above
   it goes onto the base address. }
@@ -265,7 +265,7 @@ function annotationLine(
     if a.refers and (a.banked or not onlyLabel) then
         return Err("a refers line takes only an address and a label")
     var routine: Option[Routine] := None
-    if a.parameters.isSome() or a.noReturn then
+    if a.parameters is Some(_) or a.noReturn then
         let parameters := try routineParameters(a.parameters.getOr([]))
         if not spec.code then
             return Err("only a code line takes parameters or noreturn")
@@ -333,7 +333,7 @@ function collect(var r: FloReader, var s: Source, statement: Statement): Result[
             if annotationLine(var r, var s, a, line, trailing: statement.trailing) is Err(problem) then
                 lineError(var s, line, problem)
         BlockEnd:
-            if s.block.isNone() then
+            if s.block is None then
                 lineError(var s, line, "'}' without an open block")
             s.block := None
     return Ok(Done)
@@ -344,7 +344,7 @@ export function readFlo(path: Path, var files: List[Path]): Result[List[Deflower
     var r := FloReader()
     let text := try readText(path)
     let name := name(path)
-    let key := toString(normalized(path))
+    let key := toString(normalize(path))
     let result := collectLines(var r, Source(name: name, path: Some(path), chain: [name], keys: [key]), text)
     for file in r.readFiles do
         if not (file in files) then
