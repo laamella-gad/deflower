@@ -182,7 +182,7 @@ function writeInput(directory: Path, name: String, text: String): Result[Integer
 { What it prints, stdout and stderr together, when it runs in the directory. }
 function printed(t: Tester, args: List[String], directory: Path): String
     let file := resolved(t.scratch, "printed")
-    let status := must(run(t.executable, args, output: Some(file), dir: Some(directory), timeout: 60000))
+    let status := must(run(t.executable, args, output: Some(file), dir: Some(directory), timeout: Some(60000)))
     let text := must(readText(file))
     if status < 0 or status > 2 then
         return "{text}Exit status {status}\n"
@@ -381,7 +381,7 @@ function compileProblem(t: Tester, directory: Path): String
         if endsWith(name, suffix: ".c") then
             let file := resolved(t.scratch, "gcc")
             let flags := ["-std=c99", "-Wall", "-Wextra", "-Werror", "-Wno-unused-label", "-c", "-o", "{name}.o", name]
-            let status := must(run(gcc.get(), flags, output: Some(file), dir: Some(out), timeout: 60000))
+            let status := must(run(gcc.get(), flags, output: Some(file), dir: Some(out), timeout: Some(60000)))
             if status <> 0 then
                 return "{name} doesn't compile:\n{must(readText(file))}"
     return ""
@@ -454,7 +454,7 @@ function runFlower(t: Tester, parts: List[String]): Result[String, String]
         _ := try writeBytesTo(resolved(directory, input), try readBytes(resolved(t.resources, arguments[0])))
         arguments[0] := input
     let file := resolved(t.scratch, "printed")
-    let status := try run(t.flower, arguments, output: Some(file), dir: Some(directory), timeout: 60000)
+    let status := try run(t.flower, arguments, output: Some(file), dir: Some(directory), timeout: Some(60000))
     let printed := "{try readText(file)}exit {status}\n"
     var changed: List[String] := []
     for name in try listDir(directory) do
