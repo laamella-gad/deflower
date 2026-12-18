@@ -1,0 +1,52 @@
+>>> Issue 0141: the VIC registers of a VICE 3.10 x64sc snapshot (VIC-IISC 1.4):
+a bitmap in bank 1, a raster interrupt, sprite 0. <<<
+vice310/vice310.vsf vic
+^^^
+$d000 $00 sprite 0 x
+$d001 $00 sprite 0 y
+$d002 $00 sprite 1 x
+$d003 $00 sprite 1 y
+$d004 $00 sprite 2 x
+$d005 $00 sprite 2 y
+$d006 $00 sprite 3 x
+$d007 $00 sprite 3 y
+$d008 $00 sprite 4 x
+$d009 $00 sprite 4 y
+$d00a $00 sprite 5 x
+$d00b $00 sprite 5 y
+$d00c $00 sprite 6 x
+$d00d $00 sprite 6 y
+$d00e $00 sprite 7 x
+$d00f $00 sprite 7 y
+$d010 $00 sprite x bit 8: none
+$d011 $3b control 1: bitmap, display on, 25 rows, y scroll 3
+$d012 $80 raster: line $080
+$d013 $00 light pen x
+$d014 $00 light pen y
+$d015 $01 sprites on: 0
+$d016 $08 control 2: 40 columns, x scroll 0
+$d017 $00 sprites expanded y: none
+$d018 $18 memory: screen $4400, bitmap $6000
+$d019 $00 interrupt flags: none
+$d01a $01 interrupt enable: raster
+$d01b $00 sprites behind the background: none
+$d01c $00 sprites multicolor: none
+$d01d $00 sprites expanded x: none
+$d01e $00 sprite-sprite collisions: none
+$d01f $00 sprite-background collisions: none
+$d020 $02 border colour: red
+$d021 $0f background colour 0: light grey
+$d022 $01 background colour 1: white
+$d023 $02 background colour 2: red
+$d024 $03 background colour 3: cyan
+$d025 $04 sprite multicolor 0: purple
+$d026 $00 sprite multicolor 1: black
+$d027 $01 sprite 0 colour: white
+$d028 $02 sprite 1 colour: red
+$d029 $03 sprite 2 colour: cyan
+$d02a $04 sprite 3 colour: purple
+$d02b $05 sprite 4 colour: green
+$d02c $06 sprite 5 colour: blue
+$d02d $07 sprite 6 colour: yellow
+$d02e $0c sprite 7 colour: grey
+vvv

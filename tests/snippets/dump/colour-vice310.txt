@@ -1,0 +1,29 @@
+>>> Issue 0141: the colour RAM of a VICE 3.10 x64sc snapshot (VIC-IISC 1.4). <<<
+vice310/vice310.vsf colour
+^^^
+d800: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d828: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d850: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d878: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d8a0: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d8c8: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d8f0: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d918: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d940: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d968: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d990: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d9b8: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d9e0: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+da08: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+da30: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+da58: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+da80: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+daa8: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+dad0: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+daf8: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+db20: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+db48: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+db70: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+db98: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+dbc0: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+vvv

@@ -1,7 +1,6 @@
 ---
 title: Read the CPU and VIC-II modules of VICE 3.10 snapshots
-status: open
-priority: high
+status: done
 labels: bug
 ---
 
@@ -42,3 +41,15 @@ Done when:
 - `--dump vic` / `colour` work on them, and the error names the module and version it found.
 - `unread` prints the names it looked for when none is there ("MAINCPU/MAINC64CPU not found").
 - The `$01` line accounts for the data direction register.
+
+## Closing note
+
+`Snapshots` reads `MAINC64CPU` 1.5 like `MAINCPU` 1.4 (the clock, then the registers) and `VIC-IISC` 1.4 like x64sc's
+`VIC-II` 1.3 (the model byte, the registers, the colour RAM at 761), from VICE 3.10 r46417's `mainc64cpu.c` and
+`viciisc/vicii-snapshot.c`. `tests/resources/vice310/` has a snapshot x64sc 3.10 wrote of a small program
+(`vice310.asm`: a bitmap at `$6000` in VIC bank 1, a raster interrupt, sprite 0), with `info/`, `init/` and `dump/`
+snippets on it.
+
+What isn't read now says why (`Snapshots.unreadReason`): "VIC-II 1.1 isn't read" for another version, "no MAINCPU or
+MAINC64CPU module" for none, in the skeleton, `--info` and the `--dump vic`/`colour` error. The skeleton's `$01` line
+gives `$00` too when it makes a banking line an input: `$01 = $00 ($00 = $00, its inputs read high): BASIC in, ...`.

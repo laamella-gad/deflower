@@ -5,7 +5,7 @@ squirm/squirm.vsf
 squirm.vsf: VICE snapshot of a C64, format 1.1, VICE version unknown
 CPU: PC $3122 A $fb X $00 Y $00 SP $f2 P $e1 NV-bdizC
 memory: $00 = $2f, $01 = $07: BASIC in, KERNAL in, I/O in; EXROM 0, GAME 0
-VIC: unknown, only VIC-II 1.3 is read
+VIC: unknown, VIC-II 1.1 isn't read
 CIA1: port A $7f (direction $ff), port B $00 (direction $00), IRQ sources: timer A
 CIA2: port A $97 (direction $3f), port B $00 (direction $00), NMI sources: none
 read: MAINCPU 1.1, C64MEM 0.0, CIA1 2.2, CIA2 2.2

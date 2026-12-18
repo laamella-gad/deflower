@@ -1,0 +1,28 @@
+>>> Issue 0141: the skeleton of a VICE 3.10 x64sc snapshot has the CPU, the
+video and the interrupts. <<<
+vice310/vice310.vsf
+^^^
+; vice310.vsf: VICE snapshot of a C64SC
+; $01 = $37: BASIC in, KERNAL in, I/O in
+; CPU: PC $0846 A $01 X $00 Y $00 SP $f6 P $20
+; stack $01f7-$0200: 46 e1 e9 a7 a7 79 a6 9c e3
+; top of stack as a jsr return address: $e147
+; top of stack as an interrupt's return address: $e9e1
+; IRQ $0314 -> $0849 (RAM)
+; BRK $0316 -> $fe66 (ROM)
+; NMI $0318 -> $fe47 (ROM)
+; VIC bank 1 ($4000-$7fff), bitmap, screen $4400, bitmap $6000
+; sprites on, pointers at $47f8: 0 $7fc0
+; interrupt sources: VIC raster at line $080
+; BASIC program $0801-$0852, SYS 2061 ($080d)
+deflower vice310.vsf
+$0846 code snapshot_pc
+$0849 code irq
+$0852-$89c3 virtual byte untouched_0852
+$89c6-$a000 virtual byte untouched_89c6
+$a001-$c000 virtual byte untouched_a001
+$c000-$d000 virtual byte untouched_c000
+$e000-$fd30 virtual byte untouched_e000
+$fd50-$10000 virtual byte untouched_fd50
+include c64.flo
+vvv

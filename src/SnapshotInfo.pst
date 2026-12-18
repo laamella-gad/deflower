@@ -29,6 +29,20 @@ export function banking(cpuData, cpuDirection: Integer): Banking
         characterRom: (loram or hiram) and not charen,
     )
 
+{ The processor port as the skeleton's comment gives it: `$01`, and `$00` too when one of
+  the banking lines is an input, which reads high. }
+export function portText(cpuData, cpuDirection: Integer): String
+    let b := text(banking(cpuData, cpuDirection))
+    if (cpuDirection and 7) = 7 then
+        return "$01 = {asHexByte(cpuData)}: {b}"
+    let inputs := "$00 = {asHexByte(cpuDirection)}, its inputs read high"
+    return "$01 = {asHexByte(cpuData)} ({inputs}): {b}"
+
+test "the port's inputs read high"
+    assert portText($37, cpuDirection: $2F) = "$01 = $37: BASIC in, KERNAL in, I/O in"
+    assert portText($00, cpuDirection: $00) = "$01 = $00 ($00 = $00, its inputs read high): BASIC in, KERNAL in, I/O in"
+    assert portText($34, cpuDirection: $2D) = "$01 = $34 ($00 = $2d, its inputs read high): BASIC out, KERNAL in, I/O in"
+
 export function text(b: Banking): String
     let basic := if b.basic then "in" else "out"
     let kernal := if b.kernal then "in" else "out"
@@ -76,6 +90,8 @@ export function info(path: Path): Result[List[String], String]
     if snapshot.cpu() is Some(c) then
         let registers := "A {asHexByte(c.a)} X {asHexByte(c.x)} Y {asHexByte(c.y)} SP {asHexByte(c.sp)}"
         add(var lines, "CPU: PC {asHexWord(c.pc)} {registers} P {asHexByte(c.status)} {flags(c.status)}")
+    else
+        add(var lines, "CPU: unknown, {snapshot.unreadReason(cpuModules())}")
     for module in snapshot.modules do
         if module.content is C64Memory(m) then
             let port := "$00 = {asHexByte(m.cpuDirection)}, $01 = {asHexByte(m.cpuData)}"
@@ -102,7 +118,7 @@ export function info(path: Path): Result[List[String], String]
         ))
         add(var lines, "{line}, interrupts: {interrupts}")
     else
-        add(var lines, "VIC: unknown, only VIC-II 1.3 is read")
+        add(var lines, "VIC: unknown, {snapshot.unreadReason(vicModules())}")
     for name in ["CIA1", "CIA2"] do
         if snapshot.cia(name) is Some(c) then
             add(var lines, ciaLine(name, c))

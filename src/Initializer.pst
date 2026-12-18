@@ -433,7 +433,7 @@ procedure addVideo(var s: Skeleton, snapshot: Snapshot)
             let list := join(sprites, separator: ", ")
             comment(var s, "sprites on, pointers at {asHexWord(pointers)}: {list}")
     else
-        comment(var s, "video unknown: {snapshot.unread(["VIC-II", "CIA2"])} isn't read")
+        comment(var s, "video unknown: {snapshot.unreadReasons([vicModules(), ["CIA2"]])}")
 
 procedure addInterrupts(var s: Skeleton, snapshot: Snapshot)
     var sources: List[String] := []
@@ -452,8 +452,8 @@ procedure addInterrupts(var s: Skeleton, snapshot: Snapshot)
     var masked := ""
     if snapshot.cpu() is Some(cpu) and (cpu.status and 4) <> 0 then
         masked := ", IRQs masked by the I flag"
-    let unread := snapshot.unread(["VIC-II", "CIA1", "CIA2"])
-    let unknown := if unread = "" then "" else ", unknown for {unread}"
+    let unread := snapshot.unreadReasons([vicModules(), ["CIA1"], ["CIA2"]])
+    let unknown := if unread = "" then "" else ", unknown as {unread}"
     let list := if length(sources) = 0 then "none" else join(sources, separator: ", ")
     comment(var s, "interrupt sources: {list}{masked}{unknown}")
 
@@ -622,7 +622,7 @@ procedure addCpu(var s: Skeleton, snapshot: Snapshot, pcSeen: Boolean)
             addEntry(var s, c.pc, "snapshot_pc")
         addStack(var s, c.pc, c.sp)
     else
-        comment(var s, "CPU state unknown: {snapshot.unread(["MAINCPU"])} isn't read")
+        comment(var s, "CPU state unknown: {snapshot.unreadReason(cpuModules())}")
 
 { An x128 snapshot: the bank as the CPU sees it, and the MMU configuration instead of the
   C64's $01. }
@@ -682,7 +682,7 @@ function readC64Snapshot(
     s.kernal := b.kernal
     s.io := b.io
     s.characterRom := b.characterRom
-    comment(var s, "$01 = {asHexByte(memory.cpuData)}: {text(b)}")
+    comment(var s, portText(memory.cpuData, cpuDirection: memory.cpuDirection))
     addUntouched(var s)
     addCpu(var s, snapshot, pcSeen: true)
     addVectors(var s, ramVectors: true)

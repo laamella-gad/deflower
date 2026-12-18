@@ -10,7 +10,7 @@ c128_snap/c128_snap.vsf $10000-$20000
 ; top of stack as an interrupt's return address: $9408
 ; hardware vectors in RAM at $fffa: NMI $ff05 (RAM), reset $ff3d (RAM), IRQ $ff17 (RAM)
 ; video unknown: VIC-II 1.3 isn't read
-; interrupt sources: none, unknown for VIC-II 1.3
+; interrupt sources: none, unknown as VIC-II 1.3 isn't read
 deflower c128_snap.vsf $10000-$20000
 $ff05 code hardware_nmi
 $ff3d code reset

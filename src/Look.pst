@@ -163,7 +163,7 @@ function vicModule(path: Path): Result[VicII, String]
     let snapshot := try readSnapshot(path)
     if snapshot.vic() is Some(vic) then
         return Ok(vic)
-    return Err("{path} has no VIC-II module, or one of another version than 1.3")
+    return Err("{path}: VIC unknown, {snapshot.unreadReason(vicModules())}")
 
 { The VIC registers of a snapshot, one a line with its name and what it says; $d018's
   addresses in the bank when CIA2 isn't read. }
@@ -179,7 +179,7 @@ function dumpRegisters(path: Path): Result[List[String], String]
 function dumpColourRam(path: Path): Result[List[String], String]
     let vic := try vicModule(path)
     if length(vic.colourRam) = 0 then
-        return Err("{path} has no colour RAM in its VIC-II module")
+        return Err("{path} has no colour RAM in its VIC module")
     var lines: List[String] := []
     for row := 0 to 24 do
         let values := for i := 0 to 39 do hex(Integer(vic.colourRam[row * 40 + i]) and $F)

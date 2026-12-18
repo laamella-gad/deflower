@@ -118,8 +118,10 @@ function readContent(
         while r.position + BankSize <= length(data) do
             add(var banks, try readBytes(var r, BankSize))
         return Ok(C128Memory(mmu: mmu, banks: banks))
-    if name = "MAINCPU" and major = 1 and (minor = 1 or minor = 3 or minor = 4) then
-        { The clock first: 4 bytes in 1.1 (VICE 1.x), 8 in 1.3 (x128) and 1.4 (VICE 3.x). }
+    let mainCpu := name = "MAINCPU" and major = 1 and (minor = 1 or minor = 3 or minor = 4)
+    if mainCpu or (name = "MAINC64CPU" and major = 1 and minor = 5) then
+        { The clock first: 4 bytes in 1.1 (VICE 1.x), 8 in 1.3 (x128), 1.4 (VICE 3.x) and
+          x64sc's MAINC64CPU 1.5 (VICE 3.10). }
         r.position := if minor = 1 then 4 else 8
         let v := try readValues(var r, 7)
         return Ok(Cpu(
@@ -130,8 +132,10 @@ function readContent(
             pc: word(v[4], v[5]),
             status: v[6],
         ))
-    if name = "VIC-II" and major = 1 and minor = 3 and machine <> "C128" then
-        { x64sc's layout in VICE 3.x. x128's has the same version and another layout. }
+    let x64sc := name = "VIC-II" and major = 1 and minor = 3 and machine <> "C128"
+    if x64sc or (name = "VIC-IISC" and major = 1 and minor = 4) then
+        { x64sc's layout in VICE 3.x, renamed VIC-IISC in 3.10. x128's VIC-II 1.3 has
+          another layout. }
         r.position := 1
         let registers := try readValues(var r, 64)
         var colourRam: List[Byte] := []
@@ -228,14 +232,34 @@ export function cia(s: Snapshot, name: String): Option[Cia]
             return Some(c)
     return None
 
-{ The modules of these names that weren't read, with their versions, like "VIC-II 1.1". }
-export function unread(s: Snapshot, names: List[String]): String
-    { A loop, not a comprehension, until Pasthon's issue 150 is fixed. }
-    var found: List[String] := []
+{ The names of the CPU's and the VIC's modules, which VICE 3.10's x64sc changed. }
+export function cpuModules(): List[String]
+    return ["MAINCPU", "MAINC64CPU"]
+
+export function vicModules(): List[String]
+    return ["VIC-II", "VIC-IISC"]
+
+{ Why a module of one of these names wasn't read: "VIC-II 1.1 isn't read" for one of
+  another version, or "no VIC-II or VIC-IISC module". "" when one was read. }
+export function unreadReason(s: Snapshot, names: List[String]): String
+    var found := ""
     for m in s.modules do
-        if m.content is Unread and m.name in names then
-            add(var found, "{m.name} {m.major}.{m.minor}")
-    return join(found, separator: ", ")
+        if m.name in names then
+            if not (m.content is Unread) then
+                return ""
+            found := "{m.name} {m.major}.{m.minor} isn't read"
+    if found <> "" then
+        return found
+    return "no {join(names, separator: " or ")} module"
+
+{ The reasons for each group of names, joined. }
+export function unreadReasons(s: Snapshot, groups: List[List[String]]): String
+    var reasons: List[String] := []
+    for names in groups do
+        let reason := s.unreadReason(names)
+        if reason <> "" then
+            add(var reasons, reason)
+    return join(reasons, separator: ", ")
 
 { The RAM all banks share, which is bank 0's, as the MMU's $d506 sets it: 1K, 4K, 8K or 16K
   at the bottom, the top or both. }
@@ -266,3 +290,14 @@ export function ram(s: Snapshot, bank: Integer): Result[List[Byte], String]
             for address := shared.start to shared.finish - 1 do
                 ram[address] := memory.banks[0][address]
     return Ok(ram)
+
+test "a module that wasn't read says why: another version, or none at all"
+    let vic := Module(name: "VIC-II", major: 1, minor: 1, content: Unread)
+    let cpu := Module(name: "MAINC64CPU", major: 1, minor: 5, content: Cpu(a: 0, x: 0, y: 0, sp: 0, pc: 0, status: 0))
+    let s := Snapshot(machine: "C64SC", major: 2, minor: 0, viceVersion: "", modules: [vic, cpu])
+    assert s.unreadReason(vicModules()) = "VIC-II 1.1 isn't read"
+    assert s.unreadReason(cpuModules()) = ""
+    assert s.unreadReason(["CIA2"]) = "no CIA2 module"
+    assert s.unreadReasons([vicModules(), ["CIA1"], ["CIA2"]]) = "VIC-II 1.1 isn't read, no CIA1 module, no CIA2 module"
+    let empty := Snapshot(machine: "C64SC", major: 2, minor: 0, viceVersion: "", modules: [])
+    assert empty.unreadReason(cpuModules()) = "no MAINCPU or MAINC64CPU module"

@@ -1,0 +1,13 @@
+>>> Issue 0141: a VICE 3.10 x64sc snapshot, whose CPU is MAINC64CPU 1.5 and
+whose VIC is VIC-IISC 1.4. <<<
+vice310/vice310.vsf
+^^^
+vice310.vsf: VICE snapshot of a C64SC, format 2.0, VICE 3.10.0 r46417
+CPU: PC $0846 A $01 X $00 Y $00 SP $f6 P $20 nv-bdizc
+memory: $00 = $2f, $01 = $37: BASIC in, KERNAL in, I/O in; EXROM 0, GAME 0
+VIC: bank 1 ($4000-$7fff), bitmap, screen $4400, bitmap $6000, display on, border red, background light grey, sprites on: 0, interrupts: raster at line $080
+CIA1: port A $7f (direction $ff), port B $00 (direction $00), IRQ sources: none
+CIA2: port A $02 (direction $03), port B $00 (direction $00), NMI sources: none
+read: MAINC64CPU 1.5, C64MEM 0.1, CIA1 2.5, CIA2 2.5, VIC-IISC 1.4
+not read: C64MEMHACKS 0.0, C64CART 0.1, SID 1.6, SIDEXTENDED 1.4, DRIVE8 2.0, DRIVE9 2.0, DRIVE10 2.0, DRIVE11 2.0, DRIVECPU0 1.3, 1541VIA1D0 2.3, VIA2D0 2.3, FSDRIVE 0.0, C64GLUE 1.1, TAPEPORT 1.0, DATASETTE 1.5, KEYBOARD 1.1, JOYPORT0 0.0, JOYSTICK0 1.2, JOYPORT1 0.0, JOYSTICK1 1.2, USERPORT 1.0
+vvv
