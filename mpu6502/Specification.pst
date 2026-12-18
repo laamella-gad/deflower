@@ -604,7 +604,7 @@ export function find(opcode: Opcode): Map[AddressingMode, Instruction]
 test "every opcode decodes like the Java table"
     var count := 0
     for line in lines(readAll(open(path("opcodes.txt")).get()).get()) do
-        let f := for part in split(line, separator: " ") do if part <> "" then part else continue
+        let f := for part in split(line, separator: " ") do if part <> "" then part
         let nr := parseInteger(f[0], base: 16).get()
         assert OpcodeName[nr] = f[1]
         assert "{AddressingModes[nr]}" = f[2]

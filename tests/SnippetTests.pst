@@ -246,7 +246,7 @@ function typeSize(name: String): Integer
 
 function words(line: String): List[String]
     let spaced := replace(line, target: "\t", replacement: " ")
-    return for word in split(spaced, separator: " ") do if word = "" then continue else word
+    return for word in split(spaced, separator: " ") do if word <> "" then word
 
 { The words of a deflower or load line: a quoted file name may have spaces in it, and a comment
   can end the line. }
@@ -334,10 +334,7 @@ function images(directory: Path): List[Image]
         else if words[0] = "load" and last >= 0 then
             load(var found[last].memory, directory, words)
     { Only a run of a .prg, .bin or .crt is checked. }
-    return (
-        for image in found
-        do if extension(path(image.mainFile)) in [".prg", ".bin", ".crt"] then image else continue
-    )
+    return (for image in found do if extension(path(image.mainFile)) in [".prg", ".bin", ".crt"] then image)
 
 { What is wrong with the round trip, or "". Bytes the .asm leaves out, like memory the tracer
   never reached, aren't checked. }

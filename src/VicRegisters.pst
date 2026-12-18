@@ -59,11 +59,11 @@ export function rasterLine(r: List[Integer]): Integer
     return r[$12] or (r[$11] and $80) shl 1
 
 export function interruptSources(mask: Integer): List[String]
-    return for i := 0 to length(InterruptNames) - 1 do if (mask and 1 shl i) <> 0 then InterruptNames[i] else continue
+    return for i := 0 to length(InterruptNames) - 1 do if (mask and 1 shl i) <> 0 then InterruptNames[i]
 
 { The sprites whose bit is set, like "0, 2", or "none". }
 export function sprites(value: Integer): String
-    let on := for i := 0 to 7 do if (value and 1 shl i) <> 0 then "{i}" else continue
+    let on := for i := 0 to 7 do if (value and 1 shl i) <> 0 then "{i}"
     return if length(on) = 0 then "none" else join(on, separator: ", ")
 
 { $d018's addresses: absolute when the bank is known, else in the bank. }

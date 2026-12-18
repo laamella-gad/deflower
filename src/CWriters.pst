@@ -153,7 +153,7 @@ function headerNames(text: String): List[String]
         let words := for w in split(
             replace(replace(line, target: "(", replacement: " ( "), target: "\t", replacement: " "),
             separator: " ",
-        ) do if w = "" then continue else w
+        ) do if w <> "" then w
         if length(words) >= 2 and words[0] = "#define" then
             add(var names, words[1])
         else if length(words) >= 3 and words[0] = "static" then

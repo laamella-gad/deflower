@@ -257,7 +257,7 @@ function describe(e: SyntaxError, lines: List[String]): String
     var names: Set[String] := []
     for kind in expected do
         add(var names, partName(kind, expected, codeLine))
-    let parts := for part in PartOrder do if part in names then part else continue
+    let parts := for part in PartOrder do if part in names then part
     let last := length(parts) - 1
     let list := (
         if last = 0 then parts[0]

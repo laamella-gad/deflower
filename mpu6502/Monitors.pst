@@ -36,7 +36,7 @@ export function addBreakpoint[B: Bus](var monitor: Monitor[B], predicate: functi
     return id
 
 export procedure removeBreakpoint[B: Bus](var monitor: Monitor[B], id: Integer)
-    monitor.breakpoints := for b in monitor.breakpoints do if b.id <> id then b else continue
+    monitor.breakpoints := for b in monitor.breakpoints do if b.id <> id then b
 
 { Breaks when the program counter reaches `breakAddress`. }
 export function addProgramCounterBreakpoint[B: Bus](var monitor: Monitor[B], breakAddress: Integer): Integer

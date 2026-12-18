@@ -278,10 +278,7 @@ function printExport(var w: AssemblyWriter, subject: Subject, region: ExportRegi
     let offset := if region.headerSize() > 0 then ", {region.headerSize()}" else ""
     print(var w.output, ".binary\t\"{region.fileName}\"{offset}")
     w.lastArea := None
-    let inside := (
-        for address := region.start + 1 to region.finish - 1
-        do if subject.isAnnotated(address) then address else continue
-    )
+    let inside := (for address := region.start + 1 to region.finish - 1 do if subject.isAnnotated(address) then address)
     printDefines(var w, subject, inside)
     return region.finish
 

@@ -131,7 +131,7 @@ function referenceLines(references: Map[Integer, Referrers], address: Integer): 
     let referrers := getOr(references, address, default: [:])
     return (
         for kind in ReferenceKind
-        do if kind in referrers then "{kindText(kind)}: {join(referrers[kind], separator: ", ")}" else continue
+        do if kind in referrers then "{kindText(kind)}: {join(referrers[kind], separator: ", ")}"
     )
 
 { The comment lines for the label at the address: the pointers whose high byte it is, then one

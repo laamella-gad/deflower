@@ -59,10 +59,7 @@ function flags(status: Integer): String
     ))
 
 function ciaLine(name: String, cia: Cia): String
-    let on := (
-        for i := 0 to length(CiaSources) - 1
-        do if (cia.interruptMask and 1 shl i) <> 0 then CiaSources[i] else continue
-    )
+    let on := (for i := 0 to length(CiaSources) - 1 do if (cia.interruptMask and 1 shl i) <> 0 then CiaSources[i])
     let kind := if name = "CIA1" then "IRQ" else "NMI"
     let sources := if length(on) = 0 then "none" else join(on, separator: ", ")
     let portA := "port A {asHexByte(cia.portA)} (direction {asHexByte(cia.directionA)})"

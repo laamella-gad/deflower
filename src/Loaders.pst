@@ -130,7 +130,7 @@ export function readCartridge(path: Path): Result[Cartridge, String]
 
 { The chips of the bank, by address. }
 export function bankChips(cartridge: Cartridge, bank: Integer): List[Chip]
-    var chips := for chip in cartridge.chips do if chip.bank = bank and length(chip.data) > 0 then chip else continue
+    var chips := for chip in cartridge.chips do if chip.bank = bank and length(chip.data) > 0 then chip
     sort(var chips, key: chip => chip.address)
     return chips
 
