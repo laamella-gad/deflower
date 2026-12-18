@@ -210,7 +210,7 @@ procedure printBankedDefines(var w: AssemblyWriter, subject: Subject)
 { The names refers lines bring in go at the top of the file, by address: they name no memory
   of their own. }
 procedure printRefersDefines(var w: AssemblyWriter, subject: Subject)
-    var names := for name, _address in subject.facts.refersDefines do name
+    var names := for name, _ in subject.facts.refersDefines do name
     sort(var names, key: name => subject.facts.refersDefines[name])
     for name in names do
         printLine(var w.output, "{name} = {asHexWord(subject.facts.refersDefines[name])}")

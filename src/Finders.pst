@@ -100,7 +100,7 @@ export procedure findAddressSetups(var subject: Subject)
         subject.facts.highByteSetups[high] := built
         address := four[3].address + four[3].size
     let setups := subject.facts.lowByteSetups
-    for _low, built in setups do
+    for _, built in setups do
         let gap := subject.peek(built).isNone() and subject.image.loaded[built]
         if gap and subject.memory[built].label.isNone() then
             ensureLabelled(var subject, built, prefix: "d", insideRoutine: false)
@@ -202,7 +202,7 @@ export procedure resolveRefersNames(var subject: Subject)
   image was taken, so it names nothing. Run after the refers lines are resolved. }
 export procedure dropSelfModifiedAutoLabels(var subject: Subject)
     let referenced := subject.referencedAddresses()
-    for address, _writers in subject.facts.operandWriters do
+    for address, _ in subject.facts.operandWriters do
         let target := subject.target(subject.peek(address).get())
         if target <> -1 and not (target in referenced) then
             if subject.memory[target].label is Some(label) and label.auto then
