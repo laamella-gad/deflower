@@ -64,11 +64,11 @@ export function runOnce(var w: Watcher): Outcome
     return outcome
 
 { Waits a poll interval. False when Ctrl-C came, which ends the watching. }
-function pause(stop: ref Signals.Signals): Boolean
+function pause(stop: ref Signals::Signals): Boolean
     return not (1 in wait([after(PollInterval), source(stop)]))
 
 { Waits until the watched files stop changing. False when Ctrl-C came. }
-function settle(w: Watcher, stop: ref Signals.Signals): Boolean
+function settle(w: Watcher, stop: ref Signals::Signals): Boolean
     var last := stampAll(w.stamps)
     while pause(stop) do
         let current := stampAll(w.stamps)

@@ -114,7 +114,7 @@ test "stops when the processor does"
 
 test "as text"
     var m := looping()
-    m.mpu.flags := FlagMask.Negative or FlagMask.Carry or $20
+    m.mpu.flags := FlagMask::Negative or FlagMask::Carry or $20
     assert toString(m) = "0200 E8           INX            - A:00 X:00 Y:00 SP:FF N.1....C    0"
     m.mpu.pc := $0201
     assert toString(m) = "0201 86 10        STX $10        - A:00 X:00 Y:00 SP:FF N.1....C    0"

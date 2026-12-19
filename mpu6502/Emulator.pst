@@ -90,9 +90,9 @@ function operand[B: Bus](var mpu: Mpu6502[B], op: Integer): Integer
 { Sets N and Z for `data`. }
 procedure setFlags[B: Bus](var mpu: Mpu6502[B], data: Integer)
     if data = 0 then
-        mpu.flags := (mpu.flags and not FlagMask.Negative) or FlagMask.Zero
+        mpu.flags := (mpu.flags and not FlagMask::Negative) or FlagMask::Zero
     else
-        mpu.flags := ((mpu.flags and not (FlagMask.Negative or FlagMask.Zero)) or (data and FlagMask.Negative))
+        mpu.flags := ((mpu.flags and not (FlagMask::Negative or FlagMask::Zero)) or (data and FlagMask::Negative))
 
 procedure setFlag[B: Bus](var mpu: Mpu6502[B], mask: Integer, on: Boolean)
     if on then
@@ -105,9 +105,9 @@ procedure adc[B: Bus](var mpu: Mpu6502[B], op: Integer)
 
 procedure addWithCarry[B: Bus](var mpu: Mpu6502[B], data: Integer)
     let a := mpu.a
-    let carry := mpu.flags and FlagMask.Carry
+    let carry := mpu.flags and FlagMask::Carry
     var temp := 0
-    if isSet(mpu.flags, FlagMask.Decimal) then
+    if isSet(mpu.flags, FlagMask::Decimal) then
         temp := (a and $F) + (data and $F) + carry
         if temp > $9 then
             inc(var temp, $6)
@@ -115,17 +115,17 @@ procedure addWithCarry[B: Bus](var mpu: Mpu6502[B], data: Integer)
             temp := (temp and $F) + (a and $F0) + (data and $F0)
         else
             temp := (temp and $F) + (a and $F0) + (data and $F0) + $10
-        setFlag(var mpu, FlagMask.Zero, on: not isSet(a + data + carry, $FF))
-        setFlag(var mpu, FlagMask.Negative, on: isSet(temp, $80))
-        setFlag(var mpu, FlagMask.Overflow, on: isSet(a xor temp, $80) and not isSet(a xor data, $80))
+        setFlag(var mpu, FlagMask::Zero, on: not isSet(a + data + carry, $FF))
+        setFlag(var mpu, FlagMask::Negative, on: isSet(temp, $80))
+        setFlag(var mpu, FlagMask::Overflow, on: isSet(a xor temp, $80) and not isSet(a xor data, $80))
         if (temp and $1F0) > $90 then
             inc(var temp, $60)
-        setFlag(var mpu, FlagMask.Carry, on: (temp and $FF0) > $F0)
+        setFlag(var mpu, FlagMask::Carry, on: (temp and $FF0) > $F0)
     else
         temp := data + a + carry
         setFlags(var mpu, temp and $FF)
-        setFlag(var mpu, FlagMask.Overflow, on: not isSet(a xor data, $80) and isSet(a xor temp, $80))
-        setFlag(var mpu, FlagMask.Carry, on: temp > $FF)
+        setFlag(var mpu, FlagMask::Overflow, on: not isSet(a xor data, $80) and isSet(a xor temp, $80))
+        setFlag(var mpu, FlagMask::Carry, on: temp > $FF)
     mpu.a := temp and $FF
 
 procedure sbc[B: Bus](var mpu: Mpu6502[B], op: Integer)
@@ -133,12 +133,12 @@ procedure sbc[B: Bus](var mpu: Mpu6502[B], op: Integer)
 
 procedure subtractWithBorrow[B: Bus](var mpu: Mpu6502[B], data: Integer)
     let a := mpu.a
-    let borrow := (mpu.flags and FlagMask.Carry) xor FlagMask.Carry
+    let borrow := (mpu.flags and FlagMask::Carry) xor FlagMask::Carry
     let temp := a - data - borrow
-    setFlag(var mpu, FlagMask.Carry, on: temp >= 0)
+    setFlag(var mpu, FlagMask::Carry, on: temp >= 0)
     setFlags(var mpu, temp and $FF)
-    setFlag(var mpu, FlagMask.Overflow, on: isSet(a xor temp, $80) and isSet(a xor data, $80))
-    if isSet(mpu.flags, FlagMask.Decimal) then
+    setFlag(var mpu, FlagMask::Overflow, on: isSet(a xor temp, $80) and isSet(a xor data, $80))
+    if isSet(mpu.flags, FlagMask::Decimal) then
         var decimal := (a and $F) - (data and $F) - borrow
         if isSet(decimal, $10) then
             decimal := ((decimal - 6) and $F) or ((a and $F0) - (data and $F0) - $10)
@@ -157,40 +157,40 @@ procedure cmp[B: Bus](var mpu: Mpu6502[B], op: Integer, register: Integer)
 procedure compareRegister[B: Bus](var mpu: Mpu6502[B], register: Integer, data: Integer)
     let temp := (register - data) and $FF
     mpu.flags := (
-        (mpu.flags and not (FlagMask.Carry or FlagMask.Negative or FlagMask.Zero))
-        or (temp and FlagMask.Negative)
+        (mpu.flags and not (FlagMask::Carry or FlagMask::Negative or FlagMask::Zero))
+        or (temp and FlagMask::Negative)
     )
     if temp = 0 then
-        mpu.flags := mpu.flags or FlagMask.Zero
+        mpu.flags := mpu.flags or FlagMask::Zero
     if register >= data then
-        mpu.flags := mpu.flags or FlagMask.Carry
+        mpu.flags := mpu.flags or FlagMask::Carry
 
 { The shifts, rotations, increments and decrements give the new value; the caller stores
   it. }
 function asl[B: Bus](var mpu: Mpu6502[B], value: Integer): Integer
     let temp := value shl 1
-    setFlag(var mpu, FlagMask.Carry, on: isSet(temp, $100))
+    setFlag(var mpu, FlagMask::Carry, on: isSet(temp, $100))
     setFlags(var mpu, temp and $FF)
     return temp and $FF
 
 function lsr[B: Bus](var mpu: Mpu6502[B], value: Integer): Integer
-    setFlag(var mpu, FlagMask.Carry, on: isSet(value, 1))
+    setFlag(var mpu, FlagMask::Carry, on: isSet(value, 1))
     let temp := value shr 1
     setFlags(var mpu, temp)
     return temp
 
 function rol[B: Bus](var mpu: Mpu6502[B], value: Integer): Integer
     var temp := value shl 1
-    if isSet(mpu.flags, FlagMask.Carry) then
+    if isSet(mpu.flags, FlagMask::Carry) then
         temp := temp or 1
-    setFlag(var mpu, FlagMask.Carry, on: isSet(temp, $100))
+    setFlag(var mpu, FlagMask::Carry, on: isSet(temp, $100))
     setFlags(var mpu, temp and $FF)
     return temp and $FF
 
 function ror[B: Bus](var mpu: Mpu6502[B], value: Integer): Integer
-    if isSet(mpu.flags, FlagMask.Carry) then
+    if isSet(mpu.flags, FlagMask::Carry) then
         value := value or $100
-    setFlag(var mpu, FlagMask.Carry, on: isSet(value, 1))
+    setFlag(var mpu, FlagMask::Carry, on: isSet(value, 1))
     value := value shr 1
     setFlags(var mpu, value)
     return value
@@ -259,20 +259,20 @@ function stableIllegal[B: Bus](var mpu: Mpu6502[B], op: Integer): Boolean
         ANC:
             let value := operand(var mpu, op)
             mpu.a := loaded(var mpu, mpu.a and value)
-            setFlag(var mpu, FlagMask.Carry, on: isSet(mpu.a, $80))
+            setFlag(var mpu, FlagMask::Carry, on: isSet(mpu.a, $80))
         ALR:
             let value := operand(var mpu, op)
             mpu.a := lsr(var mpu, mpu.a and value)
         ARR:
             let data := operand(var mpu, op)
             let value := (mpu.a and data) shr 1
-            mpu.a := loaded(var mpu, value or ((mpu.flags and FlagMask.Carry) shl 7))
-            setFlag(var mpu, FlagMask.Carry, on: isSet(mpu.a, $40))
-            setFlag(var mpu, FlagMask.Overflow, on: isSet((mpu.a shr 6) xor (mpu.a shr 5), 1))
+            mpu.a := loaded(var mpu, value or ((mpu.flags and FlagMask::Carry) shl 7))
+            setFlag(var mpu, FlagMask::Carry, on: isSet(mpu.a, $40))
+            setFlag(var mpu, FlagMask::Overflow, on: isSet((mpu.a shr 6) xor (mpu.a shr 5), 1))
         AXS:
             let data := operand(var mpu, op)
             let temp := (mpu.a and mpu.x) - data
-            setFlag(var mpu, FlagMask.Carry, on: temp >= 0)
+            setFlag(var mpu, FlagMask::Carry, on: temp >= 0)
             mpu.x := loaded(var mpu, temp)
         SBC: sbc(var mpu, op)
         LAS:
@@ -286,10 +286,10 @@ function stableIllegal[B: Bus](var mpu: Mpu6502[B], op: Integer): Boolean
 procedure bit[B: Bus](var mpu: Mpu6502[B], op: Integer)
     let data := operand(var mpu, op)
     mpu.flags := (
-        (mpu.flags and not (FlagMask.Negative or FlagMask.Overflow))
-        or (data and (FlagMask.Negative or FlagMask.Overflow))
+        (mpu.flags and not (FlagMask::Negative or FlagMask::Overflow))
+        or (data and (FlagMask::Negative or FlagMask::Overflow))
     )
-    setFlag(var mpu, FlagMask.Zero, on: not isSet(data, mpu.a))
+    setFlag(var mpu, FlagMask::Zero, on: not isSet(data, mpu.a))
 
 { Loads a register's new value and sets N and Z for it. }
 function loaded[B: Bus](var mpu: Mpu6502[B], value: Integer): Integer
@@ -362,22 +362,22 @@ export function step[B: Bus](var mpu: Mpu6502[B]): RunState
         $E8: mpu.x := incremented(var mpu, mpu.x)
         $C8: mpu.y := incremented(var mpu, mpu.y)
         { Branches }
-        $90: branchIf(var mpu, not isSet(mpu.flags, FlagMask.Carry))
-        $B0: branchIf(var mpu, isSet(mpu.flags, FlagMask.Carry))
-        $F0: branchIf(var mpu, isSet(mpu.flags, FlagMask.Zero))
-        $30: branchIf(var mpu, isSet(mpu.flags, FlagMask.Negative))
-        $D0: branchIf(var mpu, not isSet(mpu.flags, FlagMask.Zero))
-        $10: branchIf(var mpu, not isSet(mpu.flags, FlagMask.Negative))
-        $50: branchIf(var mpu, not isSet(mpu.flags, FlagMask.Overflow))
-        $70: branchIf(var mpu, isSet(mpu.flags, FlagMask.Overflow))
+        $90: branchIf(var mpu, not isSet(mpu.flags, FlagMask::Carry))
+        $B0: branchIf(var mpu, isSet(mpu.flags, FlagMask::Carry))
+        $F0: branchIf(var mpu, isSet(mpu.flags, FlagMask::Zero))
+        $30: branchIf(var mpu, isSet(mpu.flags, FlagMask::Negative))
+        $D0: branchIf(var mpu, not isSet(mpu.flags, FlagMask::Zero))
+        $10: branchIf(var mpu, not isSet(mpu.flags, FlagMask::Negative))
+        $50: branchIf(var mpu, not isSet(mpu.flags, FlagMask::Overflow))
+        $70: branchIf(var mpu, isSet(mpu.flags, FlagMask::Overflow))
         { Flags }
-        $18: mpu.flags := mpu.flags and not FlagMask.Carry
-        $D8: mpu.flags := mpu.flags and not FlagMask.Decimal
-        $58: mpu.flags := mpu.flags and not FlagMask.Interrupt
-        $B8: mpu.flags := mpu.flags and not FlagMask.Overflow
-        $38: mpu.flags := mpu.flags or FlagMask.Carry
-        $F8: mpu.flags := mpu.flags or FlagMask.Decimal
-        $78: mpu.flags := mpu.flags or FlagMask.Interrupt
+        $18: mpu.flags := mpu.flags and not FlagMask::Carry
+        $D8: mpu.flags := mpu.flags and not FlagMask::Decimal
+        $58: mpu.flags := mpu.flags and not FlagMask::Interrupt
+        $B8: mpu.flags := mpu.flags and not FlagMask::Overflow
+        $38: mpu.flags := mpu.flags or FlagMask::Carry
+        $F8: mpu.flags := mpu.flags or FlagMask::Decimal
+        $78: mpu.flags := mpu.flags or FlagMask::Interrupt
         { JSR, JMP }
         $20:
             let returnAddress := (mpu.pc + 1) and $FFFF
@@ -406,7 +406,7 @@ export function step[B: Bus](var mpu: Mpu6502[B]): RunState
             write(var mpu.bus, address, value: mpu.y)
         { Stack }
         $48: push(var mpu, mpu.a)
-        $08: push(var mpu, mpu.flags or FlagMask.Break or $20)
+        $08: push(var mpu, mpu.flags or FlagMask::Break or $20)
         $68: mpu.a := loaded(var mpu, pop(var mpu))
         $28: mpu.flags := pop(var mpu)
         { Returns }
@@ -456,10 +456,10 @@ procedure interruptSequence[B: Bus](var mpu: Mpu6502[B], vectorAddress: Integer,
         push(var mpu, returnAddress and $FF)
         let flagsToPush := mpu.flags or $20
         if setBreakFlag then
-            push(var mpu, flagsToPush or FlagMask.Break)
+            push(var mpu, flagsToPush or FlagMask::Break)
         else
-            push(var mpu, flagsToPush and not FlagMask.Break)
-    mpu.flags := mpu.flags or FlagMask.Interrupt
+            push(var mpu, flagsToPush and not FlagMask::Break)
+    mpu.flags := mpu.flags or FlagMask::Interrupt
     mpu.pc := readWord(var mpu.bus, vectorAddress)
 
 { A processor with `code` at $0200, its program counter there. }
@@ -535,11 +535,11 @@ test "loads set N and Z"
     { LDA #$00, LDX #$80, LDY #$01 }
     var mpu := machine([$A9, $00, $A2, $80, $A0, $01])
     run(var mpu, 1)
-    assert mpu.a = 0 and has(mpu, FlagMask.Zero) and not has(mpu, FlagMask.Negative)
+    assert mpu.a = 0 and has(mpu, FlagMask::Zero) and not has(mpu, FlagMask::Negative)
     run(var mpu, 1)
-    assert mpu.x = $80 and has(mpu, FlagMask.Negative) and not has(mpu, FlagMask.Zero)
+    assert mpu.x = $80 and has(mpu, FlagMask::Negative) and not has(mpu, FlagMask::Zero)
     run(var mpu, 1)
-    assert mpu.y = 1 and not has(mpu, FlagMask.Negative) and not has(mpu, FlagMask.Zero)
+    assert mpu.y = 1 and not has(mpu, FlagMask::Negative) and not has(mpu, FlagMask::Zero)
     assert mpu.pc = $0206 and mpu.cycles = 6
 
 test "addressing modes"
@@ -598,14 +598,14 @@ test "transfers"
     var mpu := machine([$AA, $A8, $8A, $98, $BA, $9A])
     mpu.a := $80
     run(var mpu, 2)
-    assert mpu.x = $80 and mpu.y = $80 and has(mpu, FlagMask.Negative)
+    assert mpu.x = $80 and mpu.y = $80 and has(mpu, FlagMask::Negative)
     mpu.x := 0
     run(var mpu, 1)
-    assert mpu.a = 0 and has(mpu, FlagMask.Zero)
+    assert mpu.a = 0 and has(mpu, FlagMask::Zero)
     run(var mpu, 1)
     assert mpu.a = $80
     run(var mpu, 1)
-    assert mpu.x = $FF and has(mpu, FlagMask.Negative)
+    assert mpu.x = $FF and has(mpu, FlagMask::Negative)
     mpu.x := $40
     mpu.flags := 0
     run(var mpu, 1)
@@ -615,55 +615,55 @@ test "binary ADC: carry, overflow, zero"
     { CLC, ADC #$50 twice, ADC #$60 }
     var mpu := machine([$18, $69, $50, $69, $50, $69, $60])
     run(var mpu, 3)
-    assert mpu.a = $A0 and has(mpu, FlagMask.Overflow) and has(mpu, FlagMask.Negative)
-    assert not has(mpu, FlagMask.Carry)
+    assert mpu.a = $A0 and has(mpu, FlagMask::Overflow) and has(mpu, FlagMask::Negative)
+    assert not has(mpu, FlagMask::Carry)
     run(var mpu, 1)
-    assert mpu.a = $00 and has(mpu, FlagMask.Carry) and has(mpu, FlagMask.Zero)
-    assert not has(mpu, FlagMask.Overflow)
+    assert mpu.a = $00 and has(mpu, FlagMask::Carry) and has(mpu, FlagMask::Zero)
+    assert not has(mpu, FlagMask::Overflow)
 
 test "binary ADC adds the carry"
     { SEC, ADC #$01 }
     var mpu := machine([$38, $69, $01])
     mpu.a := $7F
     run(var mpu, 2)
-    assert mpu.a = $81 and has(mpu, FlagMask.Overflow) and not has(mpu, FlagMask.Carry)
+    assert mpu.a = $81 and has(mpu, FlagMask::Overflow) and not has(mpu, FlagMask::Carry)
 
 test "binary SBC: borrow and overflow"
     { SEC, SBC #$01, SBC #$01 }
     var mpu := machine([$38, $E9, $01, $E9, $01])
     mpu.a := $80
     run(var mpu, 2)
-    assert mpu.a = $7F and has(mpu, FlagMask.Carry) and has(mpu, FlagMask.Overflow)
+    assert mpu.a = $7F and has(mpu, FlagMask::Carry) and has(mpu, FlagMask::Overflow)
     mpu.a := 0
     run(var mpu, 1)
-    assert mpu.a = $FF and not has(mpu, FlagMask.Carry) and has(mpu, FlagMask.Negative)
+    assert mpu.a = $FF and not has(mpu, FlagMask::Carry) and has(mpu, FlagMask::Negative)
 
 test "decimal ADC"
     { SED, CLC, ADC #$01, ADC #$01, CLC, ADC #$45 }
     var mpu := machine([$F8, $18, $69, $01, $69, $01, $18, $69, $45])
     mpu.a := $09
     run(var mpu, 3)
-    assert mpu.a = $10 and not has(mpu, FlagMask.Carry)
+    assert mpu.a = $10 and not has(mpu, FlagMask::Carry)
     mpu.a := $99
     run(var mpu, 1)
-    assert mpu.a = $00 and has(mpu, FlagMask.Carry)
+    assert mpu.a = $00 and has(mpu, FlagMask::Carry)
     mpu.a := $38
     run(var mpu, 2)
-    assert mpu.a = $83 and not has(mpu, FlagMask.Carry)
+    assert mpu.a = $83 and not has(mpu, FlagMask::Carry)
 
 test "decimal SBC"
     { SED, SEC, SBC #$01, SEC, SBC #$01, SBC #$11 }
     var mpu := machine([$F8, $38, $E9, $01, $38, $E9, $01, $E9, $11])
     mpu.a := $10
     run(var mpu, 3)
-    assert mpu.a = $09 and has(mpu, FlagMask.Carry)
+    assert mpu.a = $09 and has(mpu, FlagMask::Carry)
     mpu.a := $00
     run(var mpu, 2)
-    assert mpu.a = $99 and not has(mpu, FlagMask.Carry)
+    assert mpu.a = $99 and not has(mpu, FlagMask::Carry)
     { the borrow is taken: $50 - $11 - 1 }
     mpu.a := $50
     run(var mpu, 1)
-    assert mpu.a = $38 and has(mpu, FlagMask.Carry)
+    assert mpu.a = $38 and has(mpu, FlagMask::Carry)
 
 test "logic"
     { AND #$0F, ORA #$80, EOR #$FF }
@@ -672,9 +672,9 @@ test "logic"
     run(var mpu, 1)
     assert mpu.a = $03
     run(var mpu, 1)
-    assert mpu.a = $83 and has(mpu, FlagMask.Negative)
+    assert mpu.a = $83 and has(mpu, FlagMask::Negative)
     run(var mpu, 1)
-    assert mpu.a = $7C and not has(mpu, FlagMask.Negative)
+    assert mpu.a = $7C and not has(mpu, FlagMask::Negative)
 
 test "BIT takes N and V from memory and Z from the AND"
     { BIT $10, BIT $0300 }
@@ -683,10 +683,10 @@ test "BIT takes N and V from memory and Z from the AND"
     write(var mpu.bus, $10, value: $C0)
     write(var mpu.bus, $0300, value: $01)
     run(var mpu, 1)
-    assert has(mpu, FlagMask.Negative) and has(mpu, FlagMask.Overflow) and has(mpu, FlagMask.Zero)
+    assert has(mpu, FlagMask::Negative) and has(mpu, FlagMask::Overflow) and has(mpu, FlagMask::Zero)
     run(var mpu, 1)
-    assert not has(mpu, FlagMask.Negative) and not has(mpu, FlagMask.Overflow)
-    assert not has(mpu, FlagMask.Zero) and mpu.a = $01
+    assert not has(mpu, FlagMask::Negative) and not has(mpu, FlagMask::Overflow)
+    assert not has(mpu, FlagMask::Zero) and mpu.a = $01
 
 test "compares"
     { CMP #$10, CPX #$20, CPY #$30 }
@@ -695,27 +695,27 @@ test "compares"
     mpu.x := $10
     mpu.y := $40
     run(var mpu, 1)
-    assert has(mpu, FlagMask.Zero) and has(mpu, FlagMask.Carry)
+    assert has(mpu, FlagMask::Zero) and has(mpu, FlagMask::Carry)
     run(var mpu, 1)
-    assert not has(mpu, FlagMask.Zero) and not has(mpu, FlagMask.Carry)
-    assert has(mpu, FlagMask.Negative)
+    assert not has(mpu, FlagMask::Zero) and not has(mpu, FlagMask::Carry)
+    assert has(mpu, FlagMask::Negative)
     run(var mpu, 1)
-    assert has(mpu, FlagMask.Carry) and not has(mpu, FlagMask.Zero)
+    assert has(mpu, FlagMask::Carry) and not has(mpu, FlagMask::Zero)
 
 test "shifts and rotations"
     { ASL A, ROL A, LSR $10, ROR $10 }
     var mpu := machine([$0A, $2A, $46, $10, $66, $10])
     mpu.a := $81
     run(var mpu, 1)
-    assert mpu.a = $02 and has(mpu, FlagMask.Carry)
+    assert mpu.a = $02 and has(mpu, FlagMask::Carry)
     run(var mpu, 1)
-    assert mpu.a = $05 and not has(mpu, FlagMask.Carry)
+    assert mpu.a = $05 and not has(mpu, FlagMask::Carry)
     write(var mpu.bus, $10, value: $01)
     run(var mpu, 1)
-    assert peek(mpu.bus, $10) = 0 and has(mpu, FlagMask.Carry) and has(mpu, FlagMask.Zero)
+    assert peek(mpu.bus, $10) = 0 and has(mpu, FlagMask::Carry) and has(mpu, FlagMask::Zero)
     run(var mpu, 1)
-    assert peek(mpu.bus, $10) = $80 and not has(mpu, FlagMask.Carry)
-    assert has(mpu, FlagMask.Negative)
+    assert peek(mpu.bus, $10) = $80 and not has(mpu, FlagMask::Carry)
+    assert has(mpu, FlagMask::Negative)
     assert mpu.cycles = 2 + 2 + 5 + 5
 
 test "increments and decrements"
@@ -724,9 +724,9 @@ test "increments and decrements"
     write(var mpu.bus, $10, value: $FF)
     mpu.x := $FF
     run(var mpu, 1)
-    assert peek(mpu.bus, $10) = 0 and has(mpu, FlagMask.Zero)
+    assert peek(mpu.bus, $10) = 0 and has(mpu, FlagMask::Zero)
     run(var mpu, 1)
-    assert peek(mpu.bus, $03FF) = $FF and has(mpu, FlagMask.Negative)
+    assert peek(mpu.bus, $03FF) = $FF and has(mpu, FlagMask::Negative)
     run(var mpu, 2)
     assert mpu.x = 0 and mpu.y = $FF
     assert mpu.cycles = 5 + 7 + 2 + 2
@@ -735,14 +735,14 @@ test "flag instructions"
     { SEC, SED, SEI, CLC, CLD, CLI, CLV }
     var mpu := machine([$38, $F8, $78, $18, $D8, $58, $B8])
     run(var mpu, 3)
-    assert mpu.flags = (FlagMask.Carry or FlagMask.Decimal or FlagMask.Interrupt)
-    mpu.flags := mpu.flags or FlagMask.Overflow
+    assert mpu.flags = (FlagMask::Carry or FlagMask::Decimal or FlagMask::Interrupt)
+    mpu.flags := mpu.flags or FlagMask::Overflow
     run(var mpu, 4)
     assert mpu.flags = 0
 
 test "branch cycles"
     { BNE not taken: 2 }
-    assert cyclesOf([$D0, $10], flags: FlagMask.Zero) = 2
+    assert cyclesOf([$D0, $10], flags: FlagMask::Zero) = 2
     { taken, same page: 3 }
     assert cyclesOf([$D0, $10]) = 3
     { taken, back across the page: 4 }
@@ -755,21 +755,21 @@ test "branch cycles"
     write(var far.bus, $02F0, value: $B0)
     write(var far.bus, $02F1, value: $1E)
     far.pc := $02F0
-    far.flags := FlagMask.Carry
+    far.flags := FlagMask::Carry
     assert step(var far) = RunState.Running
     assert far.pc = $0310 and far.cycles = 4
 
 test "every branch tests its flag"
     let branches := [$10, $30, $50, $70, $90, $B0, $D0, $F0]
     let masks := [
-        FlagMask.Negative,
-        FlagMask.Negative,
-        FlagMask.Overflow,
-        FlagMask.Overflow,
-        FlagMask.Carry,
-        FlagMask.Carry,
-        FlagMask.Zero,
-        FlagMask.Zero,
+        FlagMask::Negative,
+        FlagMask::Negative,
+        FlagMask::Overflow,
+        FlagMask::Overflow,
+        FlagMask::Carry,
+        FlagMask::Carry,
+        FlagMask::Zero,
+        FlagMask::Zero,
     ]
     for i := 0 to 7 do
         let whenSet := i mod 2 = 1
@@ -825,12 +825,12 @@ test "stack"
     { PHA, PHP, PLA, PLP }
     var mpu := machine([$48, $08, $68, $28])
     mpu.a := $00
-    mpu.flags := FlagMask.Carry
+    mpu.flags := FlagMask::Carry
     run(var mpu, 2)
     assert mpu.sp = $FD and peek(mpu.bus, $01FF) = 0
-    assert peek(mpu.bus, $01FE) = (FlagMask.Carry or FlagMask.Break or $20)
+    assert peek(mpu.bus, $01FE) = (FlagMask::Carry or FlagMask::Break or $20)
     run(var mpu, 1)
-    assert mpu.a = $31 and not has(mpu, FlagMask.Zero)
+    assert mpu.a = $31 and not has(mpu, FlagMask::Zero)
     mpu.a := $80
     run(var mpu, 1)
     assert mpu.flags = 0 and mpu.sp = $FF
@@ -849,15 +849,15 @@ test "BRK and RTI"
     var mpu := machine([$00, $EA, $EA])
     writeWord(var mpu.bus, BrkVector, data: $0300)
     write(var mpu.bus, $0300, value: $40)
-    mpu.flags := FlagMask.Carry
+    mpu.flags := FlagMask::Carry
     run(var mpu, 1)
     assert mpu.pc = $0300 and mpu.sp = $FC and mpu.cycles = 7
-    assert has(mpu, FlagMask.Interrupt)
+    assert has(mpu, FlagMask::Interrupt)
     assert peek(mpu.bus, $01FF) = $02 and peek(mpu.bus, $01FE) = $02
-    assert peek(mpu.bus, $01FD) = (FlagMask.Carry or FlagMask.Break or $20)
+    assert peek(mpu.bus, $01FD) = (FlagMask::Carry or FlagMask::Break or $20)
     run(var mpu, 1)
     assert mpu.pc = $0202 and mpu.sp = $FF and mpu.cycles = 13
-    assert mpu.flags = (FlagMask.Carry or FlagMask.Break or $20)
+    assert mpu.flags = (FlagMask::Carry or FlagMask::Break or $20)
 
 test "IRQ and NMI push the program counter and P without B"
     var mpu := machine([$EA])
@@ -865,7 +865,7 @@ test "IRQ and NMI push the program counter and P without B"
     writeWord(var mpu.bus, NmiVector, data: $0400)
     write(var mpu.bus, $0300, value: $40)
     irq(var mpu)
-    assert mpu.pc = $0300 and mpu.cycles = 7 and has(mpu, FlagMask.Interrupt)
+    assert mpu.pc = $0300 and mpu.cycles = 7 and has(mpu, FlagMask::Interrupt)
     assert peek(mpu.bus, $01FD) = $20
     run(var mpu, 1)
     assert mpu.pc = $0200 and mpu.sp = $FF
@@ -877,7 +877,7 @@ test "reset jumps through its vector and pushes nothing"
     var mpu := machine([$EA])
     writeWord(var mpu.bus, ResetVector, data: $E000)
     reset(var mpu)
-    assert mpu.pc = $E000 and mpu.sp = $FF and has(mpu, FlagMask.Interrupt)
+    assert mpu.pc = $E000 and mpu.sp = $FF and has(mpu, FlagMask::Interrupt)
 
 test "LAX loads A and X"
     { LAX $10; LAX $10,Y; LAX $0300; LAX ($10,X); LAX ($10),Y }
@@ -887,12 +887,12 @@ test "LAX loads A and X"
     write(var mpu.bus, $0300, value: $85)
     write(var mpu.bus, $0301, value: $86)
     run(var mpu, 1)
-    assert mpu.a = 0 and mpu.x = 0 and has(mpu, FlagMask.Zero)
+    assert mpu.a = 0 and mpu.x = 0 and has(mpu, FlagMask::Zero)
     mpu.y := 1
     run(var mpu, 1)
     assert mpu.a = 3 and mpu.x = 3
     run(var mpu, 1)
-    assert mpu.a = $85 and mpu.x = $85 and has(mpu, FlagMask.Negative)
+    assert mpu.a = $85 and mpu.x = $85 and has(mpu, FlagMask::Negative)
     mpu.x := 0
     run(var mpu, 1)
     assert mpu.a = $85 and mpu.x = $85
@@ -924,18 +924,18 @@ test "the stable illegal opcodes work as their legal halves"
     write(var mpu.bus, $10, value: $81)
     mpu.a := $01
     run(var mpu, 1)
-    assert read(var mpu.bus, $10) = $02 and mpu.a = $03 and has(mpu, FlagMask.Carry)
+    assert read(var mpu.bus, $10) = $02 and mpu.a = $03 and has(mpu, FlagMask::Carry)
     { DCP $10: $43 - 1 = $42, compared with A = $42. }
     mpu := machine([$C7, $10])
     write(var mpu.bus, $10, value: $43)
     mpu.a := $42
     run(var mpu, 1)
-    assert read(var mpu.bus, $10) = $42 and has(mpu, FlagMask.Zero) and has(mpu, FlagMask.Carry)
+    assert read(var mpu.bus, $10) = $42 and has(mpu, FlagMask::Zero) and has(mpu, FlagMask::Carry)
     { ISC $10 with carry set: $0F + 1 = $10, A = $30 - $10. }
     mpu := machine([$E7, $10])
     write(var mpu.bus, $10, value: $0F)
     mpu.a := $30
-    mpu.flags := FlagMask.Carry
+    mpu.flags := FlagMask::Carry
     run(var mpu, 1)
     assert read(var mpu.bus, $10) = $10 and mpu.a = $20
     { LAX $0300,Y and SAX $11 }
@@ -943,7 +943,7 @@ test "the stable illegal opcodes work as their legal halves"
     write(var mpu.bus, $0302, value: $F0)
     mpu.y := 2
     run(var mpu, 1)
-    assert mpu.a = $F0 and mpu.x = $F0 and has(mpu, FlagMask.Negative)
+    assert mpu.a = $F0 and mpu.x = $F0 and has(mpu, FlagMask::Negative)
     mpu.x := $3C
     run(var mpu, 1)
     assert read(var mpu.bus, $11) = $30
@@ -951,23 +951,23 @@ test "the stable illegal opcodes work as their legal halves"
     mpu := machine([$0B, $80, $4B, $03, $CB, $01, $EB, $01])
     mpu.a := $FF
     run(var mpu, 1)
-    assert mpu.a = $80 and has(mpu, FlagMask.Carry)
+    assert mpu.a = $80 and has(mpu, FlagMask::Carry)
     mpu.a := $07
     run(var mpu, 1)
-    assert mpu.a = $01 and has(mpu, FlagMask.Carry)
+    assert mpu.a = $01 and has(mpu, FlagMask::Carry)
     mpu.a := $0F
     mpu.x := $03
     run(var mpu, 1)
-    assert mpu.x = $02 and has(mpu, FlagMask.Carry)
+    assert mpu.x = $02 and has(mpu, FlagMask::Carry)
     mpu.a := $05
     run(var mpu, 1)
     assert mpu.a = $04
     { ARR #$FF with carry set: ($C0 >> 1) | $80 = $E0; C from bit 6, V from bits 6 and 5. }
     mpu := machine([$6B, $FF])
     mpu.a := $C0
-    mpu.flags := FlagMask.Carry
+    mpu.flags := FlagMask::Carry
     run(var mpu, 1)
-    assert mpu.a = $E0 and has(mpu, FlagMask.Carry) and not has(mpu, FlagMask.Overflow)
+    assert mpu.a = $E0 and has(mpu, FlagMask::Carry) and not has(mpu, FlagMask::Overflow)
     { LAS $0300 }
     mpu := machine([$BB, $00, $03])
     write(var mpu.bus, $0300, value: $3C)

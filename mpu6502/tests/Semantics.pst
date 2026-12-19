@@ -107,7 +107,7 @@ function randomMpu(var random: Random): Mpu6502[RecordingBus]
     mpu.x := next(var random, 255)
     mpu.y := next(var random, 255)
     mpu.sp := next(var random, 255)
-    mpu.flags := (next(var random, 255) or $20) and not FlagMask.Break
+    mpu.flags := (next(var random, 255) or $20) and not FlagMask::Break
     return mpu
 
 function flagOf(mpu: Mpu6502[RecordingBus], flag: Flag): Integer
