@@ -6,12 +6,12 @@ Deflower semi-automatically disassembles 6502 binaries, made for the Commodore 6
 
 Each release has ready-made executables for Linux and Windows (x86-64): `deflower-linux-x86_64.tar.gz` and `deflower-windows-x86_64.zip`, each with `deflower` and `flower` ([Running the code](#running-the-code-flower)). The Windows ones need Windows 10 (version 1903) or later.
 
-Deflower is written in [Turbo Pasthon](https://github.com/matozoid/turbo_pasthon), release v0.16, and needs nothing else. `PST` names the compiler; by default `pst` on the path, else `../turbo_pasthon/build/pst`.
+Deflower is written in [Turbo Pasthon](https://github.com/matozoid/turbo_pasthon), [release v0.16](https://github.com/matozoid/turbo_pasthon/releases/tag/v0.16), and needs nothing else. `PST` names the compiler; by default `pst` on the path, else `../turbo_pasthon/build/pst`.
 
 - `pst release Deflower.pst -o bin/deflower` and `pst release Flower.pst -o bin/flower` write the executables; `--target windows -o bin/deflower.exe` the Windows ones.
 - The `./deflower` and `./flower` scripts run them from anywhere, and rebuild them first when they are missing or a source is newer.
 - `pst test . -r` runs the unit tests, and `pst run tests/SnippetTests.pst` the snippet tests, on a built `bin/deflower` and `bin/flower`; the C ones need gcc.
-- `tools/flo.sh` regenerates the `.flo` parser from its grammar, `src/flo/flo.ldb`, with [Lindeboom](../lindeboom)'s Pasthon version (its sources in `LINDEBOOM_SRC`, else next to this project). The generated parser and Lindeboom's runtime are committed in `src/flo/`, so building needs no Lindeboom; a test fails when they are out of date with the grammar.
+- `tools/flo.sh` regenerates the `.flo` parser from its grammar, `src/flo/flo.ldb`, with [Lindeboom](https://github.com/laamella-gad/lindeboom)'s Pasthon version (its sources in `LINDEBOOM_SRC`, else next to this project, on the same Pasthon release). The generated parser and Lindeboom's runtime are committed in `src/flo/`, so building needs no Lindeboom; a test fails when they are out of date with the grammar.
 - `src/help.txt`, `src/flower/help.txt`, `src/c/m6502.h` and the built-in `.flo` files of `src/includes/` are compiled in.
 
 ## Getting started
@@ -232,7 +232,6 @@ A snapshot's part is in 24-bit addresses, the bank above the low 16 bits, as the
 A part sized by `code`, `until` or `lengthbyte`, or by both an end and a size, or a snapshot's part across banks, is an error.
 
 A file that runs past `$ffff` is an error.
-
 
 Runs in the same `.flo` file are independent, but they share labels: a run gets the labels the others give (with their own lines, not from an include) to memory they load and it doesn't. A loader's `jmp $1c52` then prints the main part's `start`, without a warning. They are weak, like included labels: printed as a define only when used, and none where the run has a label of its own there, where the other runs disagree, or where the run uses the name elsewhere.
 
