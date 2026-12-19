@@ -21,8 +21,8 @@ type
   address setup stores to, since two adjacent bytes, even a word, can just as well hold two
   colours, two characters or a number. }
 function isAddressVariable(subject: Subject, address: Integer): Boolean
-    if subject.areaStartingAt(address) is Some(area) then
-        if area.isData() and area.dataType = DataType.Addr then
+    if areaStartingAt(subject, address) is Some(area) then
+        if isData(area) and area.dataType = DataType.Addr then
             return true
     return address in subject.facts.zeroPagePointers
 
@@ -32,43 +32,43 @@ function isAddressVariable(subject: Subject, address: Integer): Boolean
 export procedure findZeroPagePointers(var subject: Subject)
     var used: Set[Integer] := []
     for address := 0 to MemorySize - 1 do
-        if subject.instructionAt(address) is Some(area) then
-            let mode := area.instruction().addressingMode
+        if instructionAt(subject, address) is Some(area) then
+            let mode := instruction(area).addressingMode
             if mode = AddressingMode.IndY or mode = AddressingMode.IndX then
-                add(var used, subject.image.byteAt(address + 1))
+                used.add(byteAt(subject.image, address + 1))
     for pointer := 0 to $FE do
         if pointer in used and not ownData(subject, pointer) and not ownData(subject, pointer + 1) then
-            add(var subject.facts.zeroPagePointers, pointer)
+            subject.facts.zeroPagePointers.add(pointer)
 
 function ownData(subject: Subject, address: Integer): Boolean
-    return if subject.peek(address) is Some(area) then area.isOwnData() else false
+    return if peek(subject, address) is Some(area) then isOwnData(area) else false
 
 { Where the store puts the value the immediate load gave its register, or -1 when they
   aren't such a pair. }
 function storedImmediate(subject: Subject, load, store: Area): Integer
-    if load.instruction().addressingMode <> AddressingMode.Immediate then
+    if instruction(load).addressingMode <> AddressingMode.Immediate then
         return -1
-    let matches := case load.instruction().opcode of
-        LDA: store.instruction().opcode = Opcode.STA
-        LDX: store.instruction().opcode = Opcode.STX
-        LDY: store.instruction().opcode = Opcode.STY
+    let matches := case instruction(load).opcode of
+        LDA: instruction(store).opcode = Opcode.STA
+        LDX: instruction(store).opcode = Opcode.STX
+        LDY: instruction(store).opcode = Opcode.STY
         else: false
     if not matches then
         return -1
-    return case store.instruction().addressingMode of
-        ZeroPage, Absolute: subject.target(store)
+    return case instruction(store).addressingMode of
+        ZeroPage, Absolute: target(subject, store)
         else: -1
 
 { The four instructions in a row from the address on, or fewer when there aren't. A label on
   a later one ends them, since the code can be entered there. }
 function fourInstructions(subject: Subject, address: Integer): List[Area]
     var found: List[Area] := []
-    while length(found) < 4 do
-        if length(found) > 0 and address < MemorySize then
+    while found.length() < 4 do
+        if found.length() > 0 and address < MemorySize then
             if subject.memory[address].label is Some(_) then
                 break
-        if subject.instructionAt(address) is Some(area) then
-            add(var found, area)
+        if instructionAt(subject, address) is Some(area) then
+            found.add(area)
             inc(var address, area.size)
         else
             break
@@ -85,7 +85,7 @@ export procedure findAddressSetups(var subject: Subject)
     while address < MemorySize do
         let four := fourInstructions(subject, address)
         inc(var address)
-        if length(four) < 4 then
+        if four.length() < 4 then
             continue
         let store1 := storedImmediate(subject, load: four[0], store: four[1])
         let store2 := storedImmediate(subject, load: four[2], store: four[3])
@@ -95,13 +95,13 @@ export procedure findAddressSetups(var subject: Subject)
             continue
         let low := if store1 < store2 then four[0].address else four[2].address
         let high := if store1 < store2 then four[2].address else four[0].address
-        let built := word(subject.image.byteAt(low + 1), subject.image.byteAt(high + 1))
+        let built := word(byteAt(subject.image, low + 1), byteAt(subject.image, high + 1))
         subject.facts.lowByteSetups[low] := built
         subject.facts.highByteSetups[high] := built
         address := four[3].address + four[3].size
     let setups := subject.facts.lowByteSetups
     for _, built in setups do
-        let gap := subject.peek(built) is None and subject.image.loaded[built]
+        let gap := peek(subject, built) is None and subject.image.loaded[built]
         if gap and subject.memory[built].label is None then
             ensureLabelled(var subject, built, prefix: "d", insideRoutine: false)
         else
@@ -128,7 +128,7 @@ function setupPartner(subject: Subject, address: Integer): Integer
     let others := if isLow then subject.facts.highByteSetups else subject.facts.lowByteSetups
     { The four instructions of a setup take at most 10 bytes. }
     for other := address - 10 to address + 10 do
-        if get(others, other) = Some(built) then
+        if others.get(other) = Some(built) then
             return other
     return -1
 
@@ -138,48 +138,46 @@ function setupPartner(subject: Subject, address: Integer): Integer
   A line on anything else is an error. Run after the address setups, with `operandWriters`
   known. }
 export procedure resolveRefersNames(var subject: Subject)
-    let addressByName := subject.labelsByName()
+    let addressByName := labelsByName(subject)
     var addresses := for address in subject.refersNames do address
-    sort(var addresses)
+    addresses.sort()
     for address in addresses do
         { The partner of an address setup half resolved before has its name. }
         var name := subject.refersNames[address]
-        if get(subject.facts.refers, address) is Some(resolved) then
+        if subject.facts.refers.get(address) is Some(resolved) then
             name := resolved.name
         let place := "Refers line at {asHexWord(address)}"
-        let found := subject.instructionAt(address)
+        let found := instructionAt(subject, address)
         if found is None then
-            add(var subject.diagnostics.errors, "{place}: no instruction there")
+            subject.diagnostics.errors.add("{place}: no instruction there")
             continue
         let area := found.value()
-        let partner := subject.setupPartner(address)
+        let partner := setupPartner(subject, address)
         var value := -1
         if partner <> -1 then
-            if get(subject.facts.lowByteSetups, address) is Some(built) then
+            if subject.facts.lowByteSetups.get(address) is Some(built) then
                 value := built
             else
                 value := subject.facts.highByteSetups[address]
-        else if area.instruction().addressingMode <> AddressingMode.Relative then
-            value := subject.target(area)
+        else if instruction(area).addressingMode <> AddressingMode.Relative then
+            value := target(subject, area)
         if value = -1 then
-            add(
-                var subject.diagnostics.errors,
+            subject.diagnostics.errors.add(
                 "{place}: no instruction with an address operand or address setup there",
             )
             continue
-        let modified := partner = -1 and subject.facts.operandModified(address)
+        let modified := partner = -1 and operandModified(subject.facts, address)
         if modified and not (name in addressByName) then
             { The operand is only what the image holds when the code sets it, so a name of its
               own would name nothing. }
-            add(var subject.diagnostics.errors, "{place} names {name}, which is no label, on an operand code sets")
+            subject.diagnostics.errors.add("{place} names {name}, which is no label, on an operand code sets")
             continue
         var labelAddress := value
-        if get(addressByName, name) is Some(named) then
+        if addressByName.get(name) is Some(named) then
             labelAddress := named
-        else if get(subject.facts.refersDefines, name) is Some(defined) then
+        else if subject.facts.refersDefines.get(name) is Some(defined) then
             if defined <> value then
-                add(
-                    var subject.diagnostics.errors,
+                subject.diagnostics.errors.add(
                     "{place}: {name} is {asHexWord(defined)} on another refers line, not {asHexWord(value)}",
                 )
                 continue
@@ -187,8 +185,7 @@ export procedure resolveRefersNames(var subject: Subject)
             subject.facts.refersDefines[name] := value
         if partner <> -1 and labelAddress <> value then
             { `<label + 1` reads differently in 64tass and mpu6502. }
-            add(
-                var subject.diagnostics.errors,
+            subject.diagnostics.errors.add(
                 "{place} names {name}, at {asHexWord(labelAddress)}, but the address setup builds {asHexWord(value)}",
             )
             continue
@@ -201,9 +198,9 @@ export procedure resolveRefersNames(var subject: Subject)
   names, unless something else refers there: the operand holds whatever it held when the
   image was taken, so it names nothing. Run after the refers lines are resolved. }
 export procedure dropSelfModifiedAutoLabels(var subject: Subject)
-    let referenced := subject.referencedAddresses()
+    let referenced := referencedAddresses(subject)
     for address, _ in subject.facts.operandWriters do
-        let target := subject.target(subject.peek(address).value())
+        let target := target(subject, peek(subject, address).value())
         if target <> -1 and not (target in referenced) then
             if subject.memory[target].label is Some(label) and label.auto then
                 subject.memory[target].label := None
@@ -213,17 +210,17 @@ export procedure findRoutineStarts(var subject: Subject)
     subject.facts.routineStarts := []
     for address := 0 to MemorySize - 1 do
         if startsRoutine(subject.memory[address].label) then
-            if subject.instructionAt(address) is Some(_) or address in subject.facts.hiddenEntries then
-                add(var subject.facts.routineStarts, address)
+            if instructionAt(subject, address) is Some(_) or address in subject.facts.hiddenEntries then
+                subject.facts.routineStarts.add(address)
 
 { The copy loop whose load is the instruction at the address: `lda source, x|y`, maybe a
   `beq` out on a zero byte, `sta target` on the same index, the index stepped and a branch
   back. }
 function copyLoop(subject: Subject, loadAt: Integer): Option[CopyLoop]
-    let load := try subject.instructionAt(loadAt)
-    let mode := load.instruction().addressingMode
+    let load := try instructionAt(subject, loadAt)
+    let mode := instruction(load).addressingMode
     let byX := mode = AddressingMode.AbsoluteX
-    if load.instruction().opcode <> Opcode.LDA then
+    if instruction(load).opcode <> Opcode.LDA then
         return None
     if not byX and mode <> AddressingMode.AbsoluteY then
         return None
@@ -233,8 +230,8 @@ function copyLoop(subject: Subject, loadAt: Integer): Option[CopyLoop]
     var step := 0
     var compare := -1
     for count := 1 to 6 do
-        let area := try subject.instructionAt(address)
-        let instruction := area.instruction()
+        let area := try instructionAt(subject, address)
+        let instruction := instruction(area)
         case instruction.opcode of
             BEQ:
                 if target = -1 then
@@ -242,7 +239,7 @@ function copyLoop(subject: Subject, loadAt: Integer): Option[CopyLoop]
             STA:
                 if instruction.addressingMode <> mode then
                     return None
-                target := subject.target(area)
+                target := Subjects::target(subject, area)
             DEX, INX, DEY, INY:
                 let name := instruction.opcode
                 if (name = Opcode.DEX or name = Opcode.INX) <> byX then
@@ -253,24 +250,24 @@ function copyLoop(subject: Subject, loadAt: Integer): Option[CopyLoop]
                     return None
                 if (instruction.opcode = Opcode.CPX) <> byX then
                     return None
-                compare := subject.image.byteAt(address + 1)
+                compare := byteAt(subject.image, address + 1)
             BNE, BPL, JMP:
                 let back := (
-                    if instruction.opcode = Opcode.JMP then subject.image.wordAt(address + 1)
-                    else subject.target(area)
+                    if instruction.opcode = Opcode.JMP then wordAt(subject.image, address + 1)
+                    else Subjects::target(subject, area)
                 )
                 if back > loadAt or target = -1 or step = 0 then
                     return None
                 { The index's start: an immediate load right before the loop. }
-                let before := try subject.instructionAt(back - 2)
+                let before := try instructionAt(subject, back - 2)
                 let index := if byX then Opcode.LDX else Opcode.LDY
-                if before.instruction().opcode <> index then
+                if Subjects::instruction(before).opcode <> index then
                     return None
-                if before.instruction().addressingMode <> AddressingMode.Immediate then
+                if Subjects::instruction(before).addressingMode <> AddressingMode.Immediate then
                     return None
-                let start := subject.image.byteAt(back - 1)
+                let start := byteAt(subject.image, back - 1)
                 var loop := CopyLoop(
-                    source: subject.image.wordAt(loadAt + 1),
+                    source: wordAt(subject.image, loadAt + 1),
                     target: target,
                     first: start,
                     finish: start,
@@ -279,8 +276,8 @@ function copyLoop(subject: Subject, loadAt: Integer): Option[CopyLoop]
                     if step <> 1 then
                         return None
                     while (
-                        subject.image.isLoaded(loop.source + loop.finish)
-                        and subject.image.byteAt(loop.source + loop.finish) <> 0
+                        isLoaded(subject.image, loop.source + loop.finish)
+                        and byteAt(subject.image, loop.source + loop.finish) <> 0
                     ) do
                         inc(var loop.finish)
                 else if instruction.opcode = Opcode.BNE and step = 1 then
@@ -305,12 +302,12 @@ function copyLoop(subject: Subject, loadAt: Integer): Option[CopyLoop]
 export procedure findCopyLoops(var subject: Subject)
     var called: Set[Integer] := []
     for address := 0 to MemorySize - 1 do
-        if subject.instructionAt(address) is Some(area) then
-            let call := case area.instruction().opcode of
-                JSR, JMP: area.instruction().addressingMode = AddressingMode.Absolute
+        if instructionAt(subject, address) is Some(area) then
+            let call := case instruction(area).opcode of
+                JSR, JMP: instruction(area).addressingMode = AddressingMode.Absolute
                 else: false
             if call then
-                add(var called, subject.image.wordAt(address + 1))
+                called.add(wordAt(subject.image, address + 1))
     for address := 0 to MemorySize - 1 do
         if copyLoop(subject, address) is Some(loop) then
             hintCopyLoop(var subject, address, loop, called)
@@ -329,13 +326,13 @@ procedure hintCopyLoop(
     var calledThere := false
     for a := at to at + size - 1 do
         calledThere := calledThere or a in called
-    if not calledThere or not subject.image.isLoaded(start, size: size) then
+    if not calledThere or not isLoaded(subject.image, start, size: size) then
         return
-    if subject.image.isLoaded(at, size: size) then
+    if isLoaded(subject.image, at, size: size) then
         return
     let block := "{asHexWord(start)}-{asHexWord(start + size)}"
     var line := "hint: {asHexWord(address)} copies {block} to {asHexWord(at)}-{asHexWord(at + size)}"
     for file in subject.image.files do
         if file.plain and start >= file.start and start + size <= file.finish then
             line := "{line}: load {file.name} {block} at {asHexWord(at)}"
-    add(var subject.diagnostics.hints, Hint(address: address, text: line))
+    subject.diagnostics.hints.add(Hint(address: address, text: line))

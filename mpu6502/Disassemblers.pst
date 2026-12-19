@@ -5,7 +5,7 @@ unit Disassemblers
 uses ByteManipulation, Specification, Strings
 
 function hex(value: Integer): String
-    return toHex(value, digits: 2)
+    return value.toHex(digits: 2)
 
 { The instruction with these bytes at `addr`: its mnemonic, a space and its operand, if
   any. Relative targets wrap around at $FFFF. }
@@ -14,7 +14,7 @@ export function disassembleAsm(opcode, byte1, byte2, addr: Integer): String
     let operand := case AddressingModes[opcode] of
         IndX: "(${hex(byte1)}, X)"
         IndY: "(${hex(byte1)}), Y"
-        Relative: "${toHex((addr + toSignedByte(byte1) + 2) and $FFFF, digits: 4)}"
+        Relative: "${((addr + toSignedByte(byte1) + 2) and $FFFF).toHex(digits: 4)}"
         Indirect: "(${hex(byte2)}{hex(byte1)})"
         Absolute: "${hex(byte2)}{hex(byte1)}"
         AbsoluteX: "${hex(byte2)}{hex(byte1)}, X"

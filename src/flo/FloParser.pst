@@ -530,7 +530,7 @@ export function parseFile(
     return finished(var p, var tree, d)
 
 export function parseFile(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseFile(toBytes(source), fileName)
+    return parseFile(source.toBytes(), fileName)
 
 { Parses `source` with rule `statement`. A `cache` from an earlier parse makes it
   faster. }
@@ -548,7 +548,7 @@ export function parseStatement(
     return finished(var p, var tree, d)
 
 export function parseStatement(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseStatement(toBytes(source), fileName)
+    return parseStatement(source.toBytes(), fileName)
 
 { Parses `source` with rule `image`. A `cache` from an earlier parse makes it
   faster. }
@@ -566,7 +566,7 @@ export function parseImage(
     return finished(var p, var tree, d)
 
 export function parseImage(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseImage(toBytes(source), fileName)
+    return parseImage(source.toBytes(), fileName)
 
 { Parses `source` with rule `fileName`. A `cache` from an earlier parse makes it
   faster. }
@@ -584,7 +584,7 @@ export function parseFileName(
     return finished(var p, var tree, d)
 
 export function parseFileName(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseFileName(toBytes(source), fileName)
+    return parseFileName(source.toBytes(), fileName)
 
 { Parses `source` with rule `exportName`. A `cache` from an earlier parse makes it
   faster. }
@@ -602,7 +602,7 @@ export function parseExportName(
     return finished(var p, var tree, d)
 
 export function parseExportName(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseExportName(toBytes(source), fileName)
+    return parseExportName(source.toBytes(), fileName)
 
 { Parses `source` with rule `annotation`. A `cache` from an earlier parse makes it
   faster. }
@@ -620,7 +620,7 @@ export function parseAnnotation(
     return finished(var p, var tree, d)
 
 export function parseAnnotation(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseAnnotation(toBytes(source), fileName)
+    return parseAnnotation(source.toBytes(), fileName)
 
 { Parses `source` with rule `name`. A `cache` from an earlier parse makes it
   faster. }
@@ -638,7 +638,7 @@ export function parseName(
     return finished(var p, var tree, d)
 
 export function parseName(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseName(toBytes(source), fileName)
+    return parseName(source.toBytes(), fileName)
 
 { Parses `source` with rule `place`. A `cache` from an earlier parse makes it
   faster. }
@@ -656,7 +656,7 @@ export function parsePlace(
     return finished(var p, var tree, d)
 
 export function parsePlace(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parsePlace(toBytes(source), fileName)
+    return parsePlace(source.toBytes(), fileName)
 
 { Parses `source` with rule `number`. A `cache` from an earlier parse makes it
   faster. }
@@ -674,7 +674,7 @@ export function parseNumber(
     return finished(var p, var tree, d)
 
 export function parseNumber(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseNumber(toBytes(source), fileName)
+    return parseNumber(source.toBytes(), fileName)
 
 { Parses `source` with rule `dataType`. A `cache` from an earlier parse makes it
   faster. }
@@ -692,7 +692,7 @@ export function parseDataType(
     return finished(var p, var tree, d)
 
 export function parseDataType(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseDataType(toBytes(source), fileName)
+    return parseDataType(source.toBytes(), fileName)
 
 { Parses `source` with rule `typeName`. A `cache` from an earlier parse makes it
   faster. }
@@ -710,7 +710,7 @@ export function parseTypeName(
     return finished(var p, var tree, d)
 
 export function parseTypeName(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseTypeName(toBytes(source), fileName)
+    return parseTypeName(source.toBytes(), fileName)
 
 { Parses `source` with rule `size`. A `cache` from an earlier parse makes it
   faster. }
@@ -728,7 +728,7 @@ export function parseSize(
     return finished(var p, var tree, d)
 
 export function parseSize(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseSize(toBytes(source), fileName)
+    return parseSize(source.toBytes(), fileName)
 
 { Parses `source` with rule `parameters`. A `cache` from an earlier parse makes it
   faster. }
@@ -746,7 +746,7 @@ export function parseParameters(
     return finished(var p, var tree, d)
 
 export function parseParameters(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseParameters(toBytes(source), fileName)
+    return parseParameters(source.toBytes(), fileName)
 
 { Parses `source` with rule `parameter`. A `cache` from an earlier parse makes it
   faster. }
@@ -764,7 +764,7 @@ export function parseParameter(
     return finished(var p, var tree, d)
 
 export function parseParameter(source: String, fileName: String := "input"): ParseResult[FloNode]
-    return parseParameter(toBytes(source), fileName)
+    return parseParameter(source.toBytes(), fileName)
 
 function allKinds(): TreeKinds[FloNodeKind, FloLabel, FloTokenKind]
     return TreeKinds(

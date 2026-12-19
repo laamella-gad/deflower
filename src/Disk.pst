@@ -6,19 +6,17 @@ uses Files, Paths
 
 { The text of the file; invalid UTF-8 is replaced with U+FFFD. }
 export function readText(path: Path): Result[String, String]
-    return readAll(try open(path))
+    return (try open(path)).readAll()
 
 export function readBytes(path: Path): Result[List[Byte], String]
-    return readAllBytes(try open(path))
+    return (try open(path)).readAllBytes()
 
-export function writeText(path: Path, text: String): Result[Done, String]
-    _ := try writeAll(try create(path), text: text)
-    return Ok(Done)
+export procedure writeText(path: Path, text: String): Err[String]
+    _ := try (try create(path)).writeAll(text: text)
 
-export function writeBytesTo(path: Path, data: List[Byte]): Result[Done, String]
-    _ := try writeBytes(try create(path), data)
-    return Ok(Done)
+export procedure writeBytesTo(path: Path, data: List[Byte]): Err[String]
+    _ := try (try create(path)).writeBytes(data)
 
 { Reads a file by its name in `directory`, `None` when it can't. }
 export function filesIn(directory: Path): function(String): Option[List[Byte]]
-    return (name) => if readBytes(resolve(directory, name)) is Ok(bytes) then bytes
+    return (name) => if readBytes(directory.resolve(name)) is Ok(bytes) then bytes

@@ -47,23 +47,23 @@ type
 
 { The address of the label a reference to `address` is listed at and printed by, or -1. }
 export function labelAddress(subject: Subject, address: Integer): Integer
-    if subject.peek(address) is Some(area) then
-        return subject.labelAddressFor(area, address)
+    if peek(subject, address) is Some(area) then
+        return labelAddressFor(subject, area, address)
     return if subject.memory[address].label is Some(_) then address else -1
 
 { The label on `address` itself, or "" also for "label + offset". }
 export function exactLabel(subject: Subject, address: Integer): String
     let label := (
-        if subject.peek(address) is Some(area) then subject.labelFor(area, address)
-        else subject.labelName(address)
+        if peek(subject, address) is Some(area) then labelFor(subject, area, address)
+        else labelName(subject, address)
     )
-    return if find(label, part: " ") is Some(_) then "" else label
+    return if label.find(part: " ") is Some(_) then "" else label
 
 { The banked name for an address as a value: an .addr value or what an address setup builds,
   like the KERNAL's IRQ handler put in the IRQ vector. "" when there is none, or when the RAM
   has a label on the address itself, which wins. }
 export function bankedValueName(subject: Subject, address: Integer): String
-    if subject.memory[address].banked is Some(banked) and subject.exactLabel(address) = "" then
+    if subject.memory[address].banked is Some(banked) and exactLabel(subject, address) = "" then
         return banked.name
     return ""
 
@@ -81,10 +81,10 @@ function built(subject: Subject, address: Integer, half: SetupHalf): Integer
         None: -1
 
 function resolveInstruction(subject: Subject, area: Area): OperandRef
-    let half := subject.setupHalf(area.address)
-    let builtAddress := subject.built(area.address, half)
-    let target := if half <> SetupHalf.None then builtAddress else subject.target(area)
-    if get(subject.facts.refers, area.address) is Some(refers) then
+    let half := setupHalf(subject, area.address)
+    let builtAddress := built(subject, area.address, half)
+    let target := if half <> SetupHalf.None then builtAddress else target(subject, area)
+    if subject.facts.refers.get(area.address) is Some(refers) then
         return OperandRef(
             kind: OperandKind.Refers,
             target: target,
@@ -93,16 +93,16 @@ function resolveInstruction(subject: Subject, area: Area): OperandRef
             half: half,
             own: refers.name in subject.facts.refersDefines,
         )
-    if subject.facts.operandModified(area.address) then
-        return OperandRef(kind: OperandKind.Numeric, target: subject.target(area))
-    if subject.bankedTarget(area) <> -1 then
+    if operandModified(subject.facts, area.address) then
+        return OperandRef(kind: OperandKind.Numeric, target: Subjects::target(subject, area))
+    if bankedTarget(subject, area) <> -1 then
         let name := subject.memory[target].banked.value().name
         return OperandRef(kind: OperandKind.Banked, target: target, name: name)
     if half <> SetupHalf.None then
-        var name := subject.exactLabel(builtAddress)
+        var name := exactLabel(subject, builtAddress)
         let labelAddress := if name <> "" then builtAddress else -1
         if name = "" then
-            name := subject.bankedValueName(builtAddress)
+            name := bankedValueName(subject, builtAddress)
         return OperandRef(
             kind: OperandKind.Setup,
             target: builtAddress,
@@ -112,117 +112,117 @@ function resolveInstruction(subject: Subject, area: Area): OperandRef
         )
     if target = -1 then
         return OperandRef(kind: OperandKind.Nothing)
-    return OperandRef(kind: OperandKind.Address, target: target, labelAddress: subject.labelAddress(target))
+    return OperandRef(kind: OperandKind.Address, target: target, labelAddress: labelAddress(subject, target))
 
 { What the operand of the instruction in `area`, or its .addr or .rta value, refers to, as
   every output prints it. Labels change until the included ones are dropped, so it is worked
   out on every call. }
 export function resolveOperand(subject: Subject, area: Area): OperandRef
-    if area.isInstruction() then
-        return subject.resolveInstruction(area)
+    if isInstruction(area) then
+        return resolveInstruction(subject, area)
     if area.dataType <> DataType.Addr and area.dataType <> DataType.Rta then
         return OperandRef(kind: OperandKind.Nothing)
     let isAddr := area.dataType = DataType.Addr
-    let value := if isAddr then subject.image.wordAt(area.address) else subject.returnAddressAt(area.address)
+    let value := if isAddr then wordAt(subject.image, area.address) else returnAddressAt(subject, area.address)
     var banked := ""
     if isAddr then
-        banked := subject.bankedValueName(value)
+        banked := bankedValueName(subject, value)
     else if subject.memory[value].banked is Some(name) then
         banked := name.name
     if banked <> "" then
         return OperandRef(kind: OperandKind.Banked, target: value, name: banked)
-    return OperandRef(kind: OperandKind.Address, target: value, labelAddress: subject.labelAddress(value))
+    return OperandRef(kind: OperandKind.Address, target: value, labelAddress: labelAddress(subject, value))
 
 { Every address the image refers to, as it holds it: an instruction's operand, .addr and .rta
   values (virtual ones too), by address, then the addresses the address setups build. }
 export function references(subject: Subject): List[Reference]
     var found: List[Reference] := []
     for address := 0 to MemorySize - 1 do
-        if subject.areaStartingAt(address) is Some(area) then
-            if area.isInstruction() then
-                let target := subject.target(area)
+        if areaStartingAt(subject, address) is Some(area) then
+            if isInstruction(area) then
+                let target := target(subject, area)
                 if target <> -1 then
-                    add(var found, Reference(at: address, target: target, source: ReferenceSource.Instruction))
+                    found.add(Reference(at: address, target: target, source: ReferenceSource.Instruction))
             else if area.dataType = DataType.Addr then
-                add(var found, Reference(
+                found.add(Reference(
                     at: address,
-                    target: subject.image.wordAt(address),
+                    target: wordAt(subject.image, address),
                     source: ReferenceSource.Addr,
                 ))
             else if area.dataType = DataType.Rta then
-                let returns := subject.returnAddressAt(address)
-                add(var found, Reference(at: address, target: returns, source: ReferenceSource.Rta))
+                let returns := returnAddressAt(subject, address)
+                found.add(Reference(at: address, target: returns, source: ReferenceSource.Rta))
     for low, builtAddress in subject.facts.lowByteSetups do
-        add(var found, Reference(at: low, target: builtAddress, source: ReferenceSource.Setup))
+        found.add(Reference(at: low, target: builtAddress, source: ReferenceSource.Setup))
     return found
 
 function areaAt(subject: Subject, address: Integer): Area
-    return subject.peek(address).value()
+    return peek(subject, address).value()
 
 { Every address an instruction's operand names, a (not virtual) .addr value holds, an .rta value
   returns to, and the address an address setup builds when its label would be on that address
   itself. }
 export function referencedAddresses(subject: Subject): Set[Integer]
     var found: Set[Integer] := []
-    for reference in subject.references() do
+    for reference in references(subject) do
         if reference.source = ReferenceSource.Addr or reference.source = ReferenceSource.Rta then
-            if not subject.isVirtualAt(reference.at) then
-                add(var found, reference.target)
+            if not isVirtualAt(subject, reference.at) then
+                found.add(reference.target)
             continue
-        let operand := subject.resolveOperand(subject.areaAt(reference.at))
+        let operand := resolveOperand(subject, areaAt(subject, reference.at))
         case operand.kind of
             Refers:
                 if not operand.own then
-                    add(var found, operand.labelAddress)
+                    found.add(operand.labelAddress)
             Address:
-                add(var found, operand.target)
+                found.add(operand.target)
             Setup:
                 { Only a label on the address itself prints. }
                 if operand.labelAddress <> -1 then
-                    add(var found, operand.target)
+                    found.add(operand.target)
             else:
                 pass
     return found
 
 function includedVirtualArea(subject: Subject, address: Integer): Option[Area]
-    let area := try subject.peek(address)
-    return if area.isIncludedData() and area.virtual then Some(area) else None
+    let area := try peek(subject, address)
+    return if isIncludedData(area) and area.virtual then Some(area) else None
 
 { Drops what included files declared but nothing uses, after the flow analysis: a virtual array
   without a name or that no instruction operand or .addr value points into, and a label no
   operand or .addr value prints, unless it starts an instruction. An included comment goes with
   its label. Included areas still stopped the tracing before this. }
 export procedure dropUnusedIncludes(var subject: Subject)
-    let targets := subject.referencedAddresses()
+    let targets := referencedAddresses(subject)
     var usedArrays: Set[Integer] := []
     for target in targets do
-        if subject.includedVirtualArea(target) is Some(area) and area.arrayLabel <> "" then
-            add(var usedArrays, area.arrayStart())
+        if includedVirtualArea(subject, target) is Some(area) and area.arrayLabel <> "" then
+            usedArrays.add(arrayStart(area))
     for address := 0 to MemorySize - 1 do
-        if subject.includedVirtualArea(address) is Some(area) then
-            if not (area.arrayStart() in usedArrays) then
+        if includedVirtualArea(subject, address) is Some(area) then
+            if not (arrayStart(area) in usedArrays) then
                 subject.memory[address].area := None
                 subject.memory[address].droppedVirtual := true
     var labelAddresses: Set[Integer] := []
     for target in targets do
-        if subject.peek(target) is Some(area) then
-            add(var labelAddresses, subject.labelAddressFor(area, target))
+        if peek(subject, target) is Some(area) then
+            labelAddresses.add(labelAddressFor(subject, area, target))
         else
-            add(var labelAddresses, target)
+            labelAddresses.add(target)
     for address := 0 to MemorySize - 1 do
         let location := subject.memory[address]
         let area := location.area
-        let onIncludedArea := area.isIncludedData() and not area.value().virtual
+        let onIncludedArea := isIncludedData(area) and not area.value().virtual
         { A label on an instruction's first byte always prints, as a code line's. }
         var onCodeLine := false
         if area is Some(a) then
-            onCodeLine := a.isInstruction() and location.label is Some(_) and a.address = address
+            onCodeLine := isInstruction(a) and location.label is Some(_) and a.address = address
         if location.label is Some(label) then
-            if not label.origin.isOwn() and not onIncludedArea and not onCodeLine and not (address in labelAddresses) then
+            if not isOwn(label.origin) and not onIncludedArea and not onCodeLine and not (address in labelAddresses) then
                 subject.memory[address].label := None
         let label := subject.memory[address].label
-        let ownLabel := if label is Some(l) then l.origin.isOwn() else true
-        if not location.commentOrigin.isOwn() and ownLabel and not onIncludedArea and not onCodeLine then
+        let ownLabel := if label is Some(l) then isOwn(l.origin) else true
+        if not isOwn(location.commentOrigin) and ownLabel and not onIncludedArea and not onCodeLine then
             subject.memory[address].comment := []
             subject.memory[address].commentOrigin := OwnOrigin
 
@@ -232,38 +232,38 @@ export procedure dropUnusedIncludes(var subject: Subject)
 export procedure markUsedBankedNames(var subject: Subject)
     for _, refers in subject.facts.refers do
         if subject.memory[refers.labelAddress].banked is Some(banked) and banked.name = refers.name then
-            add(var subject.facts.usedBanked, refers.labelAddress)
-    for reference in subject.references() do
+            subject.facts.usedBanked.add(refers.labelAddress)
+    for reference in references(subject) do
         let valued := reference.source = ReferenceSource.Addr or reference.source = ReferenceSource.Setup
-        if valued and not subject.isVirtualAt(reference.at) then
-            let operand := subject.resolveOperand(subject.areaAt(reference.at))
+        if valued and not isVirtualAt(subject, reference.at) then
+            let operand := resolveOperand(subject, areaAt(subject, reference.at))
             let setupName := operand.kind = OperandKind.Setup and operand.labelAddress = -1 and operand.name <> ""
             if operand.kind = OperandKind.Banked or setupName then
-                add(var subject.facts.usedBanked, operand.target)
+                subject.facts.usedBanked.add(operand.target)
 
 { Warns about the untouched_ and unused_ ranges of an --init skeleton that an instruction's
   operand names: they are virtual, so a wrong one hides what the program uses there. }
 export procedure warnUsedSkeletonRanges(var subject: Subject)
     var users: Map[Integer, List[String]] := [:]
-    for reference in subject.references() do
+    for reference in references(subject) do
         if reference.source = ReferenceSource.Instruction then
-            let area := subject.areaAt(reference.at)
-            let operand := subject.resolveOperand(area)
+            let area := areaAt(subject, reference.at)
+            let operand := resolveOperand(subject, area)
             if operand.kind = OperandKind.Address then
                 { An included label names what is really there, like a KERNAL routine in the ROM
                   over the RAM. }
                 let target := operand.target
                 let label := subject.memory[target].label
-                let ownLabel := if label is Some(l) then l.origin.isOwn() else true
-                if subject.peek(target) is Some(range) and range.isData() and range.isSkeletonRange() and ownLabel then
-                    let start := range.arrayStart()
+                let ownLabel := if label is Some(l) then isOwn(l.origin) else true
+                if peek(subject, target) is Some(range) and isData(range) and isSkeletonRange(range) and ownLabel then
+                    let start := arrayStart(range)
                     if not (start in users) then
                         users[start] := []
                     let user := asHexWord(area.address)
                     if not (user in users[start]) then
-                        add(var users[start], user)
+                        users[start].add(user)
     var starts := for start in users do start
-    sort(var starts)
+    starts.sort()
     for start in starts do
-        let range := subject.areaAt(start)
-        warn(var subject.diagnostics, start, "{range.arrayLabel} is used by {join(users[start], separator: ", ")}")
+        let range := areaAt(subject, start)
+        warn(var subject.diagnostics, start, "{range.arrayLabel} is used by {users[start].join(separator: ", ")}")

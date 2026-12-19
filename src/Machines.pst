@@ -62,31 +62,31 @@ function banking(bus: C64Bus): Integer
     return (bus.ram[1] or (not bus.ram[0])) and 7
 
 export function basicIn(bus: C64Bus): Boolean
-    return (bus.banking() and 3) = 3
+    return (banking(bus) and 3) = 3
 
 export function kernalIn(bus: C64Bus): Boolean
-    return (bus.banking() and 2) <> 0
+    return (banking(bus) and 2) <> 0
 
 export function ioIn(bus: C64Bus): Boolean
-    return (bus.banking() and 3) <> 0 and (bus.banking() and 4) <> 0
+    return (banking(bus) and 3) <> 0 and (banking(bus) and 4) <> 0
 
 export function charIn(bus: C64Bus): Boolean
-    return (bus.banking() and 3) <> 0 and (bus.banking() and 4) = 0
+    return (banking(bus) and 3) <> 0 and (banking(bus) and 4) = 0
 
 function inRom(bus: C64Bus, address: Integer): Boolean
-    return address >= $A000 and address < $C000 and bus.basicIn() or address >= $E000 and bus.kernalIn()
+    return address >= $A000 and address < $C000 and basicIn(bus) or address >= $E000 and kernalIn(bus)
 
 function isIo(address: Integer): Boolean
     return address >= $D000 and address < $E000
 
 procedure count(var counts: Map[Integer, Integer], address: Integer)
-    counts[address] := getOr(counts, address, default: 0) + 1
+    counts[address] := counts.getOr(address, default: 0) + 1
 
 function readIo(var bus: C64Bus, address: Integer): Integer
     count(var bus.ioReads, address)
-    add(var bus.recentIo, IoRead(instruction: bus.instructions, address: address))
-    if length(bus.recentIo) > 2 * RecentSize then
-        bus.recentIo := for i := RecentSize to length(bus.recentIo) - 1 do bus.recentIo[i]
+    bus.recentIo.add(IoRead(instruction: bus.instructions, address: address))
+    if bus.recentIo.length() > 2 * RecentSize then
+        bus.recentIo := for i := RecentSize to bus.recentIo.length() - 1 do bus.recentIo[i]
     let raster := (bus.cycles div CyclesPerLine) mod RasterLines
     return case address of
         $D011: (bus.io[$11] and $7F) or (if raster >= $100 then $80 else 0)
@@ -97,16 +97,16 @@ function readIo(var bus: C64Bus, address: Integer): Integer
 
 export function read(var bus: C64Bus, address: Integer): Integer
     if isIo(address) then
-        if bus.ioIn() then
+        if ioIn(bus) then
             return readIo(var bus, address)
-        if bus.charIn() then
+        if charIn(bus) then
             bus.romRead[address] := true
-    else if bus.inRom(address) then
+    else if inRom(bus, address) then
         bus.romRead[address] := true
     return bus.ram[address]
 
 export procedure write(var bus: C64Bus, address: Integer, value: Integer)
-    if isIo(address) and bus.ioIn() then
+    if isIo(address) and ioIn(bus) then
         count(var bus.ioWrites, address)
         bus.io[address - $D000] := value
     else
@@ -116,7 +116,7 @@ export procedure write(var bus: C64Bus, address: Integer, value: Integer)
 { The byte at the address, without recording a read: I/O when it is banked in there, else the
   RAM (the ROMs aren't run). }
 export function peek(bus: C64Bus, address: Integer): Integer
-    return if isIo(address) and bus.ioIn() then bus.io[address - $D000] else bus.ram[address]
+    return if isIo(address) and ioIn(bus) then bus.io[address - $D000] else bus.ram[address]
 
 export function machine(): Machine
     let bus := C64Bus(
@@ -151,15 +151,15 @@ export function run(var m: Machine, stops: List[Integer], limit: Integer): Stop
             return Stop.Returned
         if m.instructions >= limit then
             return Stop.Limit
-        if m.cpu.bus.inRom(pc) then
+        if inRom(m.cpu.bus, pc) then
             count(var m.calls, pc)
             let low := pop(var m.cpu)
             m.cpu.pc := ((pop(var m.cpu) shl 8 or low) + 1) and $FFFF
             inc(var m.cpu.cycles, 6)
-        else if m.cpu.bus.peek(pc) = 0 and m.cpu.bus.kernalIn() then
+        else if peek(m.cpu.bus, pc) = 0 and kernalIn(m.cpu.bus) then
             return Stop.Brk
         else
-            let opcode := m.cpu.bus.peek(pc)
+            let opcode := peek(m.cpu.bus, pc)
             let size := totalBytes(AddressingModes[opcode])
             m.cpu.bus.instructions := m.instructions
             let cycles := m.cpu.cycles
@@ -185,5 +185,5 @@ export function recentIoReads(m: Machine): List[Integer]
     var found: List[Integer] := []
     for read in m.cpu.bus.recentIo do
         if read.instruction >= m.instructions - RecentSize and not (read.address in found) then
-            add(var found, read.address)
+            found.add(read.address)
     return found

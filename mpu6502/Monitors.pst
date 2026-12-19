@@ -32,7 +32,7 @@ export procedure run[B: Bus](var monitor: Monitor[B])
 export function addBreakpoint[B: Bus](var monitor: Monitor[B], predicate: function(Mpu6502[B]): Boolean): Integer
     let id := monitor.nextId
     inc(var monitor.nextId)
-    add(var monitor.breakpoints, Breakpoint(id: id, predicate: predicate))
+    monitor.breakpoints.add(Breakpoint(id: id, predicate: predicate))
     return id
 
 export procedure removeBreakpoint[B: Bus](var monitor: Monitor[B], id: Integer)
@@ -48,10 +48,10 @@ export function addMemoryValueBreakpoint[B: Bus](
     address: Integer,
     breakValue: Integer,
 ): Integer
-    return addBreakpoint(var monitor, mpu => peek(mpu.bus, address) = breakValue)
+    return addBreakpoint(var monitor, mpu => mpu.bus.peek(address) = breakValue)
 
 function hex(value: Integer): String
-    return toHex(value, digits: 2)
+    return value.toHex(digits: 2)
 
 function flagsString(flags: Integer): String
     let letters := ["N", "V", "1", "B", "D", "I", "Z", "C"]
@@ -65,19 +65,19 @@ function flagsString(flags: Integer): String
   at the program counter, the registers, the flags and the cycles so far. }
 export function toString[B: Bus](monitor: Monitor[B]): String
     let mpu := monitor.mpu
-    let opcode := peek(mpu.bus, mpu.pc)
-    let byte1 := peek(mpu.bus, (mpu.pc + 1) and $FFFF)
-    let byte2 := peek(mpu.bus, (mpu.pc + 2) and $FFFF)
+    let opcode := mpu.bus.peek(mpu.pc)
+    let byte1 := mpu.bus.peek((mpu.pc + 1) and $FFFF)
+    let byte2 := mpu.bus.peek((mpu.pc + 2) and $FFFF)
     let bytes := disassembleBytes(opcode, byte1, byte2)
     let asm := disassembleAsm(opcode, byte1, byte2, addr: mpu.pc)
     let registers := "A:{hex(mpu.a)} X:{hex(mpu.x)} Y:{hex(mpu.y)} SP:{hex(mpu.sp)}"
-    return "{toHex(mpu.pc, digits: 4)} {bytes:-12} {asm:-14} - {registers} {flagsString(mpu.flags)}    {mpu.cycles}"
+    return "{mpu.pc.toHex(digits: 4)} {bytes:-12} {asm:-14} - {registers} {flagsString(mpu.flags)}    {mpu.cycles}"
 
 function looping(): Monitor[OnlyMemoryBus]
     { $0200: INX, STX $10, JMP $0200 }
     var bus := onlyMemoryBus()
     let code := [$E8, $86, $10, $4C, $00, $02]
-    for i := 0 to length(code) - 1 do
+    for i := 0 to code.length() - 1 do
         write(var bus, $0200 + i, value: code[i])
     var mpu := mpu6502(bus)
     mpu.pc := $0200

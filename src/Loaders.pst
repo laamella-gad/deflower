@@ -35,15 +35,15 @@ const
     ChipSignature = "CHIP"
 
 function kind(image: ImageFile): String
-    return toLowerCase(extension(path(image.name)))
+    return path(image.name).extension().toLowerCase()
 
 export function isSnapshot(image: ImageFile): Boolean
-    return image.kind() = ".vsf"
+    return kind(image) = ".vsf"
 
 { What is wrong with loading the file with its options, or "". `onTop` is for a file loaded
   on top of the main one. }
 export function imageProblem(image: ImageFile, onTop: Boolean := false): String
-    let kind := image.kind()
+    let kind := kind(image)
     if image.problem <> "" then
         return image.problem
     if not (kind in [".vsf", ".prg", ".bin", ".crt"]) then
@@ -67,8 +67,8 @@ export function imageProblem(image: ImageFile, onTop: Boolean := false): String
     return ""
 
 function readFile(path: Path): Result[List[Byte], String]
-    if not isFile(path) then
-        return Err("No such file: {name(path)}")
+    if not path.isFile() then
+        return Err("No such file: {path.name()}")
     return readBytes(path)
 
 function part(data: List[Byte], start, finish: Integer): List[Byte]
@@ -82,7 +82,7 @@ function bigEndian(data: List[Byte], at, count: Integer): Integer
 
 function hasText(data: List[Byte], at: Integer, text: String): Boolean
     for c in text do
-        if at >= length(data) or Integer(data[at]) <> Integer(c) then
+        if at >= data.length() or Integer(data[at]) <> Integer(c) then
             return false
         inc(var at)
     return true
@@ -90,8 +90,8 @@ function hasText(data: List[Byte], at: Integer, text: String): Boolean
 { Reads a .crt file: an error when it isn't one or is cut short. }
 export function readCartridge(path: Path): Result[Cartridge, String]
     let data := try readFile(path)
-    let fileName := name(path)
-    if not hasText(data, 0, text: CartridgeSignature) or length(data) < $40 then
+    let fileName := path.name()
+    if not hasText(data, 0, text: CartridgeSignature) or data.length() < $40 then
         return Err("{fileName} is not a C64 cartridge image")
     var cartridge := Cartridge(
         title: "",
@@ -104,20 +104,19 @@ export function readCartridge(path: Path): Result[Cartridge, String]
     for i := $20 to $3F do
         if data[i] = 0 then
             break
-        add(var title, "{Char(Integer(data[i]))}")
-    cartridge.title := join(title, separator: "")
+        title.add("{Char(Integer(data[i]))}")
+    cartridge.title := title.join(separator: "")
     { Some files give $20 as the header's length, which is $40 all the same. }
     var position := max(bigEndian(data, $10, count: 4), $40)
     { A few bytes of padding after the last chip are no chip. }
-    while position + 16 <= length(data) do
+    while position + 16 <= data.length() do
         if not hasText(data, position, text: ChipSignature) then
             return Err("{fileName} has no CHIP packet at offset ${hex(position)}")
         let size := bigEndian(data, position + 14, count: 2)
         let start := position + 16
-        if start + size > length(data) then
+        if start + size > data.length() then
             return Err("{fileName} is cut short in the CHIP packet at offset ${hex(position)}")
-        add(
-            var cartridge.chips,
+        cartridge.chips.add(
             Chip(
                 kind: bigEndian(data, position + 8, count: 2),
                 bank: bigEndian(data, position + 10, count: 2),
@@ -130,8 +129,8 @@ export function readCartridge(path: Path): Result[Cartridge, String]
 
 { The chips of the bank, by address. }
 export function bankChips(cartridge: Cartridge, bank: Integer): List[Chip]
-    var chips := for chip in cartridge.chips do if chip.bank = bank and length(chip.data) > 0 then chip
-    sort(var chips, key: chip => chip.address)
+    var chips := for chip in cartridge.chips do if chip.bank = bank and chip.data.length() > 0 then chip
+    chips.sort(key: chip => chip.address)
     return chips
 
 { The bank's chips, joined by address, as one block; a part of it (by offsets) loads where its
@@ -140,30 +139,30 @@ function crtBlock(path: Path, image: ImageFile): Result[Block, String]
     let fileName := image.name
     let bank := max(image.bank, 0)
     let chips := bankChips(try readCartridge(path), bank)
-    if length(chips) = 0 then
+    if chips.length() = 0 then
         return Err("{fileName} has no bank {bank}")
     var joined: List[Byte] := []
     var starts: List[Integer] := []
     for chip in chips do
-        add(var starts, length(joined))
+        starts.add(joined.length())
         for b in chip.data do
-            add(var joined, b)
+            joined.add(b)
     let offset := max(image.first, 0)
-    let size := (if image.last = -1 then length(joined) else image.last) - offset
-    if size <= 0 or offset + size > length(joined) then
+    let size := (if image.last = -1 then joined.length() else image.last) - offset
+    if size <= 0 or offset + size > joined.length() then
         return Err(
-            "{fileName} bank {bank} has ${hex(length(joined))} bytes, too few for ${hex(offset)}-${hex(offset + size)}",
+            "{fileName} bank {bank} has ${hex(joined.length())} bytes, too few for ${hex(offset)}-${hex(offset + size)}",
         )
     var first := 0
-    while starts[first] + length(chips[first].data) <= offset do
+    while starts[first] + chips[first].data.length() <= offset do
         inc(var first)
     var last := first
-    while starts[last] + length(chips[last].data) < offset + size do
+    while starts[last] + chips[last].data.length() < offset + size do
         let chip := chips[last]
         let next := chips[last + 1]
-        let chipEnd := chip.address + length(chip.data)
+        let chipEnd := chip.address + chip.data.length()
         if chipEnd <> next.address then
-            let nextEnd := next.address + length(next.data)
+            let nextEnd := next.address + next.data.length()
             return Err(
                 "{fileName} bank {bank} has chips at ${hex(chip.address)}-${hex(chipEnd)} and ${hex(next.address)}-${hex(nextEnd)}, which don't join: pick a part of one",
             )
@@ -173,11 +172,11 @@ function crtBlock(path: Path, image: ImageFile): Result[Block, String]
 
 { The bytes a .prg, .bin or .crt file loads. }
 export function imageBlock(path: Path, image: ImageFile): Result[Block, String]
-    if image.kind() = ".crt" then
+    if kind(image) = ".crt" then
         return crtBlock(path, image)
     let data := try readFile(path)
-    let size := length(data)
-    if image.kind() = ".bin" then
+    let size := data.length()
+    if kind(image) = ".bin" then
         let first := max(image.first, 0)
         let last := if image.last = -1 then size else image.last
         if first >= size or last > size then
@@ -203,10 +202,10 @@ export function imageBlock(path: Path, image: ImageFile): Result[Block, String]
 export function readSnapshot(path: Path): Result[Snapshot, String]
     let parsed := parseSnapshot(try readFile(path))
     if parsed is Err(e) then
-        return Err("{name(path)}: {e}")
+        return Err("{path.name()}: {e}")
     let snapshot := parsed.value()
     if not (snapshot.machine in ["C64", "C64SC", "C128"]) then
-        return Err("{name(path)}: only C64 and C128 snapshots are supported")
+        return Err("{path.name()}: only C64 and C128 snapshots are supported")
     return Ok(snapshot)
 
 { The bank a snapshot's part is in: its address above the low 16 bits. }
@@ -215,32 +214,30 @@ export function snapshotBank(image: ImageFile): Integer
 
 function snapshotBlock(path: Path, image: ImageFile): Result[Block, String]
     let snapshot := try readSnapshot(path)
-    let ram := try snapshot.ram(image.snapshotBank())
+    let ram := try ram(snapshot, snapshotBank(image))
     let first := max(image.first, 0) and $FFFF
     let last := if image.last = -1 then MemorySize else ((image.last - 1) and $FFFF) + 1
     return Ok(Block(address: first, data: part(ram, first, last)))
 
 function block(path: Path, image: ImageFile): Result[Block, String]
-    if image.isSnapshot() then
+    if isSnapshot(image) then
         return snapshotBlock(path, image)
     return imageBlock(path, image)
 
 { Loads the file at `path`, which `image` names, into the memory. }
-export function loadImage(var memory: Image, path: Path, image: ImageFile): Result[Done, String]
+export procedure loadImage(var memory: Image, path: Path, image: ImageFile): Err[String]
     let block := try block(path, image)
     if store(var memory, block.address, block.data, source: image.name) is Some(problem) then
         return Err(problem)
-    if not image.isSnapshot() then
-        add(
-            var memory.files,
+    if not isSnapshot(image) then
+        memory.files.add(
             LoadedFile(
                 name: image.name,
                 start: block.address,
-                finish: block.address + length(block.data),
-                plain: image.kind() = ".prg" and image.address = -1 and image.first = -1,
+                finish: block.address + block.data.length(),
+                plain: kind(image) = ".prg" and image.address = -1 and image.first = -1,
             ),
         )
-    return Ok(Done)
 
 { The 64K the file loads, with -1 for memory it doesn't. Bytes past $ffff are dropped. }
 export function readMemoryImage(path: Path, image: ImageFile): Result[List[Integer], String]
@@ -249,6 +246,6 @@ export function readMemoryImage(path: Path, image: ImageFile): Result[List[Integ
         return Err(problem)
     let block := try block(path, image)
     var memory := for i := 1 to MemorySize do -1
-    for i := 0 to min(length(block.data), MemorySize - block.address) - 1 do
+    for i := 0 to min(block.data.length(), MemorySize - block.address) - 1 do
         memory[block.address + i] := Integer(block.data[i])
     return Ok(memory)

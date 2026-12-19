@@ -25,13 +25,13 @@ const
 function numericText(instruction: Instruction, operand: Integer): String
     let value := max(operand, 0)
     let text := operandSyntax(instruction.addressingMode, asHexByte(value and $FF), asHexWord(value))
-    return trim("{toLowerCase("{instruction.opcode}")} {text}")
+    return "{"{instruction.opcode}".toLowerCase()} {text}".trim()
 
 function text(subject: Subject, area: Area): String
-    let immediate := area.instruction().addressingMode = AddressingMode.Immediate
+    let immediate := instruction(area).addressingMode = AddressingMode.Immediate
     return numericText(
-        area.instruction(),
-        if immediate then subject.image.byteAt(area.address + 1) else subject.target(area),
+        instruction(area),
+        if immediate then byteAt(subject.image, area.address + 1) else target(subject, area),
     )
 
 { What the gap's bytes decode to as legal instructions from its start: code up to a jmp, rts
@@ -39,7 +39,7 @@ function text(subject: Subject, area: Area): String
 function decodes(subject: Subject, address, finish: Integer): String
     var count := 0
     while address < finish do
-        let found := InstructionByNr[subject.image.byteAt(address)]
+        let found := InstructionByNr[byteAt(subject.image, address)]
         if found is None then
             return ""
         let instruction := found.value()
@@ -51,7 +51,7 @@ function decodes(subject: Subject, address, finish: Integer): String
         inc(var count)
         case instruction.opcode of
             JMP, RTS, RTI:
-                let operand := if size = 3 then subject.image.wordAt(address + 1) else -1
+                let operand := if size = 3 then wordAt(subject.image, address + 1) else -1
                 let instructions := if count = 1 then "instruction" else "instructions"
                 return "decodes to {count} {instructions} up to {numericText(instruction, operand)} at {asHexWord(address)}"
             else:
@@ -70,15 +70,15 @@ function kindWord(kind: ReferenceKind): String
 { Whether only the gap or the rest of the target's own array lies between the target, below
   the gap, and the gap's start. }
 function onlyArrayBetween(subject: Subject, target, start: Integer): Boolean
-    let base := subject.peek(target)
+    let base := peek(subject, target)
     for address := target + 1 to start - 1 do
-        if not subject.isGap(address) then
-            let between := subject.peek(address)
+        if not isGap(subject, address) then
+            let between := peek(subject, address)
             if base is None or between is None then
                 return false
             let b := base.value()
             let a := between.value()
-            if not b.isData() or not a.isData() or a.arrayStart() <> b.arrayStart() then
+            if not isData(b) or not isData(a) or arrayStart(a) <> arrayStart(b) then
                 return false
     return true
 
@@ -86,57 +86,60 @@ function onlyArrayBetween(subject: Subject, target, start: Integer): Boolean
   decodes to and what refers into it. }
 function gapFacts(subject: Subject, start, finish: Integer): List[String]
     var facts: List[String] := []
-    if start > 0 and subject.peek(start - 1) is Some(before) then
-        if before.isInstruction() and before.endsFlow() then
-            add(var facts, "after {subject.text(before)} at {asHexWord(before.address)}")
-        else if before.isData() then
-            let arrayName := subject.labelFor(before, before.arrayStart())
+    if start > 0 and peek(subject, start - 1) is Some(before) then
+        if isInstruction(before) and endsFlow(before) then
+            facts.add("after {text(subject, before)} at {asHexWord(before.address)}")
+        else if isData(before) then
+            let arrayName := labelFor(subject, before, arrayStart(before))
             let typeName := if before.dataType = DataType.Unknown then "untyped" else name(before.dataType)
-            add(var facts, if arrayName = "" then "after {typeName}" else "after {typeName} {arrayName}")
-    let label := subject.labelName(start)
+            facts.add(if arrayName = "" then "after {typeName}" else "after {typeName} {arrayName}")
+    let label := labelName(subject, start)
     if label <> "" then
-        add(var facts, "labelled {label}")
+        facts.add("labelled {label}")
     var same := true
     for address := start + 1 to finish - 1 do
-        if subject.image.byteAt(address) <> subject.image.byteAt(start) then
+        if byteAt(subject.image, address) <> byteAt(subject.image, start) then
             same := false
     if same and finish - start > 1 then
-        let value := subject.image.byteAt(start)
-        add(var facts, if value = 0 then "{finish - start} zeroes" else "{finish - start} times {asHexByte(value)}")
+        let value := byteAt(subject.image, start)
+        facts.add(if value = 0 then "{finish - start} zeroes" else "{finish - start} times {asHexByte(value)}")
     else
-        let decoded := subject.decodes(start, finish)
+        let decoded := decodes(subject, start, finish)
         if decoded <> "" then
-            add(var facts, decoded)
+            facts.add(decoded)
     var references: List[String] := []
     { As the image holds them, whatever the .asm names them. }
-    for reference in subject.references() do
+    for reference in Operands::references(subject) do
         let target := reference.target
         let inside := target >= start and target < finish
         case reference.source of
             Instruction:
-                let area := subject.peek(reference.at).value()
-                let mode := area.instruction().addressingMode
+                let area := peek(subject, reference.at).value()
+                let mode := instruction(area).addressingMode
                 let indexed := case mode of
                     AbsoluteX, AbsoluteY, ZeroPageX, ZeroPageY: true
                     else: false
-                let below := indexed and target < start and target >= start - IndexReach and subject.onlyArrayBetween(target, start)
+                let below := indexed and target < start and target >= start - IndexReach and onlyArrayBetween(subject, target, start)
                 if inside or below then
-                    let how := kindWord(kind(area.instruction()))
-                    add(var references, "{how} by {asHexWord(reference.at)} ({subject.text(area)})")
+                    let how := kindWord(kind(instruction(area)))
+                    references.add("{how} by {asHexWord(reference.at)} ({text(subject, area)})")
             Addr, Rta:
                 if inside then
                     let what := if reference.source = ReferenceSource.Addr then "addr" else "rta"
-                    add(var references, "in the {what} at {asHexWord(reference.at)}")
+                    references.add("in the {what} at {asHexWord(reference.at)}")
             Setup:
                 if inside then
-                    add(var references, "built by the address setup at {asHexWord(reference.at)}")
-    if length(references) = 0 then
-        add(var facts, "no references")
+                    references.add("built by the address setup at {asHexWord(reference.at)}")
+    if references.length() = 0 then
+        facts.add("no references")
     else
-        var shown := join(for i := 0 to min(length(references), ShownReferences) - 1 do references[i], separator: ", ")
-        if length(references) > ShownReferences then
-            shown := "{shown} and {length(references) - ShownReferences} more"
-        add(var facts, shown)
+        var shown := (
+            for i := 0 to min(references.length(), ShownReferences) - 1
+            do references[i]
+        ).join(separator: ", ")
+        if references.length() > ShownReferences then
+            shown := "{shown} and {references.length() - ShownReferences} more"
+        facts.add(shown)
     return facts
 
 { What the loaded bytes that aren't virtual are: code, text, typed data and plain bytes
@@ -151,8 +154,8 @@ function breakdown(subject: Subject): String
         let location := subject.memory[address]
         if location.label is Some(label) and label.auto then
             inc(var autoLabels)
-        if location.area is Some(area) and subject.image.loaded[address] and not area.isVirtual() then
-            if area.isInstruction() then
+        if location.area is Some(area) and subject.image.loaded[address] and not isVirtual(area) then
+            if isInstruction(area) then
                 inc(var code)
             else if area.dataType = DataType.Screencode or area.dataType = DataType.Ascii then
                 inc(var text)
@@ -169,36 +172,36 @@ export function verify(subject: Subject, asmFile: Path, name: String): Report
         Err(e):
             return Report(lines: ["Verify {name}: doesn't reassemble: {e}"], fine: false)
         Ok(source):
-            case assemble(source, files: filesIn(parent(asmFile))) of
+            case assemble(source, files: filesIn(asmFile.parent())) of
                 Ok(s): segments := s
                 Err(e):
                     return Report(lines: ["Verify {name}: doesn't reassemble: {e}"], fine: false)
     var emitted := 0
     var differences: List[String] := []
     for segment in segments do
-        for i := 0 to length(segment.data) - 1 do
+        for i := 0 to segment.data.length() - 1 do
             let address := segment.loadAddress + i
             let got := Integer(segment.data[i])
             inc(var emitted)
             if address > $FFFF or not subject.image.loaded[address] then
-                add(var differences, "differ {asHexWord(address)} expected nothing got {asHexByte(got)}")
-            else if subject.image.byteAt(address) <> got then
-                let expected := asHexByte(subject.image.byteAt(address))
-                add(var differences, "differ {asHexWord(address)} expected {expected} got {asHexByte(got)}")
+                differences.add("differ {asHexWord(address)} expected nothing got {asHexByte(got)}")
+            else if byteAt(subject.image, address) <> got then
+                let expected := asHexByte(byteAt(subject.image, address))
+                differences.add("differ {asHexWord(address)} expected {expected} got {asHexByte(got)}")
     var virtual := 0
     for address := 0 to MemorySize - 1 do
-        if subject.isVirtualAt(address) or subject.memory[address].area is None and subject.memory[address].droppedVirtual then
+        if isVirtualAt(subject, address) or subject.memory[address].area is None and subject.memory[address].droppedVirtual then
             inc(var virtual)
     let gaps := gaps(subject)
-    let count := length(differences)
-    let gapText := if length(gaps) = 1 then "1 gap" else "{length(gaps)} gaps"
+    let count := differences.length()
+    let gapText := if gaps.length() = 1 then "1 gap" else "{gaps.length()} gaps"
     var lines := ["Verify {name}: {emitted} bytes emitted, {count} differ, {virtual} virtual, {gapText}"]
-    add(var lines, "  {breakdown(subject)}")
+    lines.add("  {breakdown(subject)}")
     for i := 0 to min(count, ShownDifferences) - 1 do
-        add(var lines, differences[i])
+        lines.add(differences[i])
     if count > ShownDifferences then
-        add(var lines, "... {count - ShownDifferences} more differ")
+        lines.add("... {count - ShownDifferences} more differ")
     for gap in gaps do
-        let facts := join(gapFacts(subject, gap.start, gap.finish), separator: "; ")
-        add(var lines, "gap {rangeText(gap.start, gap.finish)} ; {facts}")
-    return Report(lines: lines, fine: count = 0 and length(gaps) = 0)
+        let facts := gapFacts(subject, gap.start, gap.finish).join(separator: "; ")
+        lines.add("gap {rangeText(gap.start, gap.finish)} ; {facts}")
+    return Report(lines: lines, fine: count = 0 and gaps.length() = 0)

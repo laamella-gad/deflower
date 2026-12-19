@@ -17,35 +17,35 @@ const
 { What the built program prints. }
 function printed(args: List[String], executable: String := Program): Printed
     let directory := tempDirectory().value()
-    let output := resolve(directory, "output")
-    let errors := resolve(directory, "errors")
+    let output := directory.resolve("output")
+    let errors := directory.resolve("errors")
     let status := run(path(executable), args, output: Some(output), errors: Some(errors)).value()
     let result := Printed(
         status: status,
-        output: toLines(readText(output).value()),
-        errors: toLines(readText(errors).value()),
+        output: readText(output).value().toLines(),
+        errors: readText(errors).value().toLines(),
     )
-    _ := removeTree(directory)
+    _ := directory.removeTree()
     return result
 
 test "--help prints the manual"
     for flag in ["--help", "-h"] do
         let p := printed([flag])
-        assert p.status = 0 and length(p.errors) = 0
-        assert startsWith(p.output[0], prefix: "Deflower disassembles")
-        assert any(iter(p.output), (line) => find(line, part: "--strings") is Some(_))
-        assert any(iter(p.output), (line) => find(line, part: "[until $xx]") is Some(_))
-        assert p.output[length(p.output) - 1] = "The full manual is README.md."
+        assert p.status = 0 and p.errors.length() = 0
+        assert p.output[0].startsWith(prefix: "Deflower disassembles")
+        assert p.output.any((line) => line.find(part: "--strings") is Some(_))
+        assert p.output.any((line) => line.find(part: "[until $xx]") is Some(_))
+        assert p.output[p.output.length() - 1] = "The full manual is README.md."
 
 test "no arguments print the usage and fail"
     let p := printed([])
-    assert p.status = 2 and length(p.output) = 0
+    assert p.status = 2 and p.output.length() = 0
     assert p.errors[0] = "Usage: deflower [--verify] [--watch] [--c] <file.flo>"
-    assert p.errors[length(p.errors) - 1] = "       deflower --help"
+    assert p.errors[p.errors.length() - 1] = "       deflower --help"
 
 test "an unknown flag prints the usage and fails"
     let p := printed(["--frobnicate", "game.flo"])
-    assert p.status = 2 and startsWith(p.errors[0], prefix: "Usage:")
+    assert p.status = 2 and p.errors[0].startsWith(prefix: "Usage:")
 
 test "bad arguments fail with 2"
     assert command([]) = 2
@@ -56,13 +56,13 @@ test "bad arguments fail with 2"
 
 test "flower --help prints its manual and succeeds"
     let p := printed(["--help"], executable: FlowerProgram)
-    assert p.status = 0 and length(p.errors) = 0
-    assert startsWith(p.output[0], prefix: "Flower runs")
+    assert p.status = 0 and p.errors.length() = 0
+    assert p.output[0].startsWith(prefix: "Flower runs")
 
 test "flower without a file prints the usage and fails"
     let p := printed([], executable: FlowerProgram)
     assert p.status = 2 and p.errors[0] = "No file"
-    assert startsWith(p.errors[1], prefix: "Usage: flower <file>")
+    assert p.errors[1].startsWith(prefix: "Usage: flower <file>")
 
 test "flower rejects an unknown flag and a missing value"
     assert printed(["game.prg", "--frobnicate", "1"], executable: FlowerProgram).status = 2

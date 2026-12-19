@@ -30,7 +30,7 @@ export function image(): Image
 { Copies `data`, read from the file `source`, into memory from `start` on. The result is what
   is wrong, or `None`. }
 export function store(var image: Image, start: Integer, data: List[Byte], source: String): Option[String]
-    let count := length(data)
+    let count := data.length()
     if start + count > MemorySize then
         return Some("{source}: {count} bytes loaded at {asHexWord(start)} run past $ffff")
     for i := 0 to count - 1 do
@@ -45,12 +45,12 @@ export function byteAt(image: Image, address: Integer): Integer
 export function valueAt(image: Image, address: Integer, size: Integer): Integer
     var value := 0
     for i := min(size, MemorySize - address) - 1 downto 0 do
-        value := value shl 8 or image.byteAt(address + i)
+        value := value shl 8 or byteAt(image, address + i)
     return value
 
 { The word at the address; its high byte wraps around to $0000 after $ffff. }
 export function wordAt(image: Image, address: Integer): Integer
-    return image.byteAt(address) + 256 * image.byteAt((address + 1) and $FFFF)
+    return byteAt(image, address) + 256 * byteAt(image, (address + 1) and $FFFF)
 
 { Whether the image loaded all these bytes. }
 export function isLoaded(image: Image, address: Integer, size: Integer := 1): Boolean
@@ -63,8 +63,8 @@ export function isLoaded(image: Image, address: Integer, size: Integer := 1): Bo
   `terminator`. `None` when memory the image doesn't load comes first. }
 export function countUntil(image: Image, start: Integer, elementSize: Integer, terminator: Integer): Option[Integer]
     var count := 1
-    while image.isLoaded(start, size: elementSize) do
-        if image.valueAt(start, size: elementSize) = terminator then
+    while isLoaded(image, start, size: elementSize) do
+        if valueAt(image, start, size: elementSize) = terminator then
             return Some(count)
         inc(var start, elementSize)
         inc(var count)
@@ -74,10 +74,10 @@ test "a word wraps around $ffff"
     var memory := image()
     _ := store(var memory, $FFFF, data: [Byte($34)], source: "a")
     _ := store(var memory, 0, data: [Byte($12)], source: "b")
-    assert memory.wordAt($FFFF) = $1234
+    assert wordAt(memory, $FFFF) = $1234
 
 test "count until"
     var memory := image()
     _ := store(var memory, $C000, data: [Byte(1), Byte(2), Byte(0)], source: "a")
-    assert memory.countUntil($C000, elementSize: 1, terminator: 0) = Some(3)
-    assert memory.countUntil($C000, elementSize: 1, terminator: 7) is None
+    assert countUntil(memory, $C000, elementSize: 1, terminator: 0) = Some(3)
+    assert countUntil(memory, $C000, elementSize: 1, terminator: 7) is None

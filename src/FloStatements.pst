@@ -89,7 +89,7 @@ function dataTypes(): Map[String, DataType]
 
 function number(n: FloNode): Result[Integer, String]
     let text := text(n)
-    let digits := replace(text, target: "$", replacement: "")
+    let digits := text.replace(target: "$", replacement: "")
     let value := parseInteger(digits, base: if digits = text then 10 else 16)
     if value is Ok(v) and v <= LargestNumber then
         return Ok(v)
@@ -120,7 +120,7 @@ function typeSpec(dataType: FloNode): Result[TypeSpec, String]
             else: continue
     return Ok(TypeSpec(
         code: name = "code",
-        dataType: getOr(DataTypes, name, default: DataType.Unknown),
+        dataType: DataTypes.getOr(name, default: DataType.Unknown),
         size: size,
     ))
 
@@ -141,8 +141,8 @@ procedure sizePart(var image: ImageFile, spec: TypeSpec)
 { The text of a file name node, without the quotes around it. }
 function fileName(n: FloNode): String
     let text := text(n)
-    if startsWith(text, prefix: "\"") then
-        return slice(text, 1, byteLength(text) - 1)
+    if text.startsWith(prefix: "\"") then
+        return text.slice(1, text.byteLength() - 1)
     return text
 
 function image(n: FloNode): Result[ImageFile, String]
@@ -180,15 +180,15 @@ function annotationLine(n: FloNode): Result[AnnotationLine, String]
             for parameter in son.sons do
                 if parameter.kind = FloNodeKind.Parameter then
                     let spec := try typeSpec(parameter.sons[0])
-                    add(var list, RawParameter(spec: spec, name: labelText(parameter)))
+                    list.add(RawParameter(spec: spec, name: labelText(parameter)))
             line.parameters := Some(list)
     return Ok(line)
 
 { A comment token's text without the ';' or '#' and one space after it. }
 function commentText(comment: FloNode): String
-    let text := slice(text(comment), 1, byteLength(text(comment)))
-    let start := if startsWith(text, prefix: " ") then 1 else 0
-    return slice(text, start, byteLength(text))
+    let text := text(comment).slice(1, text(comment).byteLength())
+    let start := if text.startsWith(prefix: " ") then 1 else 0
+    return text.slice(start, text.byteLength())
 
 { The statement of a statement node, and the comment after it, or `None` for a blank line. }
 function build(n: FloNode): Result[Option[Statement], String]
@@ -227,8 +227,8 @@ function partName(kind: FloTokenKind, expected: List[FloTokenKind], codeLine: Bo
         COMMENT: ""
         NL: if lineStart then "" else "the end of the line"
         { The words of the load line can be labels too. }
-        Load, Bank, At: if FloTokenKind.ID in expected then "a label" else toLowerCase("{kind}")
-        Deflower, Include, Virtual, Banked, Refers, Export, Until, Lengthbyte: toLowerCase("{kind}")
+        Load, Bank, At: if FloTokenKind.ID in expected then "a label" else "{kind}".toLowerCase()
+        Deflower, Include, Virtual, Banked, Refers, Export, Until, Lengthbyte: "{kind}".toLowerCase()
         else: FloNames.tokens[Integer(kind)]
 
 { "expected a type, a label or the end of the line, found 'x'". }
@@ -236,32 +236,32 @@ function describe(e: SyntaxError, lines: List[String]): String
     if not e.hasToken then
         if e.text = "\"" then
             return "a quoted file name needs a closing quote on its line"
-        var text := replace(e.text, target: "\n", replacement: "\\n")
-        text := replace(text, target: "\r", replacement: "\\r")
-        return "unexpected '{replace(text, target: "\t", replacement: "\\t")}'"
+        var text := e.text.replace(target: "\n", replacement: "\\n")
+        text := text.replace(target: "\r", replacement: "\\r")
+        return "unexpected '{text.replace(target: "\t", replacement: "\\t")}'"
     let expected := for kind in e.expected do FloTokenKind(kind)
-    let before := join(for c in take(toChars(lines[e.pos.line - 1]), e.pos.column - 1) do "{c}")
+    let before := (for c in lines[e.pos.line - 1].take(e.pos.column - 1) do "{c}").join()
     var words: List[String] := []
-    for word in split(replace(before, target: "\t", replacement: " "), separator: " ") do
+    for word in before.replace(target: "\t", replacement: " ").split(separator: " ") do
         if word <> "" then
-            add(var words, word)
+            words.add(word)
     let codeLine := "code" in words
     { An export file goes into the output directory, so it has no directory. }
     let found := FloTokenKind(e.found)
     if found = FloTokenKind.PATH and FloTokenKind.FILE in expected and not (FloTokenKind.PATH in expected) then
         return "expected a file name without a directory, found '{e.text}'"
     { Without a '.' or '/', a '-' can't be part of a file name. }
-    let spaced := endsWith(before, suffix: " ") or endsWith(before, suffix: "\t")
-    if e.text = "-" and length(words) = 2 and words[0] in ["deflower", "load", "include"] and not spaced then
+    let spaced := before.endsWith(suffix: " ") or before.endsWith(suffix: "\t")
+    if e.text = "-" and words.length() = 2 and words[0] in ["deflower", "load", "include"] and not spaced then
         return "a file name with '-' needs a '.' or '/' in it, or quotes"
     var names: Set[String] := []
     for kind in expected do
-        add(var names, partName(kind, expected, codeLine))
+        names.add(partName(kind, expected, codeLine))
     let parts := for part in PartOrder do if part in names then part
-    let last := length(parts) - 1
+    let last := parts.length() - 1
     let list := (
         if last = 0 then parts[0]
-        else "{join(for i := 0 to last - 1 do parts[i], separator: ", ")} or {parts[last]}"
+        else "{(for i := 0 to last - 1 do parts[i]).join(separator: ", ")} or {parts[last]}"
     )
     let foundText := case found of
         NL: "the end of the line"
@@ -271,28 +271,28 @@ function describe(e: SyntaxError, lines: List[String]): String
 
 { The first message of each line, in order, as "line N: ...". }
 function firstPerLine(problems: List[Problem]): List[String]
-    sort(var problems, key: x => x.pos)
+    problems.sort(key: x => x.pos)
     var messages: List[String] := []
     var lastLine := 0
     for problem in problems do
         if problem.pos.line <> lastLine then
-            add(var messages, "line {problem.pos.line}: {problem.message}")
+            messages.add("line {problem.pos.line}: {problem.message}")
             lastLine := problem.pos.line
     return messages
 
 { The statements of a .flo text, or the first problem of each line that has one. }
 export function parseFlo(text: String): Result[List[Statement], List[String]]
     { Every line ends with a newline; the last one may lack it. }
-    let ended := text = "" or endsWith(text, suffix: "\n") or endsWith(text, suffix: "\r")
+    let ended := text = "" or text.endsWith(suffix: "\n") or text.endsWith(suffix: "\r")
     let source := if ended then text else "{text}\n"
-    let lines := split(source, separator: "\n")
+    let lines := source.split(separator: "\n")
     let parsed := parseFile(source)
     var problems: List[Problem] := []
     for d in parsed.diagnostics.items do
         if d.severity = Severity.Error then
             let message := if d.syntax is Some(e) then describe(e, lines) else d.message
-            add(var problems, Problem(pos: d.pos, message: message))
-    if length(problems) > 0 then
+            problems.add(Problem(pos: d.pos, message: message))
+    if problems.length() > 0 then
         return Err(firstPerLine(problems))
     var statements: List[Statement] := []
     for n in parsed.tree.sons do
@@ -300,17 +300,17 @@ export function parseFlo(text: String): Result[List[Statement], List[String]]
             case build(n) of
                 Ok(found):
                     if found is Some(statement) then
-                        add(var statements, statement)
+                        statements.add(statement)
                 Err(message):
-                    add(var problems, Problem(pos: pos(n), message: message))
-    if length(problems) > 0 then
+                    problems.add(Problem(pos: pos(n), message: message))
+    if problems.length() > 0 then
         return Err(firstPerLine(problems))
     return Ok(statements)
 
 test "an annotation line"
     let text := "; note\n$c000-$c010 virtual word[2*3+1] load export a.bin\n"
     let statements := parseFlo(text).value()
-    assert length(statements) = 2
+    assert statements.length() = 2
     assert statements[1].line = 2
     if statements[0].content is CommentLine(c) then
         assert c.text = "note"

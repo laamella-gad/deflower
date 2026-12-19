@@ -11,7 +11,7 @@ const
 export function hexDigits(value: Integer, digits: Integer): String
     requires value >= 0
     var text := ""
-    while value > 0 or charCount(text) < digits do
+    while value > 0 or text.charCount() < digits do
         text := "{Digits[value and $F]}{text}"
         value := value shr 4
     return text

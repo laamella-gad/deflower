@@ -65,11 +65,11 @@ const
 function opcodesByName(): Map[String, ModeOpcodes]
     var all: Map[String, ModeOpcodes] := [:]
     for opcode := 0 to 255 do
-        let name := toLowerCase(OpcodeName[opcode])
+        let name := OpcodeName[opcode].toLowerCase()
         if not (name in all) then
             all[name] := [:]
         let mode := sourceMode(opcode)
-        if get(all[name], mode) is Some(known) then
+        if all[name].get(mode) is Some(known) then
             if Illegal[known] and not Illegal[opcode] then
                 all[name][mode] := opcode
         else
@@ -77,7 +77,7 @@ function opcodesByName(): Map[String, ModeOpcodes]
     return all
 
 function assembledOpcodes(): List[Integer]
-    return for opcode := 0 to 255 do OpcodesByName[toLowerCase(OpcodeName[opcode])][sourceMode(opcode)]
+    return for opcode := 0 to 255 do OpcodesByName[OpcodeName[opcode].toLowerCase()][sourceMode(opcode)]
 
 { A jam is written without an operand. }
 function sourceMode(opcode: Integer): AddressingMode
@@ -90,11 +90,11 @@ export function assembledOpcode(opcode: Integer): Integer
     return AssembledOpcodes[opcode]
 
 function opcodesOf(mnemonic: String): Option[ModeOpcodes]
-    let name := toLowerCase(mnemonic)
-    return get(OpcodesByName, getOr(Aliases, name, default: name))
+    let name := mnemonic.toLowerCase()
+    return OpcodesByName.get(Aliases.getOr(name, default: name))
 
 function opcodeFor(mnemonic: String, mode: AddressingMode): Option[Integer]
-    return get(try opcodesOf(mnemonic), mode)
+    return (try opcodesOf(mnemonic)).get(mode)
 
 { White space as Java has it, which the messages of the first version came from. }
 function isSpace(c: Char): Boolean
@@ -110,27 +110,27 @@ function digitValue(c: Char): Integer
         else: 99
 
 function isBlank(line: List[Char], start: Integer): Boolean
-    for i := start to length(line) - 1 do
+    for i := start to line.length() - 1 do
         if not isSpace(line[i]) then
             return false
     return true
 
 { The line up to the first `;` outside a string or character literal. }
 function withoutComment(text: String): List[Char]
-    let line := collect(toChars(text))
+    let line := text.collect()
     var kept: List[Char] := []
     var inString := false
     var literalEnd := -1
-    for i := 0 to length(line) - 1 do
+    for i := 0 to line.length() - 1 do
         let c := line[i]
         if i > literalEnd then
             if c = '"' then
                 inString := not inString
-            else if not inString and c = '\'' and i + 2 < length(line) and line[i + 2] = '\'' then
+            else if not inString and c = '\'' and i + 2 < line.length() and line[i + 2] = '\'' then
                 literalEnd := i + 2
             else if not inString and c = ';' then
                 return kept
-        add(var kept, c)
+        kept.add(c)
     return kept
 
 { Reading a line. }
@@ -139,49 +139,47 @@ function failure(p: SourceParser, message: String): String
     return "line {p.lineNumber}: {message}"
 
 function rest(p: SourceParser, start: Integer): String
-    return join(for i := start to length(p.line) - 1 do "{p.line[i]}")
+    return (for i := start to p.line.length() - 1 do "{p.line[i]}").join()
 
 function atEnd(p: SourceParser): Boolean
-    return p.position >= length(p.line)
+    return p.position >= p.line.length()
 
 function peek(p: SourceParser): Char
-    return if p.atEnd() then '\0' else p.line[p.position]
+    return if atEnd(p) then '\0' else p.line[p.position]
 
 { Whether `c` comes next; moves past it. }
 function accept(var p: SourceParser, c: Char): Boolean
-    if p.peek() <> c then
+    if peek(p) <> c then
         return false
     inc(var p.position)
     return true
 
 procedure skipSpaces(var p: SourceParser)
-    while not p.atEnd() and isSpace(p.peek()) do
+    while not atEnd(p) and isSpace(peek(p)) do
         inc(var p.position)
 
 function acceptAfterSpaces(var p: SourceParser, c: Char): Boolean
     skipSpaces(var p)
     return accept(var p, c)
 
-function expect(var p: SourceParser, c: Char): Result[Done, String]
+procedure expect(var p: SourceParser, c: Char): Err[String]
     if not accept(var p, c) then
-        return Err(p.failure("expected '{c}' at '{p.rest(p.position)}'"))
-    return Ok(Done)
+        return Err(failure(p, "expected '{c}' at '{rest(p, p.position)}'"))
 
-function expectEnd(var p: SourceParser): Result[Done, String]
+procedure expectEnd(var p: SourceParser): Err[String]
     skipSpaces(var p)
-    if not p.atEnd() then
-        return Err(p.failure("unexpected '{p.rest(p.position)}'"))
-    return Ok(Done)
+    if not atEnd(p) then
+        return Err(failure(p, "unexpected '{rest(p, p.position)}'"))
 
 function identifier(var p: SourceParser): Result[String, String]
     let start := p.position
     var name: List[String] := []
-    while not p.atEnd() and (isLetterOrDigit(p.peek()) or p.peek() = '_') do
-        add(var name, "{p.peek()}")
+    while not atEnd(p) and (peek(p).isLetterOrDigit() or peek(p) = '_') do
+        name.add("{peek(p)}")
         inc(var p.position)
-    if length(name) = 0 or isDigit(p.line[start]) then
-        return Err(p.failure("expected a name at '{p.rest(start)}'"))
-    return Ok(join(name))
+    if name.length() = 0 or p.line[start].isDigit() then
+        return Err(failure(p, "expected a name at '{rest(p, start)}'"))
+    return Ok(name.join())
 
 { The parser checks that a name is new, so this doesn't fail. }
 procedure add(var p: SourceParser, kind: AssemblableKind)
@@ -190,12 +188,11 @@ procedure add(var p: SourceParser, kind: AssemblableKind)
 { A cheap local name (`_loop`) is only visible up to the next label that isn't one, so it is
   told apart by the label before it. }
 function scoped(p: SourceParser, name: String): String
-    return if startsWith(name, prefix: "_") then "{p.scope}.{name}" else name
+    return if name.startsWith(prefix: "_") then "{p.scope}.{name}" else name
 
-function checkNew(p: SourceParser, name: String): Result[Done, String]
-    if p.assembler.isDefined(name) then
-        return Err(p.failure("{name} is already defined"))
-    return Ok(Done)
+procedure checkNew(p: SourceParser, name: String): Err[String]
+    if isDefined(p.assembler, name) then
+        return Err(failure(p, "{name} is already defined"))
 
 { Values. }
 
@@ -208,17 +205,17 @@ function encoded(p: SourceParser, c: Char): Result[Integer, String]
             $20..$3F: return Ok(code)
             $40..$5F: return Ok(code - $40)
             $60..$7E: return Ok(code - $20)
-            else: return Err(p.failure("character {c} has no screen code"))
+            else: return Err(failure(p, "character {c} has no screen code"))
     if code > $FF then
-        return Err(p.failure("character {c} doesn't fit in a byte"))
+        return Err(failure(p, "character {c} doesn't fit in a byte"))
     return Ok(code)
 
 function number(var p: SourceParser, base: Integer): Result[Integer, String]
     let start := p.position
     var value := 0
     var tooLong := false
-    while not p.atEnd() and digitValue(p.peek()) < base do
-        let digit := digitValue(p.peek())
+    while not atEnd(p) and digitValue(peek(p)) < base do
+        let digit := digitValue(peek(p))
         { Java's Long.parseLong fails on it before the 32-bit check. }
         if value > ($7FFF_FFFF_FFFF_FFFF - digit) div base then
             tooLong := true
@@ -226,18 +223,18 @@ function number(var p: SourceParser, base: Integer): Result[Integer, String]
             value := value * base + digit
         inc(var p.position)
     if p.position = start then
-        return Err(p.failure("expected a number at '{p.rest(start)}'"))
-    let digits := join(for i := start to p.position - 1 do "{p.line[i]}")
+        return Err(failure(p, "expected a number at '{rest(p, start)}'"))
+    let digits := (for i := start to p.position - 1 do "{p.line[i]}").join()
     if tooLong then
         let radix := if base = 10 then "" else " under radix {base}"
         return Err("For input string: \"{digits}\"{radix}")
     if value > $FFFFFFFF then
-        return Err(p.failure("number {digits} is larger than 32 bits"))
+        return Err(failure(p, "number {digits} is larger than 32 bits"))
     return Ok(wrapped(value))
 
 function term(var p: SourceParser): Result[Value, String]
     skipSpaces(var p)
-    let c := p.peek()
+    let c := peek(p)
     if accept(var p, '<') then
         return Ok(Unary(operation: UnaryOperator.LowByte, operand: try term(var p)))
     if accept(var p, '>') then
@@ -254,25 +251,25 @@ function term(var p: SourceParser): Result[Value, String]
         return Ok(Constant(value: try number(var p, 16)))
     if accept(var p, '%') then
         return Ok(Constant(value: try number(var p, 2)))
-    if isDigit(c) then
+    if c.isDigit() then
         return Ok(Constant(value: try number(var p, 10)))
-    if c = '\'' and p.position + 2 < length(p.line) and p.line[p.position + 2] = '\'' then
+    if c = '\'' and p.position + 2 < p.line.length() and p.line[p.position + 2] = '\'' then
         inc(var p.position, 3)
         return Ok(Constant(value: try encoded(p, p.line[p.position - 2])))
-    if isLetter(c) or c = '_' then
+    if c.isLetter() or c = '_' then
         let identified := try identifier(var p)
-        let name := p.scoped(identified)
+        let name := scoped(p, identified)
         if not (name in p.references) then
             p.references[name] := p.lineNumber
         return Ok(Symbol(name: name))
-    return Err(p.failure("expected a value at '{p.rest(p.position)}'"))
+    return Err(failure(p, "expected a value at '{rest(p, p.position)}'"))
 
 function expression(var p: SourceParser): Result[Value, String]
     var value := try term(var p)
     while true do
         skipSpaces(var p)
-        let subtract := p.peek() = '-'
-        if not subtract and p.peek() <> '+' then
+        let subtract := peek(p) = '-'
+        if not subtract and peek(p) <> '+' then
             break
         inc(var p.position)
         value := Binary(subtract: subtract, left: value, right: try term(var p))
@@ -283,43 +280,42 @@ function constant(var p: SourceParser): Result[Integer, String]
     let value := try expression(var p)
     if evaluate(p.assembler, value) is Some(known) then
         return Ok(known)
-    return Err(p.failure("the value must be known here"))
+    return Err(failure(p, "the value must be known here"))
 
 function quoted(var p: SourceParser): Result[String, String]
     _ := try expect(var p, '"')
     var text: List[String] := []
     while true do
-        if p.atEnd() then
-            return Err(p.failure("string isn't closed"))
-        let c := p.peek()
+        if atEnd(p) then
+            return Err(failure(p, "string isn't closed"))
+        let c := peek(p)
         inc(var p.position)
         if c = '"' and not accept(var p, '"') then
             break
-        add(var text, "{c}")
-    return Ok(join(text))
+        text.add("{c}")
+    return Ok(text.join())
 
 { Instructions. }
 
 function opcode(p: SourceParser, mnemonic: String, mode: AddressingMode): Result[Integer, String]
     if opcodeFor(mnemonic, mode) is Some(code) then
         return Ok(code)
-    return Err(p.failure("{mnemonic} has no {name(mode)} addressing mode"))
+    return Err(failure(p, "{mnemonic} has no {name(mode)} addressing mode"))
 
-function expectIndex(var p: SourceParser, register: String): Result[Done, String]
+procedure expectIndex(var p: SourceParser, register: String): Err[String]
     skipSpaces(var p)
     let index := try identifier(var p)
-    if toLowerCase(index) <> register then
-        return Err(p.failure("expected index register {register}, not {index}"))
-    return Ok(Done)
+    if index.toLowerCase() <> register then
+        return Err(failure(p, "expected index register {register}, not {index}"))
 
-function bareInstruction(var p: SourceParser, mnemonic: String): Result[Done, String]
+procedure bareInstruction(var p: SourceParser, mnemonic: String): Err[String]
     for mode in [AddressingMode.None, AddressingMode.Accumulator] do
         if opcodeFor(mnemonic, mode) is Some(code) then
             add(var p, Operation(opcode: code))
-            return Ok(Done)
-    return Err(p.failure("{mnemonic} needs an operand"))
+            return
+    return Err(failure(p, "{mnemonic} needs an operand"))
 
-function indirectInstruction(var p: SourceParser, mnemonic: String): Result[Done, String]
+procedure indirectInstruction(var p: SourceParser, mnemonic: String): Err[String]
     let operand := try expression(var p)
     var mode := AddressingMode.Indirect
     if acceptAfterSpaces(var p, ',') then
@@ -333,31 +329,33 @@ function indirectInstruction(var p: SourceParser, mnemonic: String): Result[Done
             _ := try expectIndex(var p, "y")
             mode := AddressingMode.IndY
     _ := try expectEnd(var p)
-    let code := try p.opcode(mnemonic, mode)
+    let code := try opcode(p, mnemonic, mode)
     add(var p, Operation(opcode: code, operand: Some(operand)))
-    return Ok(Done)
 
-function instruction(var p: SourceParser, mnemonic: String): Result[Done, String]
+procedure instruction(var p: SourceParser, mnemonic: String): Err[String]
     if opcodesOf(mnemonic) is None then
-        return Err(p.failure("unknown mnemonic {mnemonic}"))
+        return Err(failure(p, "unknown mnemonic {mnemonic}"))
     skipSpaces(var p)
-    if p.atEnd() then
-        return bareInstruction(var p, mnemonic)
+    if atEnd(p) then
+        try bareInstruction(var p, mnemonic)
+        return
     if accept(var p, '#') then
-        let code := try p.opcode(mnemonic, AddressingMode.Immediate)
+        let code := try opcode(p, mnemonic, AddressingMode.Immediate)
         let operand := try expression(var p)
         add(var p, Operation(opcode: code, operand: Some(operand)))
-        return expectEnd(var p)
+        try expectEnd(var p)
+        return
     if accept(var p, '(') then
-        return indirectInstruction(var p, mnemonic)
-    if p.peek() = 'a' and isBlank(p.line, p.position + 1) then
+        try indirectInstruction(var p, mnemonic)
+        return
+    if peek(p) = 'a' and isBlank(p.line, p.position + 1) then
         if opcodeFor(mnemonic, AddressingMode.Accumulator) is Some(code) then
             add(var p, Operation(opcode: code))
-            return Ok(Done)
+            return
     let after := p.position + 2
     let forceAbsolute := (
-        after < length(p.line)
-        and p.peek() = '@'
+        after < p.line.length()
+        and peek(p) = '@'
         and p.line[after - 1] = 'w'
         and isSpace(p.line[after])
     )
@@ -367,7 +365,7 @@ function instruction(var p: SourceParser, mnemonic: String): Result[Done, String
     var index := ""
     if acceptAfterSpaces(var p, ',') then
         skipSpaces(var p)
-        index := toLowerCase(try identifier(var p))
+        index := (try identifier(var p)).toLowerCase()
     _ := try expectEnd(var p)
     var absolute := AddressingMode.Absolute
     var zeroPage := AddressingMode.ZeroPage
@@ -375,7 +373,7 @@ function instruction(var p: SourceParser, mnemonic: String): Result[Done, String
         "":
             if opcodeFor(mnemonic, AddressingMode.Relative) is Some(code) then
                 add(var p, Operation(opcode: code, relative: true, operand: Some(operand)))
-                return Ok(Done)
+                return
         "x":
             absolute := AddressingMode.AbsoluteX
             zeroPage := AddressingMode.ZeroPageX
@@ -383,7 +381,7 @@ function instruction(var p: SourceParser, mnemonic: String): Result[Done, String
             absolute := AddressingMode.AbsoluteY
             zeroPage := AddressingMode.ZeroPageY
         else:
-            return Err(p.failure("index register must be x or y, not {index}"))
+            return Err(failure(p, "index register must be x or y, not {index}"))
     var zeroPageOpcode: Option[Integer] := None
     if not forceAbsolute then
         zeroPageOpcode := opcodeFor(mnemonic, zeroPage)
@@ -395,21 +393,20 @@ function instruction(var p: SourceParser, mnemonic: String): Result[Done, String
     else if zeroPageOpcode is Some(code) then
         add(var p, Operation(opcode: code, operand: Some(operand)))
     else
-        return Err(p.failure("{mnemonic} has no {name(absolute)} addressing mode"))
-    return Ok(Done)
+        return Err(failure(p, "{mnemonic} has no {name(absolute)} addressing mode"))
 
 { Directives. }
 
-function values(
+procedure values(
     var p: SourceParser,
     width: Integer,
     signed: Boolean := false,
     returnAddresses: Boolean := false,
-): Result[Done, String]
+): Err[String]
     var list: List[Option[Value]] := []
     while true do
         if acceptAfterSpaces(var p, '?') then
-            add(var list, None)
+            list.add(None)
         else
             let value := try expression(var p)
             if returnAddresses then
@@ -417,15 +414,14 @@ function values(
                     operation: UnaryOperator.ReturnAddress,
                     operand: value,
                 )
-                add(var list, Some(unary))
+                list.add(Some(unary))
             else
-                add(var list, Some(value))
+                list.add(Some(value))
         if not acceptAfterSpaces(var p, ',') then
             break
     add(var p, Values(width: width, signed: signed, values: list))
-    return Ok(Done)
 
-function fill(var p: SourceParser): Result[Done, String]
+procedure fill(var p: SourceParser): Err[String]
     let count := try constant(var p)
     if acceptAfterSpaces(var p, ',') then
         let value := try expression(var p)
@@ -433,36 +429,34 @@ function fill(var p: SourceParser): Result[Done, String]
         add(var p, Values(width: 1, signed: false, values: list))
     else
         add(var p, Fill(amountOfBytes: count))
-    return Ok(Done)
 
 function literal(value: Integer): Option[Value]
     let constant: Value := Constant(value: value)
     return Some(constant)
 
-function text(var p: SourceParser, name: String): Result[Done, String]
+procedure text(var p: SourceParser, name: String): Err[String]
     var list: List[Option[Value]] := []
     while true do
         skipSpaces(var p)
-        if p.peek() = '"' then
+        if peek(p) = '"' then
             for c in try quoted(var p) do
                 let code := try encoded(p, c)
                 if name = "null" and code = 0 then
-                    return Err(p.failure(".null text can't hold a 0"))
-                add(var list, literal(code))
+                    return Err(failure(p, ".null text can't hold a 0"))
+                list.add(literal(code))
         else
-            add(var list, Some(try expression(var p)))
+            list.add(Some(try expression(var p)))
         if not acceptAfterSpaces(var p, ',') then
             break
     if name = "null" then
-        add(var list, literal(0))
+        list.add(literal(0))
     else if name = "ptext" then
-        if length(list) > $FF then
-            return Err(p.failure(".ptext text is longer than 255"))
-        insert(var list, 0, x: literal(length(list)))
+        if list.length() > $FF then
+            return Err(failure(p, ".ptext text is longer than 255"))
+        list.insert(0, x: literal(list.length()))
     add(var p, Values(width: 1, signed: false, values: list))
-    return Ok(Done)
 
-function binary(var p: SourceParser): Result[Done, String]
+procedure binary(var p: SourceParser): Err[String]
     let name := try quoted(var p)
     var offset := 0
     var size: Option[Integer] := None
@@ -471,19 +465,20 @@ function binary(var p: SourceParser): Result[Done, String]
         if acceptAfterSpaces(var p, ',') then
             size := Some(try constant(var p))
     if p.files(name) is Some(contents) then
-        let total := length(contents)
+        let total := contents.length()
         let count := size.getOr(total - offset)
         if offset < 0 or count < 0 or offset + count > total then
-            return Err(p.failure(
+            return Err(failure(
+                p,
                 "{name} has {total} bytes, too few for offset {offset} and length {count}",
             ))
         add(var p, Bytes(bytes: for i := offset to offset + count - 1 do Integer(contents[i])))
-        return Ok(Done)
-    return Err(p.failure("can't read {name}"))
+        return
+    return Err(failure(p, "can't read {name}"))
 
-function parseDirective(var p: SourceParser): Result[Done, String]
+procedure parseDirective(var p: SourceParser): Err[String]
     _ := try expect(var p, '.')
-    let name := toLowerCase(try identifier(var p))
+    let name := (try identifier(var p)).toLowerCase()
     skipSpaces(var p)
     case name of
         "byte": _ := try values(var p, 1)
@@ -500,7 +495,8 @@ function parseDirective(var p: SourceParser): Result[Done, String]
         "enc":
             p.encoding := try quoted(var p)
             if p.encoding <> "none" and p.encoding <> "screen" then
-                return Err(p.failure(
+                return Err(failure(
+                    p,
                     "unknown encoding {p.encoding}, only none and screen are known",
                 ))
         "virtual":
@@ -508,49 +504,54 @@ function parseDirective(var p: SourceParser): Result[Done, String]
             add(var p, Virtual(address: start))
         "endv", "endvirtual": add(var p, EndVirtual)
         "binary": _ := try binary(var p)
-        else: return Err(p.failure("unknown directive .{name}"))
-    return expectEnd(var p)
+        else: return Err(failure(p, "unknown directive .{name}"))
+    try expectEnd(var p)
 
 { What can follow a label on its line. }
-function statement(var p: SourceParser): Result[Done, String]
+procedure statement(var p: SourceParser): Err[String]
     skipSpaces(var p)
-    if p.atEnd() then
-        return Ok(Done)
-    if p.peek() = '.' then
-        return parseDirective(var p)
+    if atEnd(p) then
+        return
+    if peek(p) = '.' then
+        try parseDirective(var p)
+        return
     let mnemonic := try identifier(var p)
-    return instruction(var p, mnemonic)
+    try instruction(var p, mnemonic)
 
-function parseLine(var p: SourceParser, text: String): Result[Done, String]
+procedure parseLine(var p: SourceParser, text: String): Err[String]
     p.line := withoutComment(text)
     p.position := 0
     if isBlank(p.line, 0) then
-        return Ok(Done)
+        return
     let atLineStart := not isSpace(p.line[0])
     if acceptAfterSpaces(var p, '*') then
         skipSpaces(var p)
         _ := try expect(var p, '=')
         let start := try constant(var p)
         add(var p, Org(address: start))
-        return expectEnd(var p)
-    if p.peek() = '.' then
-        return parseDirective(var p)
+        try expectEnd(var p)
+        return
+    if peek(p) = '.' then
+        try parseDirective(var p)
+        return
     let name := try identifier(var p)
     if acceptAfterSpaces(var p, '=') then
-        let scopedName := p.scoped(name)
-        _ := try p.checkNew(scopedName)
+        let scopedName := scoped(p, name)
+        _ := try checkNew(p, scopedName)
         let value := try expression(var p)
         add(var p, Define(name: scopedName, value: value))
-        return expectEnd(var p)
+        try expectEnd(var p)
+        return
     let colon := accept(var p, ':')
     if colon or atLineStart and opcodesOf(name) is None then
-        if not startsWith(name, prefix: "_") then
+        if not name.startsWith(prefix: "_") then
             p.scope := name
-        let scopedName := p.scoped(name)
-        _ := try p.checkNew(scopedName)
+        let scopedName := scoped(p, name)
+        _ := try checkNew(p, scopedName)
         add(var p, Label(name: Some(scopedName)))
-        return statement(var p)
-    return instruction(var p, name)
+        try statement(var p)
+        return
+    try instruction(var p, name)
 
 function noFiles(name: String): Option[List[Byte]]
     return None
@@ -559,19 +560,18 @@ function noFiles(name: String): Option[List[Byte]]
   `.binary` names. The errors are the Java version's messages. }
 export function assemble(source: String, files: BinaryFiles := noFiles): Result[List[Segment], String]
     var p := SourceParser(assembler: assembler(), files: files, references: [:], line: [])
-    for line in toLines(source) do
+    for line in source.toLines() do
         inc(var p.lineNumber)
         _ := try parseLine(var p, line)
     for name, line in p.references do
-        if not p.assembler.isDefined(name) then
+        if not isDefined(p.assembler, name) then
             return Err("line {line}: {name} is not defined")
     return assemble(var p.assembler)
 
 function hexBytes(source: String): String
     return case assemble(source) of
         Err(e): e
-        Ok(segments): join(
-            (for s in segments do "{toHex(s.loadAddress)}:{join(for b in s.data do toHex(Integer(b), digits: 2))}"),
+        Ok(segments): (for s in segments do "{s.loadAddress.toHex()}:{(for b in s.data do Integer(b).toHex(digits: 2)).join()}").join(
             separator: " ",
         )
 
@@ -627,7 +627,7 @@ function dataFile(name: String): Option[List[Byte]]
 
 function assembleOne(source: String): List[Integer]
     let segments := assemble(source, files: dataFile).value()
-    assert length(segments) = 1
+    assert segments.length() = 1
     return for b in segments[0].data do Integer(b)
 
 function errorOf(source: String): String
@@ -790,7 +790,7 @@ test "every opcode"
             AbsoluteY: "$1234, y"
             Relative: "here"
             Indirect: "($1234)"
-        let source := "*=$1000\nhere:\t{toLowerCase(OpcodeName[opcode])} {operand}"
+        let source := "*=$1000\nhere:\t{OpcodeName[opcode].toLowerCase()} {operand}"
         assert assembleOne(source)[0] = canonical(opcode)
 
 test "data directives, ported"
@@ -884,7 +884,7 @@ test "segments and virtual blocks"
                 .word   after
         """
     let segments := assemble(source).value()
-    assert length(segments) = 2
+    assert segments.length() = 2
     assert segments[0].loadAddress = $1000 and segments[0].data = [$A5, $57, $8D, $20, $D0]
     assert segments[1].loadAddress = $2000 and segments[1].data = [1, $01, $20]
 

@@ -43,10 +43,10 @@ const
     MissingRun = "Start the file with a 'deflower <file>' line."
 
 function isIncluded(s: Source): Boolean
-    return length(s.chain) > 1
+    return s.chain.length() > 1
 
 procedure lineError(var s: Source, line: Integer, message: String)
-    add(var s.errors, "line {line}: {message}")
+    s.errors.add("line {line}: {message}")
 
 { The comment lines read since the last line that took them. }
 function takeComments(var s: Source): List[String]
@@ -55,17 +55,17 @@ function takeComments(var s: Source): List[String]
     return comments
 
 procedure addAnnotation(var r: FloReader, annotation: Annotation)
-    add(var r.runs[length(r.runs) - 1].annotations, annotation)
+    r.runs[r.runs.length() - 1].annotations.add(annotation)
 
 { The origin of the line the source adds next. }
 function origin(r: FloReader, s: Source): Origin
-    if s.isIncluded() then
-        return includedOrigin(length(r.runs[length(r.runs) - 1].annotations))
+    if isIncluded(s) then
+        return includedOrigin(r.runs[r.runs.length() - 1].annotations.length())
     return OwnOrigin
 
 { The .asm file a run of this file writes. }
 export function outputFileNameFor(fileName: String): String
-    return "{stem(path(fileName))}.asm"
+    return "{path(fileName).stem()}.asm"
 
 { A block ends inside the run it opened in. }
 procedure closeRun(var s: Source)
@@ -74,7 +74,7 @@ procedure closeRun(var s: Source)
     s.block := None
 
 procedure startRun(var r: FloReader, var s: Source, line: Integer, image: ImageFile)
-    if s.isIncluded() then
+    if isIncluded(s) then
         lineError(var s, line, "an included file can't start a run")
         return
     closeRun(var s)
@@ -82,8 +82,8 @@ procedure startRun(var r: FloReader, var s: Source, line: Integer, image: ImageF
     if problem <> "" then
         lineError(var s, line, problem)
     let output := outputFileNameFor(image.name)
-    if get(r.outputLines, output) is Some(first) then
-        let file := name(path(image.name))
+    if r.outputLines.get(output) is Some(first) then
+        let file := path(image.name).name()
         lineError(
             var s,
             line,
@@ -92,62 +92,64 @@ procedure startRun(var r: FloReader, var s: Source, line: Integer, image: ImageF
     else
         r.outputLines[output] := line
     s.comments := []
-    add(var r.runs, DeflowerRun(image: image, loads: [], annotations: []))
+    r.runs.add(DeflowerRun(image: image, loads: [], annotations: []))
 
 procedure loadFile(var r: FloReader, var s: Source, line: Integer, image: ImageFile)
     let problem := imageProblem(image, onTop: true)
-    if s.isIncluded() then
+    if isIncluded(s) then
         lineError(var s, line, "an included file can't load a file")
     else if s.block is Some(_) then
         lineError(var s, line, "can't load inside a block")
     else if problem <> "" then
         lineError(var s, line, problem)
     else
-        add(var r.runs[length(r.runs) - 1].loads, image)
+        r.runs[r.runs.length() - 1].loads.add(image)
     { A comment above a load line is about the load. }
     s.comments := []
 
 { Reads the included file's lines into the current run: one next to the file being read,
   else a built-in one. }
-function includeFile(
+procedure includeFile(
     var r: FloReader,
     var s: Source,
     line: Integer,
     name: String,
-): Result[Done, String]
+): Err[String]
     if s.block is Some(_) then
         lineError(var s, line, "can't include inside a block")
-        return Ok(Done)
+        return
     { A comment above an include line is about the include. }
     s.comments := []
     { A path is relative to the including file, unless absolute. Only a plain name can be a
       built-in file. }
     var local: Option[Path] := None
-    if isAbsolute(path(name)) then
+    if path(name).isAbsolute() then
         local := Some(path(name))
     else if s.path is Some(own) then
-        local := Some(resolve(parent(own), name))
+        local := Some(own.parent().resolve(name))
     var onDisk := false
     if local is Some(file) then
-        onDisk := isFile(file)
-    let key := if onDisk then toString(normalize(local.value())) else name
+        onDisk := file.isFile()
+    let key := if onDisk then local.value().normalize().toString() else name
     if key in s.keys then
-        let chain := join(s.chain, separator: " -> ")
+        let chain := s.chain.join(separator: " -> ")
         lineError(var s, line, "include cycle: {chain} -> {name}")
-        return Ok(Done)
+        return
     var source := Source(name: name, chain: concat(s.chain, [name]), keys: concat(s.keys, [key]))
     if onDisk and local is Some(file) then
         if not (file in r.readFiles) then
-            add(var r.readFiles, file)
+            r.readFiles.add(file)
         source.path := Some(file)
         case readText(file) of
-            Ok(text): return collectLines(var r, source, text)
+            Ok(text):
+                try collectLines(var r, source, text)
+                return
             Err(e): lineError(var s, line, "can't read {name}: {e}")
-    else if get(BuiltInFiles, name) is Some(text) then
-        return collectLines(var r, source, text)
+    else if BuiltInFiles.get(name) is Some(text) then
+        try collectLines(var r, source, text)
+        return
     else
         lineError(var s, line, "no file {name} to include")
-    return Ok(Done)
 
 { What is wrong with the size for this type, or "". }
 function sizeProblem(spec: TypeSpec): String
@@ -164,10 +166,10 @@ function sizeProblem(spec: TypeSpec): String
 { What is wrong with the line's export, or "". }
 function exportProblem(r: FloReader, s: Source, a: AnnotationLine, virtual: Boolean): String
     let file := a.exportFile
-    let named := endsWith(file, suffix: ".bin") or endsWith(file, suffix: ".prg")
-    if s.isIncluded() then
+    let named := file.endsWith(suffix: ".bin") or file.endsWith(suffix: ".prg")
+    if isIncluded(s) then
         return "an included file can't export"
-    if not named or byteLength(file) = 4 then
+    if not named or file.byteLength() = 4 then
         return "export {file} needs a file name ending in .bin or .prg"
     if a.spec is Some(spec) and spec.code then
         return "code can't be exported"
@@ -175,7 +177,7 @@ function exportProblem(r: FloReader, s: Source, a: AnnotationLine, virtual: Bool
         return "a virtual area can't be exported"
     if a.spec is None and a.addressEnd = -1 then
         return "export needs a type or a range"
-    if get(r.exportLines, file) is Some(first) then
+    if r.exportLines.get(file) is Some(first) then
         return "{file} is already exported on line {first}"
     return ""
 
@@ -190,8 +192,7 @@ function routineParameters(raw: List[RawParameter]): Result[List[Parameter], Str
             return Err(problem)
         if p.spec.size.amount <= 0 then
             return Err("zero-size parameter")
-        add(
-            var parameters,
+        parameters.add(
             Parameter(
                 dataType: p.spec.dataType,
                 amount: p.spec.size.amount,
@@ -208,7 +209,7 @@ function hasMore(a: AnnotationLine): Boolean
 
 { A block's opening line only gives the base address and `virtual` for the lines inside. A comment above
   it goes onto the base address. }
-function openBlock(
+procedure openBlock(
     var r: FloReader,
     var s: Source,
     a: AnnotationLine,
@@ -216,28 +217,27 @@ function openBlock(
     line: Integer,
     virtual: Boolean,
     comment: List[String],
-): Result[Done, String]
+): Err[String]
     if s.block is Some(open) then
         return Err("blocks can't be nested (the open one starts at line {open.line})")
-    if a.hasMore() or a.banked or a.refers or a.name <> "" then
+    if hasMore(a) or a.banked or a.refers or a.name <> "" then
         return Err("a block's opening line takes only an address and 'virtual'")
     s.block := Some(Block(base: base, virtual: virtual, line: line))
-    if length(comment) > 0 then
-        addAnnotation(var r, Annotation(address: base, comment: comment, origin: r.origin(s)))
-    return Ok(Done)
+    if comment.length() > 0 then
+        addAnnotation(var r, Annotation(address: base, comment: comment, origin: origin(r, s)))
 
 { Turns a line into an annotation of the current run. `Err` says what is wrong with it. }
-function annotationLine(
+procedure annotationLine(
     var r: FloReader,
     var s: Source,
     a: AnnotationLine,
     line: Integer,
     trailing: String,
-): Result[Done, String]
+): Err[String]
     { A comment above the line, then the one after it. }
     var comment := takeComments(var s)
     if trailing <> "" then
-        add(var comment, trailing)
+        comment.add(trailing)
     var address := a.address
     var addressEnd := a.addressEnd
     var virtual := a.virtual
@@ -249,7 +249,8 @@ function annotationLine(
         if address > $FFFF or addressEnd > $10000 then
             return Err("the block's base plus this offset runs past $ffff")
     if a.opensBlock then
-        return openBlock(var r, var s, a, address, line: line, virtual: virtual, comment: comment)
+        try openBlock(var r, var s, a, address, line: line, virtual: virtual, comment: comment)
+        return
     if a.exportFile <> "" then
         let problem := exportProblem(r, s, a, virtual)
         if problem <> "" then
@@ -259,7 +260,7 @@ function annotationLine(
     let problem := sizeProblem(spec)
     if problem <> "" then
         return Err(problem)
-    let onlyLabel := not a.hasMore() and not a.virtual and a.name <> ""
+    let onlyLabel := not hasMore(a) and not a.virtual and a.name <> ""
     if a.banked and not onlyLabel then
         return Err("a banked line takes only an address and a label")
     if a.refers and (a.banked or not onlyLabel) then
@@ -286,20 +287,19 @@ function annotationLine(
             lengthByte: spec.size.lengthByte,
             name: a.name,
             comment: comment,
-            origin: r.origin(s),
+            origin: origin(r, s),
             exportFile: a.exportFile,
             routine: routine,
             banked: a.banked,
             refers: a.refers,
         ),
     )
-    return Ok(Done)
 
 function failedToParse(s: Source, problems: List[String]): String
-    return "Failed to parse {s.name}:\n{join(problems, separator: "\n")}"
+    return "Failed to parse {s.name}:\n{problems.join(separator: "\n")}"
 
 { Reads the lines of one file. Fails on a syntax error or another mistake in it. }
-function collectLines(var r: FloReader, s: Source, text: String): Result[Done, String]
+procedure collectLines(var r: FloReader, s: Source, text: String): Err[String]
     case parseFlo(text) of
         Err(problems):
             return Err(failedToParse(s, problems))
@@ -307,16 +307,15 @@ function collectLines(var r: FloReader, s: Source, text: String): Result[Done, S
             for statement in statements do
                 _ := try collect(var r, var s, statement)
     closeRun(var s)
-    if length(s.errors) > 0 then
+    if s.errors.length() > 0 then
         return Err(failedToParse(s, s.errors))
-    return Ok(Done)
 
-function collect(var r: FloReader, var s: Source, statement: Statement): Result[Done, String]
+procedure collect(var r: FloReader, var s: Source, statement: Statement): Err[String]
     let line := statement.line
-    let started := length(r.runs) > 0
+    let started := r.runs.length() > 0
     case statement.content of
         CommentLine(c):
-            add(var s.comments, c.text)
+            s.comments.add(c.text)
         DeflowerLine(d):
             startRun(var r, var s, line, d.image)
         LoadLine(l):
@@ -326,7 +325,8 @@ function collect(var r: FloReader, var s: Source, statement: Statement): Result[
         IncludeLine(i):
             if not started then
                 return Err(MissingRun)
-            return includeFile(var r, var s, line, i.file)
+            try includeFile(var r, var s, line, i.file)
+            return
         AnnotationLine(a):
             if not started then
                 return Err(MissingRun)
@@ -336,19 +336,18 @@ function collect(var r: FloReader, var s: Source, statement: Statement): Result[
             if s.block is None then
                 lineError(var s, line, "'}' without an open block")
             s.block := None
-    return Ok(Done)
 
 { The runs of the .flo file at `path`. Adds the paths of the files it includes from disk to
   `files`, even when it fails. }
 export function readFlo(path: Path, var files: List[Path]): Result[List[DeflowerRun], String]
     var r := FloReader()
     let text := try readText(path)
-    let name := name(path)
-    let key := toString(normalize(path))
+    let name := path.name()
+    let key := path.normalize().toString()
     let result := collectLines(var r, Source(name: name, path: Some(path), chain: [name], keys: [key]), text)
     for file in r.readFiles do
         if not (file in files) then
-            add(var files, file)
+            files.add(file)
     _ := try result
     return Ok(r.runs)
 
@@ -356,11 +355,11 @@ export function readFlo(path: Path, var files: List[Path]): Result[List[Deflower
 export function readImageText(text: String): Result[ImageFile, String]
     case parseFlo("deflower {text}\n") of
         Ok(statements):
-            if length(statements) = 1 and statements[0].content is DeflowerLine(d) then
+            if statements.length() = 1 and statements[0].content is DeflowerLine(d) then
                 return Ok(d.image)
             return Err("Bad options for {text}: ")
         Err(problems):
-            let list := join(problems, separator: "; ")
+            let list := problems.join(separator: "; ")
             return Err(
-                "Bad options for {text}: {replace(list, target: "line 1: ", replacement: "")}",
+                "Bad options for {text}: {list.replace(target: "line 1: ", replacement: "")}",
             )

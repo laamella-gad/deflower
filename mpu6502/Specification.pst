@@ -406,11 +406,10 @@ function instructionList(): List[Instruction]
             if abbreviation <> "" then
                 name := "{name}_{abbreviation}"
             if row.illegal then
-                name := "{name}_{toHex(nr, digits: 2)}"
+                name := "{name}_{nr.toHex(digits: 2)}"
             let opcode := opcodeNamed(row.name)
             let effects := semantics(opcode, mode: row.mode)
-            add(
-                var list,
+            list.add(
                 Instruction(
                     nr: nr,
                     name: name,
@@ -603,8 +602,8 @@ export function find(opcode: Opcode): Map[AddressingMode, Instruction]
   addressing mode, illegal, cycles and special cycles, or "-" where there is none. }
 test "every opcode decodes like the Java table"
     var count := 0
-    for line in toLines(readAll(open(path("opcodes.txt")).value()).value()) do
-        let f := for part in split(line, separator: " ") do if part <> "" then part
+    for line in open(path("opcodes.txt")).value().readAll().value().toLines() do
+        let f := for part in line.split(separator: " ") do if part <> "" then part
         let nr := parseInteger(f[0], base: 16).value()
         assert OpcodeName[nr] = f[1]
         assert "{AddressingModes[nr]}" = f[2]
@@ -622,9 +621,9 @@ test "every opcode decodes like the Java table"
     assert count = 256
 
 test "total bytes"
-    assert AddressingMode.None.totalBytes() = 1
-    assert AddressingMode.Relative.totalBytes() = 2
-    assert AddressingMode.Indirect.totalBytes() = 3
+    assert totalBytes(AddressingMode.None) = 1
+    assert totalBytes(AddressingMode.Relative) = 2
+    assert totalBytes(AddressingMode.Indirect) = 3
 
 test "operand syntax"
     assert operandSyntax(AddressingMode.IndY, byteOperand: "$fb", wordOperand: "") = "($fb), y"
@@ -649,4 +648,4 @@ test "semantics"
 test "find"
     assert find(Opcode.LDA, AddressingMode.Immediate).value().nr = $A9
     assert find(Opcode.JMP, AddressingMode.Immediate) is None
-    assert length(find(Opcode.JMP)) = 2
+    assert find(Opcode.JMP).length() = 2

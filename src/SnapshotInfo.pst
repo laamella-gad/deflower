@@ -52,16 +52,16 @@ export function text(b: Banking): String
 { The status register as NV-BDIZC, a set flag in capitals. }
 function flags(status: Integer): String
     let names := ["n", "v", "-", "b", "d", "i", "z", "c"]
-    return join((
+    return (
         for i := 0 to 7
         do if names[i] <> "-"
-        and (status and 1 shl (7 - i)) <> 0 then toUpperCase(names[i]) else names[i]
-    ))
+        and (status and 1 shl (7 - i)) <> 0 then names[i].toUpperCase() else names[i]
+    ).join()
 
 function ciaLine(name: String, cia: Cia): String
-    let on := (for i := 0 to length(CiaSources) - 1 do if (cia.interruptMask and 1 shl i) <> 0 then CiaSources[i])
+    let on := (for i := 0 to CiaSources.length() - 1 do if (cia.interruptMask and 1 shl i) <> 0 then CiaSources[i])
     let kind := if name = "CIA1" then "IRQ" else "NMI"
-    let sources := if length(on) = 0 then "none" else join(on, separator: ", ")
+    let sources := if on.length() = 0 then "none" else on.join(separator: ", ")
     let portA := "port A {asHexByte(cia.portA)} (direction {asHexByte(cia.directionA)})"
     let portB := "port B {asHexByte(cia.portB)} (direction {asHexByte(cia.directionB)})"
     return "{name}: {portA}, {portB}, {kind} sources: {sources}"
@@ -72,31 +72,30 @@ export function info(path: Path): Result[List[String], String]
     let snapshot := try readSnapshot(path)
     var lines: List[String] := []
     let vice := if snapshot.viceVersion = "" then "VICE version unknown" else "VICE {snapshot.viceVersion}"
-    add(
-        var lines,
-        "{name(path)}: VICE snapshot of a {snapshot.machine}, format {snapshot.major}.{snapshot.minor}, {vice}",
+    lines.add(
+        "{path.name()}: VICE snapshot of a {snapshot.machine}, format {snapshot.major}.{snapshot.minor}, {vice}",
     )
     var read: List[String] := []
     var unread: List[String] := []
     for module in snapshot.modules do
         let text := "{module.name} {module.major}.{module.minor}"
         if module.content is Unread(_) then
-            add(var unread, text)
+            unread.add(text)
         else
-            add(var read, text)
-    if snapshot.cpu() is Some(c) then
+            read.add(text)
+    if cpu(snapshot) is Some(c) then
         let registers := "A {asHexByte(c.a)} X {asHexByte(c.x)} Y {asHexByte(c.y)} SP {asHexByte(c.sp)}"
-        add(var lines, "CPU: PC {asHexWord(c.pc)} {registers} P {asHexByte(c.status)} {flags(c.status)}")
+        lines.add("CPU: PC {asHexWord(c.pc)} {registers} P {asHexByte(c.status)} {flags(c.status)}")
     else
-        add(var lines, "CPU: unknown, {snapshot.unreadReason(cpuModules())}")
+        lines.add("CPU: unknown, {unreadReason(snapshot, cpuModules())}")
     for module in snapshot.modules do
         if module.content is C64Memory(m) then
             let port := "$00 = {asHexByte(m.cpuDirection)}, $01 = {asHexByte(m.cpuData)}"
             let cartridge := "EXROM {m.exrom}, GAME {m.game}"
-            add(var lines, "memory: {port}: {text(banking(m.cpuData, m.cpuDirection))}; {cartridge}")
+            lines.add("memory: {port}: {text(banking(m.cpuData, m.cpuDirection))}; {cartridge}")
             break
-    let cia2 := snapshot.cia("CIA2")
-    if snapshot.vic() is Some(vic) then
+    let cia2 := cia(snapshot, "CIA2")
+    if vic(snapshot) is Some(vic) then
         let r := vic.registers
         var line := "VIC: "
         var bank := 0
@@ -108,17 +107,16 @@ export function info(path: Path): Result[List[String], String]
         line := "{line}, border {colourName(r[$20])}, background {colourName(r[$21])}, sprites on: {sprites(r[$15])}"
         let sources := interruptSources(r[$1A])
         let raster := "raster at line ${hexDigits(rasterLine(r), digits: 3)}"
-        let interrupts := (if length(sources) = 0 then "none" else replace(
-            join(sources, separator: ", "),
+        let interrupts := (if sources.length() = 0 then "none" else sources.join(separator: ", ").replace(
             target: "raster",
             replacement: raster,
         ))
-        add(var lines, "{line}, interrupts: {interrupts}")
+        lines.add("{line}, interrupts: {interrupts}")
     else
-        add(var lines, "VIC: unknown, {snapshot.unreadReason(vicModules())}")
+        lines.add("VIC: unknown, {unreadReason(snapshot, vicModules())}")
     for name in ["CIA1", "CIA2"] do
-        if snapshot.cia(name) is Some(c) then
-            add(var lines, ciaLine(name, c))
-    add(var lines, "read: {join(read, separator: ", ")}")
-    add(var lines, "not read: {if length(unread) = 0 then "none" else join(unread, separator: ", ")}")
+        if cia(snapshot, name) is Some(c) then
+            lines.add(ciaLine(name, c))
+    lines.add("read: {read.join(separator: ", ")}")
+    lines.add("not read: {if unread.length() = 0 then "none" else unread.join(separator: ", ")}")
     return Ok(lines)

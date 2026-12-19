@@ -50,18 +50,18 @@ function referrerAddress(subject: Subject, area: Area): Integer
             return area.address
         var previous: Option[Area] := None
         if area.address > 0 then
-            previous := subject.peek(area.address - 1)
-        if get(subject.facts.callsByReturnAddress, area.address) is Some(call) then
-            previous := subject.peek(call)
+            previous := peek(subject, area.address - 1)
+        if subject.facts.callsByReturnAddress.get(area.address) is Some(call) then
+            previous := peek(subject, call)
         if previous is None and area.address > 0 then
             { Past the untraced bytes after a branch that is always taken, as past the
               instruction they would have been. }
             var address := area.address - 1
-            while address > 0 and subject.peek(address) is None do
+            while address > 0 and peek(subject, address) is None do
                 dec(var address)
-            if subject.peek(address) is Some(before) and before.isInstruction() and before.alwaysTaken then
+            if peek(subject, address) is Some(before) and isInstruction(before) and before.alwaysTaken then
                 previous := Some(before)
-        if not previous.isInstruction() then
+        if not isInstruction(previous) then
             return -1
         area := previous.value()
     return -1
@@ -69,7 +69,7 @@ function referrerAddress(subject: Subject, area: Area): Integer
 { The routine label of the code the instruction is in, or the instruction's address. }
 export function referrerName(subject: Subject, area: Area): String
     let address := referrerAddress(subject, area)
-    return if address <> -1 then subject.labelName(address) else asHexWord(area.address)
+    return if address <> -1 then labelName(subject, address) else asHexWord(area.address)
 
 procedure addName(var references: Map[Integer, Referrers], address: Integer, kind: ReferenceKind, name: String)
     if not (address in references) then
@@ -77,22 +77,22 @@ procedure addName(var references: Map[Integer, Referrers], address: Integer, kin
     if not (kind in references[address]) then
         references[address][kind] := []
     if not (name in references[address][kind]) then
-        add(var references[address][kind], name)
+        references[address][kind].add(name)
 
 procedure addHighByte(var references: CrossReferences, subject: Subject, pointer: Integer)
-    let labelAddress := subject.labelAddress(pointerHighByte(pointer))
+    let labelAddress := labelAddress(subject, pointerHighByte(pointer))
     if labelAddress = -1 then
         return
-    let name := subject.labelName(pointer)
+    let name := labelName(subject, pointer)
     let line := "high byte of the pointer at {if name <> "" then name else asHexWord(pointer)}"
     if not (labelAddress in references.highBytes) then
         references.highBytes[labelAddress] := []
     if not (line in references.highBytes[labelAddress]) then
-        add(var references.highBytes[labelAddress], line)
+        references.highBytes[labelAddress].add(line)
 
 procedure addReference(var references: CrossReferences, subject: Subject, area: Area)
-    let operand := subject.resolveOperand(area)
-    let instruction := area.instruction()
+    let operand := resolveOperand(subject, area)
+    let instruction := instruction(area)
     var target := operand.target
     case operand.kind of
         Refers:
@@ -108,38 +108,38 @@ procedure addReference(var references: CrossReferences, subject: Subject, area: 
     if instruction.addressingMode = AddressingMode.Indirect and pointerHighByte(target) <> target + 1 then
         addHighByte(var references, subject, target)
     let referrerAddress := referrerAddress(subject, area)
-    let referrer := if referrerAddress <> -1 then subject.labelName(referrerAddress) else asHexWord(area.address)
+    let referrer := if referrerAddress <> -1 then labelName(subject, referrerAddress) else asHexWord(area.address)
     var toBanked := operand.kind = OperandKind.Banked
     if operand.kind = OperandKind.Refers and subject.memory[target].banked is Some(banked) then
         toBanked := banked.name = operand.name
     if toBanked then
         addName(var references.banked, target, kind(instruction), referrer)
         return
-    let labelAddress := subject.labelAddress(target)
+    let labelAddress := labelAddress(subject, target)
     if labelAddress <> -1 and labelAddress <> referrerAddress then
         addName(var references.labels, labelAddress, kind(instruction), referrer)
 
 export function crossReferences(subject: Subject): CrossReferences
     var references := CrossReferences()
     for address := 0 to MemorySize - 1 do
-        if subject.instructionAt(address) is Some(area) then
+        if instructionAt(subject, address) is Some(area) then
             addReference(var references, subject, area)
     return references
 
 { One line per kind. }
 function referenceLines(references: Map[Integer, Referrers], address: Integer): List[String]
-    let referrers := getOr(references, address, default: [:])
+    let referrers := references.getOr(address, default: [:])
     return (
         for kind in ReferenceKind
-        do if kind in referrers then "{kindText(kind)}: {join(referrers[kind], separator: ", ")}"
+        do if kind in referrers then "{kindText(kind)}: {referrers[kind].join(separator: ", ")}"
     )
 
 { The comment lines for the label at the address: the pointers whose high byte it is, then one
   line per kind. }
 export function labelLines(references: CrossReferences, address: Integer): List[String]
-    var lines := getOr(references.highBytes, address, default: [])
+    var lines := references.highBytes.getOr(address, default: [])
     for line in referenceLines(references.labels, address) do
-        add(var lines, line)
+        lines.add(line)
     return lines
 
 { The comment lines for the banked name at the address. }

@@ -12,25 +12,25 @@ uses FloLines, Hex, Images, Strings, Subjects, Warnings
 function exportRegion(var subject: Subject, fileName: String, start, finish: Integer): Option[ExportRegion]
     let what := "Exported {fileName} at {asHexWord(start)}"
     if finish > MemorySize then
-        add(var subject.diagnostics.errors, "{what} runs past $ffff")
+        subject.diagnostics.errors.add("{what} runs past $ffff")
         return None
     for address := start to finish - 1 do
         if not subject.image.loaded[address] then
-            add(var subject.diagnostics.errors, "{what} holds memory the image doesn't load, at {asHexWord(address)}")
+            subject.diagnostics.errors.add("{what} holds memory the image doesn't load, at {asHexWord(address)}")
             return None
     let region := ExportRegion(fileName: fileName, start: start, finish: finish)
-    add(var subject.exports, region)
+    subject.exports.add(region)
     return Some(region)
 
 { Whether a line of `origin` wins over the area: only data areas come from lines. }
 function winsArea(origin: Origin, area: Option[Area]): Boolean
     if area is Some(a) then
-        return a.isData() and origin.wins(a.origin)
+        return isData(a) and wins(origin, a.origin)
     return true
 
 function winsLabel(origin: Origin, label: Option[Label]): Boolean
     if label is Some(l) then
-        return origin.wins(l.origin)
+        return wins(origin, l.origin)
     return true
 
 { Whether an area a line of `origin` doesn't win over covers part of the memory from `start`
@@ -53,7 +53,7 @@ function losesInside(subject: Subject, origin: Origin, address: Integer): Boolea
   the other way round: they name the same routine, so only the other one stays. }
 function givesWay(origin: Origin, name: String, other: Option[Label]): Boolean
     if other is Some(o) then
-        return not origin.isOwn() and o.name = name
+        return not isOwn(origin) and o.name = name
     return false
 
 { The exclusive end of the memory a data line covers, or -1 when it can't be worked out;
@@ -64,15 +64,16 @@ function dataEnd(subject: Subject, annotation: Annotation): Integer
         return min(annotation.addressEnd, MemorySize)
     var amount := annotation.amount
     if annotation.terminator <> -1 then
-        let counted := subject.image.countUntil(
+        let counted := countUntil(
+            subject.image,
             annotation.address,
             elementSize: size,
             terminator: annotation.terminator,
         )
-        amount := getOr(counted, default: -1)
+        amount := counted.getOr(default: -1)
     else if annotation.lengthByte then
-        let loaded := subject.image.isLoaded(annotation.address)
-        amount := if loaded then 1 + subject.image.byteAt(annotation.address) else -1
+        let loaded := isLoaded(subject.image, annotation.address)
+        amount := if loaded then 1 + byteAt(subject.image, annotation.address) else -1
     return if amount <= 0 then -1 else min(annotation.address + amount * size, MemorySize)
 
 { Keeps the elements of an included array that lie outside `start` to `finish` (exclusive),
@@ -96,23 +97,23 @@ procedure unnameIncludedArrays(var subject: Subject, origin: Origin, start, fini
     var a := start
     while a < finish do
         let found := subject.memory[a].area
-        if not found.isIncludedData() or not origin.wins(found.value().origin) then
+        if not isIncludedData(found) or not wins(origin, found.value().origin) then
             inc(var a)
             continue
         let existing := found.value()
-        let arrayStart := existing.arrayStart()
+        let arrayStart := arrayStart(existing)
         let name := existing.arrayLabel
         var elements: List[Area] := []
         var b := arrayStart
         while b < MemorySize do
             let here := subject.memory[b].area
-            if not here.isIncludedData() then
+            if not isIncludedData(here) then
                 break
             let area := here.value()
-            if area.arrayLabel <> name or area.arrayStart() <> arrayStart then
+            if area.arrayLabel <> name or Subjects::arrayStart(area) <> arrayStart then
                 break
             if area.address = b then
-                add(var elements, area)
+                elements.add(area)
             inc(var b)
         for element in elements do
             if element.address < finish and element.address + element.size > start then
@@ -120,9 +121,9 @@ procedure unnameIncludedArrays(var subject: Subject, origin: Origin, start, fini
                     subject.memory[c].area := None
         keepNameless(var subject, elements, start, finish)
         if subject.memory[arrayStart].label is Some(label) then
-            if name <> "" and not label.origin.isOwn() and label.name = name then
+            if name <> "" and not isOwn(label.origin) and label.name = name then
                 subject.memory[arrayStart].label := None
-                if not subject.memory[arrayStart].commentOrigin.isOwn() then
+                if not isOwn(subject.memory[arrayStart].commentOrigin) then
                     subject.memory[arrayStart].comment := []
                     subject.memory[arrayStart].commentOrigin := OwnOrigin
         a := max(a + 1, b)
@@ -132,7 +133,7 @@ procedure unnameIncludedArrays(var subject: Subject, origin: Origin, start, fini
   (`settleAnnotations`), and to a later included one. }
 procedure annotateBanked(var subject: Subject, annotation: Annotation)
     let address := annotation.address
-    if subject.memory[address].banked is Some(banked) and not annotation.origin.wins(banked.origin) then
+    if subject.memory[address].banked is Some(banked) and not wins(annotation.origin, banked.origin) then
         return
     subject.memory[address].banked := Some(label(annotation.name, annotation.origin))
     subject.memory[address].bankedComment := annotation.comment
@@ -148,7 +149,7 @@ procedure annotateBanked(var subject: Subject, annotation: Annotation)
 export procedure annotate(var subject: Subject, annotation: Annotation)
     let address := annotation.address
     if address >= MemorySize then
-        add(var subject.diagnostics.errors, "Address {asHexWord(address)} is past $ffff")
+        subject.diagnostics.errors.add("Address {asHexWord(address)} is past $ffff")
         return
     let origin := annotation.origin
     if annotation.banked then
@@ -158,7 +159,7 @@ export procedure annotate(var subject: Subject, annotation: Annotation)
         { The including file's own lines come first. }
         if not (address in subject.refersNames) then
             subject.refersNames[address] := annotation.name
-        if length(subject.memory[address].comment) = 0 then
+        if subject.memory[address].comment.length() = 0 then
             subject.memory[address].comment := annotation.comment
             subject.memory[address].commentOrigin := origin
         return
@@ -180,19 +181,19 @@ export procedure annotate(var subject: Subject, annotation: Annotation)
     )
     let replacesLabel := annotation.name <> "" and not nameless and not losesName
     if replacesLabel then
-        if location.label is Some(old) and not old.origin.isOwn() and not location.commentOrigin.isOwn() then
+        if location.label is Some(old) and not isOwn(old.origin) and not isOwn(location.commentOrigin) then
             { The earlier included comment described the label this one replaces. }
             subject.memory[address].comment := []
             subject.memory[address].commentOrigin := OwnOrigin
         subject.memory[address].label := Some(label(annotation.name, origin))
     let current := subject.memory[address]
-    let commentWins := length(current.comment) = 0 or origin.wins(current.commentOrigin)
-    if length(annotation.comment) > 0 and not losesName and not nameless and commentWins then
+    let commentWins := current.comment.length() = 0 or wins(origin, current.commentOrigin)
+    if annotation.comment.length() > 0 and not losesName and not nameless and commentWins then
         { Two own lines on one address, like a block's opening line and its first line, keep
           both comments. }
-        if origin.isOwn() and length(current.comment) > 0 and current.commentOrigin.isOwn() then
+        if isOwn(origin) and current.comment.length() > 0 and isOwn(current.commentOrigin) then
             for line in annotation.comment do
-                add(var subject.memory[address].comment, line)
+                subject.memory[address].comment.add(line)
         else
             subject.memory[address].comment := annotation.comment
         subject.memory[address].commentOrigin := origin
@@ -200,7 +201,7 @@ export procedure annotate(var subject: Subject, annotation: Annotation)
         { No type and no size: just a label or comment for an address, which can sit inside an
           area another line declared, like a high score on the screen. }
         if annotation.virtual then
-            add(var subject.diagnostics.errors, "Virtual address {asHexWord(address)} needs a type or a range")
+            subject.diagnostics.errors.add("Virtual address {asHexWord(address)} needs a type or a range")
         return
     if annotation.code then
         annotateCode(var subject, annotation, replacesLabel)
@@ -217,9 +218,9 @@ procedure annotateCode(var subject: Subject, annotation: Annotation, replacesLab
     { A code line on a data line it doesn't win over loses, as an overlapped data line does,
       and isn't traced. }
     let area := subject.memory[address].area
-    if winsArea(origin, area) or area.isPlaceholder() then
-        add(var subject.codeEntries, CodeEntry(address: address, source: -1, fallsThrough: false, origin: origin))
-    add(var subject.codeLines, address)
+    if winsArea(origin, area) or isPlaceholder(area) then
+        subject.codeEntries.add(CodeEntry(address: address, source: -1, fallsThrough: false, origin: origin))
+    subject.codeLines.add(address)
     if annotation.routine is Some(routine) and not (address in subject.routines) then
         { The included lines come last, so they don't replace what the including file
           says. }
@@ -231,37 +232,34 @@ function elementCount(var subject: Subject, annotation: Annotation): Option[Inte
     let address := annotation.address
     let size := sizeInBytes(annotation.dataType)
     let typeName := name(annotation.dataType)
-    let own := annotation.origin.isOwn()
+    let own := isOwn(annotation.origin)
     if annotation.addressEnd <> -1 then
         return Some((annotation.addressEnd - address) div size)
     if annotation.terminator <> -1 then
-        let counted := subject.image.countUntil(address, elementSize: size, terminator: annotation.terminator)
+        let counted := countUntil(subject.image, address, elementSize: size, terminator: annotation.terminator)
         if counted is Some(count) then
             return Some(count)
         { An included line describes a binary this run may not load, like an engine's names in
           an overlay's run, so there it only names the address. }
         if own then
             let terminator := hexDigits(annotation.terminator, digits: 2)
-            add(
-                var subject.diagnostics.errors,
+            subject.diagnostics.errors.add(
                 "No {typeName} ending in ${terminator} at {asHexWord(address)} before memory the image doesn't load",
             )
         return None
     if annotation.lengthByte then
-        if not subject.image.isLoaded(address) then
+        if not isLoaded(subject.image, address) then
             if own then
-                add(
-                    var subject.diagnostics.errors,
+                subject.diagnostics.errors.add(
                     "No length byte for {typeName} at {asHexWord(address)}: memory the image doesn't load",
                 )
             return None
-        let amount := 1 + subject.image.byteAt(address)
-        let loaded := subject.image.isLoaded(address, size: min(amount * size, MemorySize - address))
+        let amount := 1 + byteAt(subject.image, address)
+        let loaded := isLoaded(subject.image, address, size: min(amount * size, MemorySize - address))
         if not annotation.virtual and not loaded then
             { Its .ptext would print the length of the loaded part. }
             if own then
-                add(
-                    var subject.diagnostics.errors,
+                subject.diagnostics.errors.add(
                     "{typeName}[lengthbyte] at {asHexWord(address)} holds {amount - 1} elements, past memory the image doesn't load",
                 )
             return None
@@ -281,13 +279,13 @@ procedure annotateData(var subject: Subject, annotation: Annotation, nameless: B
     let amount := counted.value()
     if amount <= 0 then
         { An empty array, or a range too short to hold one element, is a mistake. }
-        add(var subject.diagnostics.errors, "Zero-size {name(dataType)} at {asHexWord(address)}")
+        subject.diagnostics.errors.add("Zero-size {name(dataType)} at {asHexWord(address)}")
         return
     let finish := address + amount * size
     let named := if annotation.name = "" then "" else " {annotation.name}"
     if finish > MemorySize then
         let kind := if dataType = DataType.Unknown then "range" else name(dataType)
-        add(var subject.diagnostics.errors, "{kind}{named} at {asHexWord(address)} runs past $ffff")
+        subject.diagnostics.errors.add("{kind}{named} at {asHexWord(address)} runs past $ffff")
         return
     var region: Option[ExportRegion] := None
     if annotation.exportFile <> "" then
@@ -301,11 +299,11 @@ procedure annotateData(var subject: Subject, annotation: Annotation, nameless: B
     let plain := annotation.addressEnd <> -1 and not annotation.sized and (dataType = DataType.Unknown or dataType = DataType.Byte)
     for i := 0 to amount - 1 do
         let start := address + i * size
-        let loaded := subject.image.isLoaded(start, size: size)
+        let loaded := isLoaded(subject.image, start, size: size)
         if not loaded and not annotation.virtual and unloadedStart = -1 then
             unloadedStart := start
         else if loaded and unloadedStart <> -1 then
-            add(var unloaded, "{asHexWord(unloadedStart)}-{asHexWord(start)}")
+            unloaded.add("{asHexWord(unloadedStart)}-{asHexWord(start)}")
             unloadedStart := -1
         if losesTo(subject, origin, start: start, finish: min(start + size, MemorySize)) then
             runIndex := 0
@@ -327,11 +325,11 @@ procedure annotateData(var subject: Subject, annotation: Annotation, nameless: B
         registerArea(var subject, area)
         addReturnAddress(var subject, var entries, area)
     for entry in entries do
-        add(var subject.codeEntries, entry)
+        subject.codeEntries.add(entry)
     if unloadedStart <> -1 then
-        add(var unloaded, "{asHexWord(unloadedStart)}-{asHexWord(finish)}")
-    if length(unloaded) > 0 and origin.isOwn() then
-        let ranges := join(unloaded, separator: ", ")
+        unloaded.add("{asHexWord(unloadedStart)}-{asHexWord(finish)}")
+    if unloaded.length() > 0 and isOwn(origin) then
+        let ranges := unloaded.join(separator: ", ")
         warn(
             var subject.diagnostics,
             address,
@@ -356,18 +354,17 @@ export procedure settleAnnotations(var subject: Subject)
         if entry.source = -1 then
             let location := subject.memory[entry.address]
             if location.area is Some(area) then
-                if entry.origin.isOwn() and area.isIncludedData() and area.virtual and not area.isPlaceholder() then
-                    let range := "{asHexWord(area.arrayStart())}-{asHexWord(subject.endOfArray(area))}"
+                if isOwn(entry.origin) and isIncludedData(area) and area.virtual and not isPlaceholder(area) then
+                    let range := "{asHexWord(arrayStart(area))}-{asHexWord(endOfArray(subject, area))}"
                     warn(
                         var subject.diagnostics,
                         entry.address,
                         "code entry is in the included virtual area {range}, not traced",
                     )
             if location.banked is Some(banked) then
-                if not banked.origin.isOwn() then
+                if not isOwn(banked.origin) then
                     dropBanked(var subject, entry.address)
                 else
-                    add(
-                        var subject.diagnostics.errors,
+                    subject.diagnostics.errors.add(
                         "Banked {banked.name} at {asHexWord(entry.address)} is also a code entry",
                     )

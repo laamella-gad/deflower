@@ -33,7 +33,7 @@ type
         export hints: List[Hint] := []
 
 export procedure warn(var diagnostics: Diagnostics, address: Integer, text: String)
-    add(var diagnostics.warnings, Warning(address: address, text: text))
+    diagnostics.warnings.add(Warning(address: address, text: text))
 
 { A warning about a flow from `address` into memory that isn't code: `into` says what, `flow`
   how it gets there. }
@@ -47,8 +47,7 @@ export procedure warnFlowInto(
     flow: String,
 )
     let flowTarget := FlowTarget(address: target, into: into)
-    add(
-        var diagnostics.warnings,
+    diagnostics.warnings.add(
         Warning(address: address, text: text, target: Some(flowTarget), targetText: targetText, flow: flow),
     )
 
@@ -59,30 +58,30 @@ export function warningLines(warnings: List[Warning]): List[String]
         if warning.target is Some(target) then
             if not (target in groups) then
                 groups[target] := []
-            add(var groups[target], warning)
+            groups[target].add(warning)
     var found: List[Hint] := []
     for warning in warnings do
         var grouped := false
         if warning.target is Some(target) then
-            grouped := length(groups[target]) > 1
+            grouped := groups[target].length() > 1
         if not grouped then
             let text := "warning: {asHexWord(warning.address)}: {warning.text}"
-            add(var found, Hint(address: warning.address, text: text))
+            found.add(Hint(address: warning.address, text: text))
     for target, members in groups do
-        if length(members) > 1 then
-            add(var found, Hint(address: target.address, text: groupLine(target, members)))
-    sort(var found, key: line => line.address)
+        if members.length() > 1 then
+            found.add(Hint(address: target.address, text: groupLine(target, members)))
+    found.sort(key: line => line.address)
     var lines: List[String] := []
     for line in found do
         if not (line.text in lines) then
-            add(var lines, line.text)
+            lines.add(line.text)
     return lines
 
 { One line for several flows into one target, by how they get there. }
 function groupLine(target: FlowTarget, members: List[Warning]): String
     { The text of the flow found first. }
     let targetText := members[0].targetText
-    sort(var members, key: member => member.address)
+    members.sort(key: member => member.address)
     var sites: Map[String, List[String]] := [:]
     var count := 0
     for member in members do
@@ -90,7 +89,7 @@ function groupLine(target: FlowTarget, members: List[Warning]): String
             sites[member.flow] := []
         let site := asHexWord(member.address)
         if not (site in sites[member.flow]) then
-            add(var sites[member.flow], site)
+            sites[member.flow].add(site)
             inc(var count)
-    let flows := for flow, places in sites do "{flow} {join(places, separator: ", ")}"
-    return ("warning: {targetText}: {count} flows go into {target.into}: {join(flows, separator: "; ")}")
+    let flows := for flow, places in sites do "{flow} {places.join(separator: ", ")}"
+    return ("warning: {targetText}: {count} flows go into {target.into}: {flows.join(separator: "; ")}")

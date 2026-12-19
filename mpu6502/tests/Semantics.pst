@@ -32,15 +32,15 @@ type
         state: Integer
 
 function read(var bus: RecordingBus, address: Integer): Integer
-    add(var bus.reads, address)
+    bus.reads.add(address)
     return peek(bus, address)
 
 procedure write(var bus: RecordingBus, address: Integer, value: Integer)
-    add(var bus.writes, address)
+    bus.writes.add(address)
     bus.memory[address] := value
 
 function peek(bus: RecordingBus, address: Integer): Integer
-    if get(bus.memory, address) is Some(value) then
+    if bus.memory.get(address) is Some(value) then
         return value
     return (address * 7919 + bus.seed * 31) and $FF
 
@@ -98,7 +98,7 @@ function run(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Integ
     var written := start.bus.memory
     for address in [Code, Code + 1, Code + 2, Pointer, Pointer + 1] do
         if not (address in start.bus.writes) then
-            remove(var written, address)
+            written.remove(address)
     return Some(State(mpu: start, written: written))
 
 function randomMpu(var random: Random): Mpu6502[RecordingBus]
@@ -193,6 +193,6 @@ test "every instruction does what its semantics say"
                 let seed := next(var random, 255)
                 let problem := check(instruction, start, seed, var random)
                 if problem <> "" then
-                    add(var problems, "{instruction.name}: {problem}")
+                    problems.add("{instruction.name}: {problem}")
                     break
-    assert length(problems) = 0, join(problems, separator: "\n")
+    assert problems.length() = 0, problems.join(separator: "\n")

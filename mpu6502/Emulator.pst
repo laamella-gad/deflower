@@ -26,7 +26,7 @@ function isSet(value, mask: Integer): Boolean
 
 { The byte at the program counter, which then moves past it. }
 function fetch[B: Bus](var mpu: Mpu6502[B]): Integer
-    let value := read(var mpu.bus, mpu.pc)
+    let value := mpu.bus.read(mpu.pc)
     mpu.pc := (mpu.pc + 1) and $FFFF
     return value
 
@@ -38,12 +38,12 @@ procedure skip[B: Bus](var mpu: Mpu6502[B], count: Integer)
     mpu.pc := (mpu.pc + count) and $FFFF
 
 export procedure push[B: Bus](var mpu: Mpu6502[B], data: Integer)
-    write(var mpu.bus, $100 + mpu.sp, value: data)
+    mpu.bus.write($100 + mpu.sp, value: data)
     mpu.sp := (mpu.sp - 1) and $FF
 
 export function pop[B: Bus](var mpu: Mpu6502[B]): Integer
     mpu.sp := (mpu.sp + 1) and $FF
-    return read(var mpu.bus, $100 + mpu.sp)
+    return mpu.bus.read($100 + mpu.sp)
 
 { `base` plus an index register, with a cycle more when that crosses a page and the
   instruction takes one for it. }
@@ -73,19 +73,19 @@ function operandAddress[B: Bus](var mpu: Mpu6502[B], op: Integer): Integer
             return indexed(var mpu, op, base, index: mpu.y)
         IndX:
             let pointer := (fetch(var mpu) + mpu.x) and $FF
-            let lo := read(var mpu.bus, pointer)
-            return lo or (read(var mpu.bus, (pointer + 1) and $FF) shl 8)
+            let lo := mpu.bus.read(pointer)
+            return lo or (mpu.bus.read((pointer + 1) and $FF) shl 8)
         IndY:
             let pointer := fetch(var mpu)
-            let lo := read(var mpu.bus, pointer)
-            let base := lo or (read(var mpu.bus, (pointer + 1) and $FF) shl 8)
+            let lo := mpu.bus.read(pointer)
+            let base := lo or (mpu.bus.read((pointer + 1) and $FF) shl 8)
             return indexed(var mpu, op, base, index: mpu.y)
         else: return mpu.pc
 
 { The value the instruction `op` works on. }
 function operand[B: Bus](var mpu: Mpu6502[B], op: Integer): Integer
     let address := operandAddress(var mpu, op)
-    return read(var mpu.bus, address)
+    return mpu.bus.read(address)
 
 { Sets N and Z for `data`. }
 procedure setFlags[B: Bus](var mpu: Mpu6502[B], data: Integer)
@@ -213,7 +213,7 @@ procedure modify[B: Bus](var mpu: Mpu6502[B], op: Integer)
   instruction `op` does (an illegal one as its legal half), written back and returned. }
 function modified[B: Bus](var mpu: Mpu6502[B], op: Integer): Integer
     let address := operandAddress(var mpu, op)
-    let value := read(var mpu.bus, address)
+    let value := mpu.bus.read(address)
     let result := case InstructionByNr[op].value().opcode of
         ASL, SLO: asl(var mpu, value)
         LSR, SRE: lsr(var mpu, value)
@@ -222,8 +222,8 @@ function modified[B: Bus](var mpu: Mpu6502[B], op: Integer): Integer
         DEC, DCP: decremented(var mpu, value)
         else: incremented(var mpu, value)
     { The 6502 writes the value back unchanged before the result, which an I/O register sees. }
-    write(var mpu.bus, address, value: value)
-    write(var mpu.bus, address, value: result)
+    mpu.bus.write(address, value: value)
+    mpu.bus.write(address, value: result)
     return result
 
 { Runs the illegal instruction `op` when it has a stable result, and says whether it did. XAA,
@@ -252,7 +252,7 @@ function stableIllegal[B: Bus](var mpu: Mpu6502[B], op: Integer): Boolean
             subtractWithBorrow(var mpu, value)
         SAX:
             let address := operandAddress(var mpu, op)
-            write(var mpu.bus, address, value: mpu.a and mpu.x)
+            mpu.bus.write(address, value: mpu.a and mpu.x)
         LAX:
             mpu.a := loaded(var mpu, operand(var mpu, op))
             mpu.x := mpu.a
@@ -387,8 +387,8 @@ export function step[B: Bus](var mpu: Mpu6502[B]): RunState
         $4C: mpu.pc := fetchWord(var mpu)
         $6C:
             let address := fetchWord(var mpu)
-            let lo := read(var mpu.bus, address)
-            let hi := read(var mpu.bus, ((address + 1) and $FF) or (address and $FF00))
+            let lo := mpu.bus.read(address)
+            let hi := mpu.bus.read(((address + 1) and $FF) or (address and $FF00))
             mpu.pc := lo or (hi shl 8)
         { Loads }
         $A9, $A5, $B5, $AD, $BD, $B9, $A1, $B1: mpu.a := loaded(var mpu, operand(var mpu, op))
@@ -397,13 +397,13 @@ export function step[B: Bus](var mpu: Mpu6502[B]): RunState
         { Stores }
         $85, $95, $8D, $9D, $99, $81, $91:
             let address := operandAddress(var mpu, op)
-            write(var mpu.bus, address, value: mpu.a)
+            mpu.bus.write(address, value: mpu.a)
         $86, $96, $8E:
             let address := operandAddress(var mpu, op)
-            write(var mpu.bus, address, value: mpu.x)
+            mpu.bus.write(address, value: mpu.x)
         $84, $94, $8C:
             let address := operandAddress(var mpu, op)
-            write(var mpu.bus, address, value: mpu.y)
+            mpu.bus.write(address, value: mpu.y)
         { Stack }
         $48: push(var mpu, mpu.a)
         $08: push(var mpu, mpu.flags or FlagMask::Break or $20)
@@ -465,7 +465,7 @@ procedure interruptSequence[B: Bus](var mpu: Mpu6502[B], vectorAddress: Integer,
 { A processor with `code` at $0200, its program counter there. }
 function machine(code: List[Integer]): Mpu6502[OnlyMemoryBus]
     var bus := onlyMemoryBus()
-    for i := 0 to length(code) - 1 do
+    for i := 0 to code.length() - 1 do
         write(var bus, $0200 + i, value: code[i])
     var mpu := mpu6502(bus)
     mpu.pc := $0200
@@ -509,7 +509,7 @@ function read(var bus: WritesBus, address: Integer): Integer
     return read(var bus.memory, address)
 
 procedure write(var bus: WritesBus, address: Integer, value: Integer)
-    add(var bus.writes, value)
+    bus.writes.add(value)
     write(var bus.memory, address, value: value)
 
 function peek(bus: WritesBus, address: Integer): Integer
@@ -982,20 +982,20 @@ test "every opcode but the jams and the unstable illegal ones is implemented"
         if AddressingModes[op] = AddressingMode.Jam then
             assert state = RunState.Jammed
         else if isImplemented(op) then
-            assert state = RunState.Running, "${toHex(op, digits: 2)}"
+            assert state = RunState.Running, "${op.toHex(digits: 2)}"
         else
-            assert state = RunState.UnimplementedOpcode, "${toHex(op, digits: 2)}"
+            assert state = RunState.UnimplementedOpcode, "${op.toHex(digits: 2)}"
 
 test "instruction lengths follow the addressing modes"
     for op := 0 to 255 do
         if isImplemented(op) and not isFlow(op) then
             var mpu := machine([op, 0, 0])
             assert step(var mpu) = RunState.Running
-            assert mpu.pc = $0200 + totalBytes(AddressingModes[op]), "${toHex(op, digits: 2)}"
+            assert mpu.pc = $0200 + totalBytes(AddressingModes[op]), "${op.toHex(digits: 2)}"
 
 test "cycles follow the table where nothing crosses a page"
     for op := 0 to 255 do
         if isImplemented(op) and not isFlow(op) then
             var mpu := machine([op, 0, 0])
             _ := step(var mpu)
-            assert mpu.cycles = CpuCycles[op], "${toHex(op, digits: 2)}"
+            assert mpu.cycles = CpuCycles[op], "${op.toHex(digits: 2)}"

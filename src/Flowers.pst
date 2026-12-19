@@ -37,10 +37,10 @@ function parseArguments(args: List[String]): Result[Arguments, String]
     var a := Arguments()
     var options: Map[String, Integer] := [:]
     var i := 0
-    while i < length(args) do
+    while i < args.length() do
         let arg := args[i]
-        if startsWith(arg, prefix: "-") then
-            if i + 1 >= length(args) then
+        if arg.startsWith(prefix: "-") then
+            if i + 1 >= args.length() then
                 return Err("No value for {arg}")
             let value := args[i + 1]
             if arg = "-o" then
@@ -48,7 +48,7 @@ function parseArguments(args: List[String]): Result[Arguments, String]
             else if arg in NumberFlags then
                 if number(value) is Ok(n) then
                     if arg = "--until" then
-                        add(var a.stops, n)
+                        a.stops.add(n)
                     else
                         options[arg] := n
                 else
@@ -64,24 +64,24 @@ function parseArguments(args: List[String]): Result[Arguments, String]
     if a.file = "" then
         return Err("No file")
     a.image := ImageFile(
-        name: name(path(a.file)),
-        bank: getOr(options, "--bank", default: -1),
-        address: getOr(options, "--at", default: -1),
+        name: path(a.file).name(),
+        bank: options.getOr("--bank", default: -1),
+        address: options.getOr("--at", default: -1),
     )
     { --from and --size pick the part, as a deflower line's place does. }
-    let start := getOr(options, "--from", default: -1)
-    let size := getOr(options, "--size", default: -1)
+    let start := options.getOr("--from", default: -1)
+    let size := options.getOr("--size", default: -1)
     a.image.first := start
     if size <> -1 then
         var first := start
-        if first = -1 and endsWith(toLowerCase(a.image.name), suffix: ".prg") then
+        if first = -1 and a.image.name.toLowerCase().endsWith(suffix: ".prg") then
             if readBytes(path(a.file)) is Ok(data) then
-                if length(data) >= 2 then
+                if data.length() >= 2 then
                     first := Integer(data[0]) + 256 * Integer(data[1])
         a.image.first := max(first, 0)
         a.image.last := max(first, 0) + size
-    a.start := getOr(options, "--run", default: -1)
-    a.limit := getOr(options, "--limit", default: DefaultLimit)
+    a.start := options.getOr("--run", default: -1)
+    a.limit := options.getOr("--limit", default: DefaultLimit)
     if a.limit <= 0 then
         return Err("--limit must be above 0")
     for address in concat(a.stops, [a.start]) do
@@ -89,24 +89,24 @@ function parseArguments(args: List[String]): Result[Arguments, String]
             return Err("Past $ffff: ${hexDigits(address, digits: 1)}")
     if a.output = "" then
         let file := path(a.file)
-        let output := "{stem(file)}_run.bin"
-        a.output := if length(names(file)) > 1 then toString(resolve(parent(file), output)) else output
+        let output := "{file.stem()}_run.bin"
+        a.output := if file.names().length() > 1 then file.parent().resolve(output).toString() else output
     return Ok(a)
 
 { Loads the file into the machine and sets where it starts: a snapshot's registers, I/O and
   port; else the port at $37 and, without --run, the SYS of a BASIC stub at the load
   address. }
-function load(var m: Machine, var a: Arguments): Result[Done, String]
+procedure load(var m: Machine, var a: Arguments): Err[String]
     let file := path(a.file)
     let memory := try readMemoryImage(file, a.image)
     for i := 0 to $FFFF do
         m.cpu.bus.ram[i] := max(memory[i], 0)
-    if a.image.isSnapshot() then
+    if isSnapshot(a.image) then
         let snapshot := try readSnapshot(file)
-        let ports := try snapshot.c64Memory()
+        let ports := try c64Memory(snapshot)
         m.cpu.bus.ram[0] := ports.cpuDirection
         m.cpu.bus.ram[1] := ports.cpuData
-        let cpu := snapshot.cpu()
+        let cpu := cpu(snapshot)
         if cpu is Some(c) then
             m.cpu.a := c.a
             m.cpu.x := c.x
@@ -114,10 +114,10 @@ function load(var m: Machine, var a: Arguments): Result[Done, String]
             m.cpu.sp := c.sp
             m.cpu.flags := c.status or UnusedFlag
             m.cpu.pc := c.pc
-        if snapshot.vic() is Some(vic) then
+        if vic(snapshot) is Some(vic) then
             for i := 0 to $3F do
                 m.cpu.bus.io[i] := vic.registers[i]
-            for i := 0 to length(vic.colourRam) - 1 do
+            for i := 0 to vic.colourRam.length() - 1 do
                 m.cpu.bus.io[$800 + i] := Integer(vic.colourRam[i])
         if a.start >= 0 then
             m.cpu.pc := a.start
@@ -125,7 +125,7 @@ function load(var m: Machine, var a: Arguments): Result[Done, String]
             return Err("{a.image.name} has no CPU registers; give --run <address>")
         else
             a.start := m.cpu.pc
-        return Ok(Done)
+        return
     if memory[0] < 0 then
         m.cpu.bus.ram[0] := $2F
     if memory[1] < 0 then
@@ -138,24 +138,23 @@ function load(var m: Machine, var a: Arguments): Result[Done, String]
         if a.start < 0 then
             return Err("No SYS in the first BASIC line of {a.image.name}; give --run <address>")
     startFromSys(var m, a.start)
-    return Ok(Done)
 
 function spans(marks: List[Boolean]): List[Span]
     var found: List[Span] := []
     var i := 0
-    while i < length(marks) do
+    while i < marks.length() do
         if marks[i] then
             let start := i
-            while i < length(marks) and marks[i] do
+            while i < marks.length() and marks[i] do
                 inc(var i)
-            add(var found, Span(start: start, finish: i))
+            found.add(Span(start: start, finish: i))
         else
             inc(var i)
     return found
 
 function spansText(found: List[Span]): String
     let parts := for s in found do "{asHexWord(s.start)}-{asHexWord(s.finish)}"
-    return if length(parts) = 0 then "none" else join(parts, separator: ", ")
+    return if parts.length() = 0 then "none" else parts.join(separator: ", ")
 
 function isColourRam(address: Integer): Boolean
     return address >= $D800 and address <= $DBFF
@@ -168,26 +167,26 @@ function countText(counts: Map[Integer, Integer]): String
         if isColourRam(address) then
             colourRam[address] := true
         else
-            add(var addresses, address)
-    sort(var addresses)
+            addresses.add(address)
+    addresses.sort()
     var texts := for address in addresses do "{asHexWord(address)} ({counts[address]}x)"
     let colour := spans(colourRam)
-    if length(colour) > 0 then
-        add(var texts, "colour RAM {spansText(colour)}")
-    return if length(texts) = 0 then "none" else join(texts, separator: ", ")
+    if colour.length() > 0 then
+        texts.add("colour RAM {spansText(colour)}")
+    return if texts.length() = 0 then "none" else texts.join(separator: ", ")
 
 function bankingText(m: Machine): String
     let bus := m.cpu.bus
     var parts: List[String] := []
-    if bus.basicIn() then
-        add(var parts, "BASIC")
-    if bus.ioIn() then
-        add(var parts, "I/O")
-    if bus.charIn() then
-        add(var parts, "CHAR")
-    if bus.kernalIn() then
-        add(var parts, "KERNAL")
-    let roms := if length(parts) = 0 then "all RAM" else join(parts, separator: ", ")
+    if basicIn(bus) then
+        parts.add("BASIC")
+    if ioIn(bus) then
+        parts.add("I/O")
+    if charIn(bus) then
+        parts.add("CHAR")
+    if kernalIn(bus) then
+        parts.add("KERNAL")
+    let roms := if parts.length() = 0 then "all RAM" else parts.join(separator: ", ")
     return "$01 = {asHexByte(bus.ram[1])} ({roms})"
 
 function report(m: Machine, a: Arguments, stop: Stop): List[String]
@@ -198,30 +197,30 @@ function report(m: Machine, a: Arguments, stop: Stop): List[String]
     ]
     if stop = Stop.Limit then
         var visited := for i := 0 to $FFFF do false
-        for pc in m.recentPcs() do
+        for pc in recentPcs(m) do
             for i := 0 to totalBytes(AddressingModes[m.cpu.bus.ram[pc]]) - 1 do
                 visited[(pc + i) and $FFFF] := true
         var line := "; The last instructions ran in {spansText(spans(visited))}"
-        let reads := m.recentIoReads()
-        if length(reads) > 0 then
-            line := "{line}, reading {join(for address in reads do asHexWord(address), separator: ", ")}"
-        add(var lines, line)
+        let reads := recentIoReads(m)
+        if reads.length() > 0 then
+            line := "{line}, reading {(for address in reads do asHexWord(address)).join(separator: ", ")}"
+        lines.add(line)
     let registers := "A {asHexByte(c.a)} X {asHexByte(c.x)} Y {asHexByte(c.y)} SP {asHexByte(c.sp)}"
-    add(var lines, "; CPU: PC {asHexWord(c.pc)} {registers} P {asHexByte(c.flags)}")
-    add(var lines, "; Banking: {bankingText(m)}")
-    add(var lines, "; Executed: {spansText(spans(c.bus.executed))}")
-    add(var lines, "; Written: {spansText(spans(c.bus.written))}")
-    add(var lines, "; ROM called: {countText(m.calls)}")
-    add(var lines, "; ROM read: {spansText(spans(c.bus.romRead))}")
-    add(var lines, "; I/O read: {countText(c.bus.ioReads)}")
-    add(var lines, "; I/O written: {countText(c.bus.ioWrites)}")
+    lines.add("; CPU: PC {asHexWord(c.pc)} {registers} P {asHexByte(c.flags)}")
+    lines.add("; Banking: {bankingText(m)}")
+    lines.add("; Executed: {spansText(spans(c.bus.executed))}")
+    lines.add("; Written: {spansText(spans(c.bus.written))}")
+    lines.add("; ROM called: {countText(m.calls)}")
+    lines.add("; ROM read: {spansText(spans(c.bus.romRead))}")
+    lines.add("; I/O read: {countText(c.bus.ioReads)}")
+    lines.add("; I/O written: {countText(c.bus.ioWrites)}")
     return lines
 
 { Runs the command line and returns the exit code: 0 when the run stopped at --until, or
   without --until at the limit or the return to BASIC; 1 when it stopped anywhere else; 2 for
   bad arguments. }
 export function flower(args: List[String]): Integer
-    if length(args) = 1 and (args[0] = "--help" or args[0] = "-h") then
+    if args.length() = 1 and (args[0] = "--help" or args[0] = "-h") then
         write(Help)
         return 0
     var m := machine()
@@ -248,6 +247,6 @@ export function flower(args: List[String]): Integer
     if writeBytesTo(path(a.output), dump) is Err(e) then
         writelnError(e)
         return 2
-    writeln("Writing {a.output}, for: deflower {name(path(a.output))} at $0000")
-    let normal := length(a.stops) = 0 and (stop = Stop.Limit or stop = Stop.Returned)
+    writeln("Writing {a.output}, for: deflower {path(a.output).name()} at $0000")
+    let normal := a.stops.length() = 0 and (stop = Stop.Limit or stop = Stop.Returned)
     return if stop = Stop.Until or normal then 0 else 1

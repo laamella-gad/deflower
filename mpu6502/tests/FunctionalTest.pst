@@ -12,11 +12,11 @@ const
 
 function readFile(name: Path): Result[List[Byte], String]
     let file := try open(name)
-    let bytes := try readAllBytes(file)
-    _ := close(file)
+    let bytes := try file.readAllBytes()
+    _ := file.close()
     return Ok(bytes)
 
-if length(args()) <> 1 then
+if args().length() <> 1 then
     writeln("usage: FunctionalTest <6502_functional_test.bin>")
     halt(2)
 let bytes := readFile(path(args()[0]))
@@ -34,5 +34,5 @@ while state = RunState.Running do
         halt(0)
     if mpu.pc = oldPc then
         break
-writeln("failed at ${toHex(mpu.pc, digits: 4)} after {mpu.cycles} cycles ({state})")
+writeln("failed at ${mpu.pc.toHex(digits: 4)} after {mpu.cycles} cycles ({state})")
 halt(1)

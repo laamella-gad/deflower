@@ -36,31 +36,30 @@ const
 { The directory a .flo file's runs write into, next to it: its name without the extension, then
   `_out`. }
 export function outputDirectoryName(floFile: Path): String
-    return "{stem(floFile)}_out"
+    return "{floFile.stem()}_out"
 
 { Loads the run's file, then its load lines' files on top, each winning where it overlaps the
   earlier ones. }
-function loadFiles(var subject: Subject, run: DeflowerRun, directory: Path, var files: List[Path]): Result[Done, String]
+procedure loadFiles(var subject: Subject, run: DeflowerRun, directory: Path, var files: List[Path]): Err[String]
     for image in concat([run.image], run.loads) do
-        let file := resolve(directory, rest: image.name)
+        let file := directory.resolve(rest: image.name)
         if not (file in files) then
-            add(var files, file)
+            files.add(file)
         _ := try loadImage(var subject.image, file, image)
-    return Ok(Done)
 
 { The order to apply the lines in: the banked names first, so an rta line can't trace into
   the RAM under one; then the including file's own lines, as the included ones only fill in
   what those leave open. }
 function order(annotation: Annotation): Integer
-    return (if annotation.banked then 0 else 2) + (if annotation.origin.isOwn() then 0 else 1)
+    return (if annotation.banked then 0 else 2) + (if isOwn(annotation.origin) then 0 else 1)
 
 { The name the other runs give the address, when they agree. }
 function sharedName(subjects: List[Subject], own: Integer, address: Integer): String
     var name := ""
-    for i := 0 to length(subjects) - 1 do
+    for i := 0 to subjects.length() - 1 do
         if i <> own and subjects[i].image.loaded[address] then
             if subjects[i].memory[address].label is Some(label) then
-                if label.origin.isOwn() and not label.auto then
+                if isOwn(label.origin) and not label.auto then
                     if name <> "" and label.name <> name then
                         return ""
                     name := label.name
@@ -70,13 +69,13 @@ function sharedName(subjects: List[Subject], own: Integer, address: Integer): St
   it doesn't, as included labels: only printed when used, and a flow into them doesn't warn.
   A name it uses elsewhere is left out. }
 procedure shareLabels(var subjects: List[Subject])
-    if length(subjects) < 2 then
+    if subjects.length() < 2 then
         return
-    for own := 0 to length(subjects) - 1 do
+    for own := 0 to subjects.length() - 1 do
         var names: Set[String] := []
         for address := 0 to MemorySize - 1 do
             if subjects[own].memory[address].label is Some(label) then
-                add(var names, label.name)
+                names.add(label.name)
         for address := 0 to MemorySize - 1 do
             let free := not subjects[own].image.loaded[address] and subjects[own].memory[address].label is None
             if free then
@@ -88,7 +87,7 @@ procedure shareLabels(var subjects: List[Subject])
   file itself, to `files`, as far as it gets when it fails. }
 export function configure(path: Path, var files: List[Path]): Result[List[Job], String]
     var jobs: List[Job] := []
-    let directory := parent(path)
+    let directory := path.parent()
     let outputName := outputDirectoryName(path)
     for run in try readFlo(path, var files) do
         var subject := subject()
@@ -96,22 +95,21 @@ export function configure(path: Path, var files: List[Path]): Result[List[Job], 
         { The banked names first, then the including file's own lines; the sort is stable,
           so the lines keep their order otherwise. }
         var annotations := run.annotations
-        sort(var annotations, key: order)
+        annotations.sort(key: order)
         for annotation in annotations do
             annotate(var subject, annotation)
         settleAnnotations(var subject)
-        add(
-            var jobs,
+        jobs.add(
             Job(
                 subject: subject,
-                outputPath: resolve(directory, rest: outputName),
+                outputPath: directory.resolve(rest: outputName),
                 outputName: outputName,
                 outputFileName: outputFileNameFor(run.image.name),
             ),
         )
     var subjects := for job in jobs do job.subject
     shareLabels(var subjects)
-    for i := 0 to length(jobs) - 1 do
+    for i := 0 to jobs.length() - 1 do
         jobs[i].subject := subjects[i]
     return Ok(jobs)
 
@@ -138,46 +136,45 @@ procedure analyse(var subject: Subject)
     markUsedBankedNames(var subject)
     { Labels, usedBanked -> errors. }
     for error in duplicateLabelErrors(subject) do
-        add(var subject.diagnostics.errors, error)
+        subject.diagnostics.errors.add(error)
     { The final labels, instructions -> routineStarts. }
     findRoutineStarts(var subject)
     { The final labels and layout -> scopeStarts. }
     findScopeStarts(var subject)
     { scopeStarts, references -> errors. }
     for error in localLabelErrors(subject) do
-        add(var subject.diagnostics.errors, error)
+        subject.diagnostics.errors.add(error)
 
 { The run's output file with this extension, like ".map". }
 function outputFile(job: Job, extension: String): String
-    return "{stem(path(job.outputFileName))}{extension}"
+    return "{path(job.outputFileName).stem()}{extension}"
 
-function writeOutput(job: Job, name: String, data: List[Byte]): Result[Done, String]
+procedure writeOutput(job: Job, name: String, data: List[Byte]): Err[String]
     writeln("Writing {job.outputName}/{name}")
-    return writeBytesTo(resolve(job.outputPath, rest: name), data)
+    try writeBytesTo(job.outputPath.resolve(rest: name), data)
 
 function linesText(lines: List[String]): String
-    return join(for line in lines do "{line}\n")
+    return (for line in lines do "{line}\n").join()
 
 { Writes the .asm, the exported binaries, the .map and the .vs of the run. }
-function write(job: Job): Result[Done, String]
+procedure write(job: Job): Err[String]
     let subject := job.subject
-    _ := try writeOutput(job, name: job.outputFileName, data: toBytes(writeAssembly(subject)))
+    _ := try writeOutput(job, name: job.outputFileName, data: writeAssembly(subject).toBytes())
     for region in subject.exports do
-        _ := try writeOutput(job, name: region.fileName, data: subject.bytesOf(region))
-    _ := try writeOutput(job, name: job.outputFile(".map"), data: toBytes(linesText(mapLines(subject))))
-    return writeOutput(job, name: job.outputFile(".vs"), data: toBytes(linesText(viceLabels(subject))))
+        _ := try writeOutput(job, name: region.fileName, data: bytesOf(subject, region))
+    _ := try writeOutput(job, name: outputFile(job, ".map"), data: linesText(mapLines(subject)).toBytes())
+    try writeOutput(job, name: outputFile(job, ".vs"), data: linesText(viceLabels(subject)).toBytes())
 
 { Writes the run as C, m6502.h next to it, and the .h files that hold the exported files'
   bytes. }
-function writeCFiles(job: Job, var c: CWriter, floName: String): Result[Done, String]
+procedure writeCFiles(job: Job, var c: CWriter, floName: String): Err[String]
     let text := writeC(var c, floName)
-    let name := job.outputFile(".c")
+    let name := outputFile(job, ".c")
     writeln("Writing {job.outputName}/{name} ({c.untranslated} untranslated)")
-    _ := try writeBytesTo(resolve(job.outputPath, rest: name), toBytes(text))
-    _ := try writeBytesTo(resolve(job.outputPath, rest: "m6502.h"), toBytes(M6502Header))
+    _ := try writeBytesTo(job.outputPath.resolve(rest: name), text.toBytes())
+    _ := try writeBytesTo(job.outputPath.resolve(rest: "m6502.h"), M6502Header.toBytes())
     for header in headerFiles(c) do
-        _ := try writeBytesTo(resolve(job.outputPath, rest: header.name), toBytes(header.text))
-    return Ok(Done)
+        _ := try writeBytesTo(job.outputPath.resolve(rest: header.name), header.text.toBytes())
 
 { `run`, or the problem that stopped it. }
 function tryRun(
@@ -188,18 +185,18 @@ function tryRun(
     c: Boolean,
 ): Result[Outcome, String]
     var jobs := try configure(path, var files)
-    if length(jobs) = 0 then
+    if jobs.length() = 0 then
         return Ok(Outcome.Fine)
     var failed := false
-    for i := 0 to length(jobs) - 1 do
+    for i := 0 to jobs.length() - 1 do
         analyse(var jobs[i].subject)
-        failed := failed or length(jobs[i].subject.diagnostics.errors) > 0
+        failed := failed or jobs[i].subject.diagnostics.errors.length() > 0
     let writing := not (keepOnError and failed)
     let directory := jobs[0].outputPath
     { Once for all runs, so that one doesn't delete another's output. }
     if writing then
-        if fileInfo(directory) is Ok(_) then
-            _ := try removeTree(directory)
+        if directory.fileInfo() is Ok(_) then
+            _ := try directory.removeTree()
         _ := try makeDirectory(directory)
     var outcome := if failed then Outcome.Failed else Outcome.Fine
     for job in jobs do
@@ -207,15 +204,15 @@ function tryRun(
         { The C's layout warns too. }
         var cWriter: Option[CWriter] := None
         var warnings := subject.diagnostics.warnings
-        if c and length(subject.diagnostics.errors) = 0 and writing then
-            let laidOut := layoutC(subject, name: job.outputFile(""))
+        if c and subject.diagnostics.errors.length() = 0 and writing then
+            let laidOut := layoutC(subject, name: outputFile(job, ""))
             warnings := concat(warnings, laidOut.warnings)
             cWriter := Some(laidOut)
         for line in warningLines(warnings) do
             writeln(line)
         for hint in subject.diagnostics.hints do
             writeln(hint.text)
-        if length(subject.diagnostics.errors) > 0 then
+        if subject.diagnostics.errors.length() > 0 then
             for error in subject.diagnostics.errors do
                 writelnError(error)
             writelnError("Errors detected for {job.outputFileName}, not writing output.")
@@ -223,10 +220,10 @@ function tryRun(
             _ := try write(job)
             if cWriter is Some(laidOut) then
                 var writer := laidOut
-                _ := try writeCFiles(job, var writer, floName: name(path))
+                _ := try writeCFiles(job, var writer, floName: path.name())
             if verifying then
                 let name := "{job.outputName}/{job.outputFileName}"
-                let asmFile := resolve(directory, rest: job.outputFileName)
+                let asmFile := directory.resolve(rest: job.outputFileName)
                 let report := verify(subject, asmFile, name: name)
                 for line in report.lines do
                     writeln(line)

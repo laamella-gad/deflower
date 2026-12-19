@@ -78,13 +78,13 @@ const
 
 function readBytes(var r: Reader, count: Integer): Result[List[Byte], String]
     let start := r.position
-    if count < 0 or start + count > length(r.data) then
+    if count < 0 or start + count > r.data.length() then
         return Err("Snapshot ends too early")
     r.position := start + count
     return Ok(for i := start to start + count - 1 do r.data[i])
 
 function readByte(var r: Reader): Result[Integer, String]
-    if r.position >= length(r.data) then
+    if r.position >= r.data.length() then
         return Err("Snapshot ends too early")
     inc(var r.position)
     return Ok(Integer(r.data[r.position - 1]))
@@ -95,8 +95,8 @@ function readValues(var r: Reader, count: Integer): Result[List[Integer], String
 { Text of a fixed size, with zeroes after it. }
 function readName(var r: Reader): Result[String, String]
     var data := try readBytes(var r, 16)
-    while length(data) > 0 and data[length(data) - 1] = 0 do
-        removeLast(var data)
+    while data.length() > 0 and data[data.length() - 1] = 0 do
+        data.removeLast()
     return Ok(ofBytes(data))
 
 function readContent(
@@ -115,8 +115,8 @@ function readContent(
     if name = "C128MEM" and major = 0 then
         let mmu := try readValues(var r, 11)
         var banks: List[List[Byte]] := []
-        while r.position + BankSize <= length(data) do
-            add(var banks, try readBytes(var r, BankSize))
+        while r.position + BankSize <= data.length() do
+            banks.add(try readBytes(var r, BankSize))
         return Ok(C128Memory(mmu: mmu, banks: banks))
     let mainCpu := name = "MAINCPU" and major = 1 and (minor = 1 or minor = 3 or minor = 4)
     if mainCpu or (name = "MAINC64CPU" and major = 1 and minor = 5) then
@@ -139,7 +139,7 @@ function readContent(
         r.position := 1
         let registers := try readValues(var r, 64)
         var colourRam: List[Byte] := []
-        if length(data) >= ColourRamOffset + 1024 then
+        if data.length() >= ColourRamOffset + 1024 then
             r.position := ColourRamOffset
             colourRam := try readBytes(var r, 1024)
         return Ok(VicII(registers: registers, colourRam: colourRam))
@@ -170,7 +170,7 @@ function readModule(var r: Reader, machine: String): Result[Module, String]
 export function parseSnapshot(data: List[Byte]): Result[Snapshot, String]
     var r := Reader(data: data)
     let signature := "VICE Snapshot File\u{1A}"
-    if try readBytes(var r, byteLength(signature)) <> toBytes(signature) then
+    if try readBytes(var r, signature.byteLength()) <> signature.toBytes() then
         return Err("Not a VICE snapshot file")
     let format := for b in try readValues(var r, 2) do toSignedByte(b)
     let machine := try readName(var r)
@@ -179,7 +179,7 @@ export function parseSnapshot(data: List[Byte]): Result[Snapshot, String]
     let start := r.position
     let version := "VICE Version\u{1A}"
     var viceVersion := ""
-    if try readBytes(var r, byteLength(version)) = toBytes(version) then
+    if try readBytes(var r, version.byteLength()) = version.toBytes() then
         let numbers := try readValues(var r, 4)
         let v := try readValues(var r, 4)
         let revision := word(v[0], v[1]) + word(v[2], v[3]) * $10000
@@ -189,8 +189,8 @@ export function parseSnapshot(data: List[Byte]): Result[Snapshot, String]
     else
         r.position := start
     var modules: List[Module] := []
-    while r.position < length(data) do
-        add(var modules, try readModule(var r, machine))
+    while r.position < data.length() do
+        modules.add(try readModule(var r, machine))
     return Ok(Snapshot(
         machine: machine,
         major: format[0],
@@ -210,7 +210,7 @@ export function c64Memory(s: Snapshot): Result[C64Memory, String]
 
 export function c128Memory(s: Snapshot): Result[C128Memory, String]
     for m in s.modules do
-        if m.content is C128Memory(memory) and length(memory.banks) >= 2 then
+        if m.content is C128Memory(memory) and memory.banks.length() >= 2 then
             return Ok(memory)
     return Err("No C128MEM found.")
 
@@ -250,16 +250,16 @@ export function unreadReason(s: Snapshot, names: List[String]): String
             found := "{m.name} {m.major}.{m.minor} isn't read"
     if found <> "" then
         return found
-    return "no {join(names, separator: " or ")} module"
+    return "no {names.join(separator: " or ")} module"
 
 { The reasons for each group of names, joined. }
 export function unreadReasons(s: Snapshot, groups: List[List[String]]): String
     var reasons: List[String] := []
     for names in groups do
-        let reason := s.unreadReason(names)
+        let reason := unreadReason(s, names)
         if reason <> "" then
-            add(var reasons, reason)
-    return join(reasons, separator: ", ")
+            reasons.add(reason)
+    return reasons.join(separator: ", ")
 
 { The RAM all banks share, which is bank 0's, as the MMU's $d506 sets it: 1K, 4K, 8K or 16K
   at the bottom, the top or both. }
@@ -268,25 +268,25 @@ export function sharedRam(memory: C128Memory): List[MemoryRange]
     let size := [$400, $1000, $2000, $4000][configuration and 3]
     var shared: List[MemoryRange] := []
     if (configuration and 4) <> 0 then
-        add(var shared, MemoryRange(start: 0, finish: size))
+        shared.add(MemoryRange(start: 0, finish: size))
     if (configuration and 8) <> 0 then
-        add(var shared, MemoryRange(start: BankSize - size, finish: BankSize))
+        shared.add(MemoryRange(start: BankSize - size, finish: BankSize))
     return shared
 
 { The 64K a run loads: a C64's RAM, or a C128's bank as the CPU sees it, bank 1 with the
   shared RAM from bank 0. }
 export function ram(s: Snapshot, bank: Integer): Result[List[Byte], String]
-    if not s.isC128() then
+    if not isC128(s) then
         if bank > 0 then
             return Err("bank {bank}: a C64 snapshot has one 64K bank")
-        let memory := try s.c64Memory()
+        let memory := try c64Memory(s)
         return Ok(memory.ram)
     if bank > 1 then
         return Err("bank {bank}: a C128 has RAM banks 0 and 1")
-    let memory := try s.c128Memory()
+    let memory := try c128Memory(s)
     var ram := memory.banks[bank]
     if bank = 1 then
-        for shared in memory.sharedRam() do
+        for shared in sharedRam(memory) do
             for address := shared.start to shared.finish - 1 do
                 ram[address] := memory.banks[0][address]
     return Ok(ram)
@@ -295,9 +295,9 @@ test "a module that wasn't read says why: another version, or none at all"
     let vic := Module(name: "VIC-II", major: 1, minor: 1, content: Unread)
     let cpu := Module(name: "MAINC64CPU", major: 1, minor: 5, content: Cpu(a: 0, x: 0, y: 0, sp: 0, pc: 0, status: 0))
     let s := Snapshot(machine: "C64SC", major: 2, minor: 0, viceVersion: "", modules: [vic, cpu])
-    assert s.unreadReason(vicModules()) = "VIC-II 1.1 isn't read"
-    assert s.unreadReason(cpuModules()) = ""
-    assert s.unreadReason(["CIA2"]) = "no CIA2 module"
-    assert s.unreadReasons([vicModules(), ["CIA1"], ["CIA2"]]) = "VIC-II 1.1 isn't read, no CIA1 module, no CIA2 module"
+    assert unreadReason(s, vicModules()) = "VIC-II 1.1 isn't read"
+    assert unreadReason(s, cpuModules()) = ""
+    assert unreadReason(s, ["CIA2"]) = "no CIA2 module"
+    assert unreadReasons(s, [vicModules(), ["CIA1"], ["CIA2"]]) = "VIC-II 1.1 isn't read, no CIA1 module, no CIA2 module"
     let empty := Snapshot(machine: "C64SC", major: 2, minor: 0, viceVersion: "", modules: [])
-    assert empty.unreadReason(cpuModules()) = "no MAINCPU or MAINC64CPU module"
+    assert unreadReason(empty, cpuModules()) = "no MAINCPU or MAINC64CPU module"

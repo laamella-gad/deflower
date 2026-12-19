@@ -179,15 +179,15 @@ export function add(var a: Assembler, assemblable: Assemblable): Result[Integer,
     if name is Some(n) then
         if n in a.symbols then
             return Err("{where(assemblable)}Symbol {n} is already defined.")
-        a.symbols[n] := length(a.assemblables)
-    add(var a.assemblables, assemblable)
-    return Ok(length(a.assemblables) - 1)
+        a.symbols[n] := a.assemblables.length()
+    a.assemblables.add(assemblable)
+    return Ok(a.assemblables.length() - 1)
 
 { The result is the number added. }
 export function add(var a: Assembler, assemblables: List[Assemblable]): Result[Integer, String]
     for assemblable in assemblables do
         _ := try add(var a, assemblable)
-    return Ok(length(assemblables))
+    return Ok(assemblables.length())
 
 export function isDefined(a: Assembler, name: String): Boolean
     return name in a.symbols
@@ -200,7 +200,7 @@ function addressOf(a: Assembler, assemblable: Assemblable): Option[Integer]
 
 { The address of the label, or the value of the define, with this name. }
 export function symbolValue(a: Assembler, name: String): Option[Integer]
-    return addressOf(a, a.assemblables[try get(a.symbols, name)])
+    return addressOf(a, a.assemblables[try a.symbols.get(name)])
 
 { The value as far as it is known now. }
 export function evaluate(a: Assembler, value: Value): Option[Integer]
@@ -233,10 +233,10 @@ function selectedOpcode(a: Assembler, operation: Operation): Integer
 export function byteSize(a: Assembler, assemblable: Assemblable): Integer
     return case assemblable.kind of
         Operation(o): totalBytes(AddressingModes[selectedOpcode(a, o)])
-        Values(v): v.width * length(v.values)
+        Values(v): v.width * v.values.length()
         Fill(f): f.amountOfBytes
-        Bytes(b): length(b.bytes)
-        Words(w): 2 * length(w.words)
+        Bytes(b): b.bytes.length()
+        Words(w): 2 * w.words.length()
         else: 0
 
 { Gives every assemblable its address. Says whether any changed. }
@@ -245,19 +245,19 @@ function resolveAddresses(var a: Assembler): Result[Boolean, String]
     var pc: Option[Integer] := None
     { The address to continue at after each open virtual block. }
     var outerPcs: List[Option[Integer]] := []
-    for i := 0 to length(a.assemblables) - 1 do
+    for i := 0 to a.assemblables.length() - 1 do
         let assemblable := a.assemblables[i]
         case assemblable.kind of
             Org(o):
                 pc := Some(o.address)
             Virtual(v):
-                add(var outerPcs, pc)
+                outerPcs.add(pc)
                 pc := Some(v.address)
             EndVirtual:
-                if length(outerPcs) = 0 then
+                if outerPcs.length() = 0 then
                     return Err("{where(assemblable)}End of a virtual block that wasn't started.")
-                pc := outerPcs[length(outerPcs) - 1]
-                removeLast(var outerPcs)
+                pc := outerPcs[outerPcs.length() - 1]
+                outerPcs.removeLast()
             Define(_):
                 pass
             else:
@@ -268,13 +268,13 @@ function resolveAddresses(var a: Assembler): Result[Boolean, String]
                     pc := Some(wrapped(address + byteSize(a, assemblable)))
                 else
                     return Err("{where(assemblable)}Cannot assemble without an org(...).")
-    if length(outerPcs) > 0 then
+    if outerPcs.length() > 0 then
         return Err("A virtual block isn't ended.")
     return Ok(changed)
 
 procedure addLittleEndian(var data: List[Byte], value: Integer, width: Integer)
     for i := 0 to width - 1 do
-        add(var data, Byte((value shr (i * 8)) and $FF))
+        data.add(Byte((value shr (i * 8)) and $FF))
 
 function assembleOperation(
     a: Assembler,
@@ -284,7 +284,7 @@ function assembleOperation(
 ): Result[Integer, String]
     let opcode := selectedOpcode(a, operation)
     let size := totalBytes(AddressingModes[opcode])
-    add(var data, Byte(opcode))
+    data.add(Byte(opcode))
     if size = 1 then
         return Ok(1)
     var operand := 0
@@ -324,25 +324,25 @@ function assembleValues(
             if number < least or number > most then
                 return Err("{where(assemblable)}value {number} is out of range {least}..{most}")
         addLittleEndian(var data, number, width: values.width)
-    return Ok(values.width * length(values.values))
+    return Ok(values.width * values.values.length())
 
 { The result is the number of bytes added. }
 function assembleTo(a: Assembler, assemblable: Assemblable, var data: List[Byte]): Result[Integer, String]
-    let before := length(data)
+    let before := data.length()
     case assemblable.kind of
         Operation(o): _ := try assembleOperation(a, assemblable, o, var data)
         Values(v): _ := try assembleValues(a, assemblable, v, var data)
         Fill(f):
             for i := 1 to f.amountOfBytes do
-                add(var data, 0)
+                data.add(0)
         Bytes(b):
             for x in b.bytes do
-                add(var data, Byte(x and $FF))
+                data.add(Byte(x and $FF))
         Words(w):
             for x in w.words do
                 addLittleEndian(var data, x, width: 2)
         else: pass
-    return Ok(length(data) - before)
+    return Ok(data.length() - before)
 
 function generateMachineCode(a: Assembler): Result[List[Segment], String]
     var segments: List[Segment] := []
@@ -353,7 +353,7 @@ function generateMachineCode(a: Assembler): Result[List[Segment], String]
         case assemblable.kind of
             Org(o):
                 if start is Some(loadAddress) then
-                    add(var segments, Segment(loadAddress: loadAddress, data: data))
+                    segments.add(Segment(loadAddress: loadAddress, data: data))
                 start := Some(o.address)
                 data := []
             Virtual(_):
@@ -364,7 +364,7 @@ function generateMachineCode(a: Assembler): Result[List[Segment], String]
                 if virtualDepth = 0 and start is Some(_) then
                     _ := try assembleTo(a, assemblable, var data)
     if start is Some(loadAddress) then
-        add(var segments, Segment(loadAddress: loadAddress, data: data))
+        segments.add(Segment(loadAddress: loadAddress, data: data))
     return Ok(segments)
 
 { Resolves the addresses and assembles the segments, one per org. Afterwards
@@ -391,7 +391,7 @@ test "assemblables built in code"
         ],
     )
     let segments := assemble(var a).value()
-    assert length(segments) = 1
+    assert segments.length() = 1
     assert segments[0].loadAddress = $1000
     assert segments[0].data = [$A9, $0F, $8D, $06, $10, $02, $00]
     assert symbolValue(a, "testByte") = Some($1006)

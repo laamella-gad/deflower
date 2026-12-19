@@ -6,22 +6,22 @@ uses Disk from "../src", Env, Files, Paths, Processes, Strings
 
 { The program on the PATH, or `None`. }
 function onPath(executable: String): Option[Path]
-    for directory in split(env("PATH").getOr(""), separator: ":") do
-        if directory <> "" and isFile(resolve(path(directory), executable)) then
-            return Some(resolve(path(directory), executable))
+    for directory in env("PATH").getOr("").split(separator: ":") do
+        if directory <> "" and path(directory).resolve(executable).isFile() then
+            return Some(path(directory).resolve(executable))
     return None
 
 test "m6502.h passes its tests with gcc"
     let gcc := onPath("gcc")
     assert gcc is Some(_)
     let directory := tempDirectory().value()
-    let output := resolve(directory, "output")
-    let binary := resolve(directory, "test_m6502")
-    let source := realPath(path("c/test_m6502.c")).value()
-    let flags := ["-std=c99", "-Wall", "-Wextra", "-Werror", "-o", toString(binary), toString(source)]
+    let output := directory.resolve("output")
+    let binary := directory.resolve("test_m6502")
+    let source := path("c/test_m6502.c").realPath().value()
+    let flags := ["-std=c99", "-Wall", "-Wextra", "-Werror", "-o", binary.toString(), source.toString()]
     let compiled := run(gcc.value(), flags, output: Some(output)).value()
     assert compiled = 0
     assert run(binary, [], output: Some(output)).value() = 0
-    let printed := toLines(readText(output).value())
-    assert endsWith(printed[length(printed) - 1], suffix: "0 failed")
-    _ := removeTree(directory)
+    let printed := readText(output).value().toLines()
+    assert printed[printed.length() - 1].endsWith(suffix: "0 failed")
+    _ := directory.removeTree()

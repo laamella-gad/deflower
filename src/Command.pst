@@ -19,18 +19,18 @@ const
 { Writes the skeleton; false when there is a .flo file already. }
 function initialize(path: Path, arguments: List[String]): Result[Boolean, String]
     var rest := arguments
-    let c128 := length(rest) > 0 and rest[length(rest) - 1] = "c128"
+    let c128 := rest.length() > 0 and rest[rest.length() - 1] = "c128"
     if c128 then
-        removeLast(var rest)
+        rest.removeLast()
     let taken := try takeImage(path, rest, alone: true)
-    if length(taken.rest) > 0 then
-        return Err("Wrong arguments for --init: {join(arguments, separator: " ")}")
+    if taken.rest.length() > 0 then
+        return Err("Wrong arguments for --init: {arguments.join(separator: " ")}")
     return writeSkeleton(path, taken.image, c128)
 
 { Runs the command line and returns the exit code. `--watch` only returns when
   interrupted. }
 export function command(args: List[String]): Integer
-    let count := length(args)
+    let count := args.length()
     if count = 1 and (args[0] = "--help" or args[0] = "-h") then
         write(HelpText)
         return 0
@@ -60,12 +60,12 @@ export function command(args: List[String]): Integer
             "--verify": verifying := true
             "--watch": watching := true
             "--c": c := true
-            else: add(var paths, arg)
-    if length(paths) <> 1 or startsWith(paths[0], prefix: "-") then
+            else: paths.add(arg)
+    if paths.length() <> 1 or paths[0].startsWith(prefix: "-") then
         writeError(Usage)
         return 2
     let floFile := path(paths[0])
-    if not isFile(floFile) then
+    if not floFile.isFile() then
         writelnError("No such file: {paths[0]}")
         return 2
     if watching then

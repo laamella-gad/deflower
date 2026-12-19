@@ -35,4 +35,4 @@ test "effects keeps them by register and flag"
     )
     assert e.memory = Effect.None and e.registers[Register.A] = Effect.Modify
     assert e.flags[Flag.Overflow] = Effect.Clear and e.flags[Flag.Interrupt] = Effect.Set
-    assert length(e.flags) = 7 and length(e.registers) = 3
+    assert e.flags.length() = 7 and e.registers.length() = 3

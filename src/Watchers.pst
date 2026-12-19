@@ -22,7 +22,7 @@ const
 
 { The modification time, or `None` for a missing file, so that it appearing is a change. }
 function stamp(file: Path): Option[Instant]
-    if realPath(file) is Ok(path) and fileInfo(path) is Ok(info) then
+    if file.realPath() is Ok(path) and path.fileInfo() is Ok(info) then
         return Some(info.modified)
     return None
 
@@ -53,19 +53,19 @@ export function runOnce(var w: Watcher): Outcome
     if outcome <> Outcome.Failed then
         stamps := [w.path: before[w.path]]
     for file in found do
-        stamps[file] := getOr(before, file, default: stamp(file))
+        stamps[file] := before.getOr(file, default: stamp(file))
     w.stamps := stamps
     let text := case outcome of
         Fine: "ok"
         NotVerified: "doesn't verify"
         Failed: "failed, {outputDirectoryName(w.path)}/ unchanged"
-    let time := format(inZone(now(), systemZone().getOr(utc())), "HH:mm:ss")
-    writeln("{time} {text}, watching {name(w.path)}")
+    let time := now().inZone(systemZone().getOr(utc())).format("HH:mm:ss")
+    writeln("{time} {text}, watching {w.path.name()}")
     return outcome
 
 { Waits a poll interval. False when Ctrl-C came, which ends the watching. }
 function pause(stop: ref Signals::Signals): Boolean
-    return not (1 in wait([after(PollInterval), source(stop)]))
+    return not (1 in wait([after(PollInterval), stop.source()]))
 
 { Waits until the watched files stop changing. False when Ctrl-C came. }
 function settle(w: Watcher, stop: ref Signals::Signals): Boolean
@@ -79,13 +79,12 @@ function settle(w: Watcher, stop: ref Signals::Signals): Boolean
 
 { Runs the .flo file, then again after every change, until Ctrl-C. A run that has started
   is finished first. }
-export function watch(path: Path, verifying: Boolean, c: Boolean := false): Result[Done, String]
+export procedure watch(path: Path, verifying: Boolean, c: Boolean := false): Err[String]
     let stop := try interceptSignals([Signal.Interrupt])
     var w := watcher(path, verifying, c: c)
     _ := runOnce(var w)
     while pause(stop) do
-        if w.changed() then
+        if changed(w) then
             if not settle(w, stop) then
                 break
             _ := runOnce(var w)
-    return Ok(Done)
