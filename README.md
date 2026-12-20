@@ -6,7 +6,7 @@ Deflower semi-automatically disassembles 6502 binaries, made for the Commodore 6
 
 Each release has ready-made executables for Linux and Windows (x86-64): `deflower-linux-x86_64.tar.gz` and `deflower-windows-x86_64.zip`, each with `deflower` and `flower` ([Running the code](#running-the-code-flower)). The Windows ones need Windows 10 (version 1903) or later.
 
-Deflower is written in [Turbo Pasthon](https://github.com/matozoid/turbo_pasthon), [release v0.16](https://github.com/matozoid/turbo_pasthon/releases/tag/v0.16), and needs nothing else. `PST` names the compiler; by default `pst` on the path, else `../turbo_pasthon/build/pst`.
+Deflower is written in [Turbo Pasthon](https://github.com/matozoid/turbo_pasthon), [release v0.17](https://github.com/matozoid/turbo_pasthon/releases/tag/v0.17), and needs nothing else. `PST` names the compiler; by default `pst` on the path, else `../turbo_pasthon/build/pst`.
 
 - `pst release Deflower.pst -o bin/deflower` and `pst release Flower.pst -o bin/flower` write the executables; `--target windows -o bin/deflower.exe` the Windows ones.
 - The `./deflower` and `./flower` scripts run them from anywhere, and rebuild them first when they are missing or a source is newer.

@@ -1,4 +1,4 @@
-# Builds Deflower and flower for Linux and Windows with Turbo Pasthon's release v0.16, runs the tests on Linux,
+# Builds Deflower and flower for Linux and Windows with Turbo Pasthon's release v0.17, runs the tests on Linux,
 # checks on Windows that the Windows build gives what the Linux build gives, and publishes
 # both for a version tag (v*).
 name: ci
@@ -21,7 +21,7 @@ jobs:
       - name: Get the Pasthon compiler
         run: |
           mkdir -p turbo_pasthon/build
-          curl -sSfL https://github.com/matozoid/turbo_pasthon/releases/download/v0.16/pst-linux-x86_64.tar.gz | tar xz -C turbo_pasthon/build
+          curl -sSfL https://github.com/matozoid/turbo_pasthon/releases/download/v0.17/pst-linux-x86_64.tar.gz | tar xz -C turbo_pasthon/build
           turbo_pasthon/build/pst --version
       - name: Build Deflower and flower for Linux and Windows
         working-directory: deflower

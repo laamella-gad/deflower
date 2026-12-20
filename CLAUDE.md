@@ -15,7 +15,7 @@ Deflower semi-automatically disassembles 6502 binaries. It traces the code from 
 
 ## Language and layout
 
-Turbo Pasthon ("Pasthon", `.pst`; see the user-wide CLAUDE.md), release v0.16. Use that release's compiler: locally `PST=~/dev/pst-v0.16/pst`, as `~/dev/turbo_pasthon/build/pst` may be a later, incompatible version.
+Turbo Pasthon ("Pasthon", `.pst`; see the user-wide CLAUDE.md), release v0.17. Use that release's compiler: locally `PST=~/dev/pst-v0.17/pst`, as `~/dev/turbo_pasthon/build/pst` may be a later, incompatible version.
 
 - `Deflower.pst` is the program, `Flower.pst` the emulator program; their units are in `src/`.
 - `mpu6502/` is a port of the user's Java library Mpu6502 (https://github.com/laamella-gad/Mpu6502), with its names, and will replace it: the opcode table (`Specification`, each `Instruction` with what it reads and writes, checked against the emulator by `mpu6502/tests/Semantics.pst`), the assembler (`Assemblers`), the 64tass-style source parser (`SourceParser`), the emulator (`Emulator`, `Mpu6502[B: Bus]`, `Buses`, `OnlyMemoryBuses`; the stable illegal opcodes too), `Disassemblers` and `Monitors`. It uses nothing of Deflower's.
@@ -31,7 +31,7 @@ Turbo Pasthon ("Pasthon", `.pst`; see the user-wide CLAUDE.md), release v0.16. U
 - Format: `pst fmt . -r` (it leaves the generated files alone).
 - Parser: `tools/flo.sh` builds Lindeboom's Pasthon version (the user's parser generator, sources in `LINDEBOOM_SRC`, default `../lindeboom`; it must be on the same Pasthon release) and generates `src/flo/FloTree.pst`, `FloLexer.pst`, `FloParser.pst` and `lindeboomRuntime/` from `src/flo/flo.ldb`. `tests/Grammar.pst` fails when they differ from a fresh generation (skipped without Lindeboom's sources) or when `README.md`'s copy of the grammar differs.
 - Built-in files: `src/BuiltIns.pst` embeds `src/help.txt`, `src/c/m6502.h` and the `.flo` files of `src/includes/`; a new include needs a line there. `Flowers` embeds `src/flower/help.txt`.
-- CI (`.github/workflows/ci.yml`): on every push it downloads Pasthon's v0.16 release, builds both programs and their `.exe`s, checks the formatting and runs the unit and snippet tests on Linux (the grammar test skips itself there). A Windows runner runs `tools/smoke.sh` (every `.flo` file in `tests/resources` with `--verify`) with the `.exe`s and diffs the results with the Linux build's; Wine can't stand in, as it has no `icu.dll`. A `v*` tag publishes them as a GitHub release.
+- CI (`.github/workflows/ci.yml`): on every push it downloads Pasthon's v0.17 release, builds both programs and their `.exe`s, checks the formatting and runs the unit and snippet tests on Linux (the grammar test skips itself there). A Windows runner runs `tools/smoke.sh` (every `.flo` file in `tests/resources` with `--verify`) with the `.exe`s and diffs the results with the Linux build's; Wine can't stand in, as it has no `icu.dll`. A `v*` tag publishes them as a GitHub release.
 
 ## Architecture
 
