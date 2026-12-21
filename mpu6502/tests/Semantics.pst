@@ -45,7 +45,7 @@ function peek(bus: RecordingBus, address: Integer): Integer
     return (address * 7919 + bus.seed * 31) and $FF
 
 { A number from 0 to `limit`. }
-function next(var random: Random, limit: Integer): Integer
+function nextBelow(var random: Random, limit: Integer): Integer
     var x := random.state
     x := (x xor (x shl 13)) and $FFFFFFFF
     x := x xor (x shr 17)
@@ -103,11 +103,11 @@ function run(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Integ
 
 function randomMpu(var random: Random): Mpu6502[RecordingBus]
     var mpu := mpu6502(RecordingBus(memory: [:], seed: 0))
-    mpu.a := next(var random, 255)
-    mpu.x := next(var random, 255)
-    mpu.y := next(var random, 255)
-    mpu.sp := next(var random, 255)
-    mpu.flags := (next(var random, 255) or $20) and not FlagMask::Break
+    mpu.a := nextBelow(var random, 255)
+    mpu.x := nextBelow(var random, 255)
+    mpu.y := nextBelow(var random, 255)
+    mpu.sp := nextBelow(var random, 255)
+    mpu.flags := (nextBelow(var random, 255) or $20) and not FlagMask::Break
     return mpu
 
 function flagOf(mpu: Mpu6502[RecordingBus], flag: Flag): Integer
@@ -152,7 +152,7 @@ function check(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Int
     for register in Register do
         if not (register in instruction.registersRead) then
             var other := start
-            set(var other, register, value: get(start, register) xor (1 + next(var random, 253)))
+            set(var other, register, value: get(start, register) xor (1 + nextBelow(var random, 253)))
             let rerun := run(instruction, other, seed)
             if rerun is None then
                 return "doesn't run with another {register}"
@@ -190,7 +190,7 @@ test "every instruction does what its semantics say"
         if not unstable and not laxImmediate then
             for round := 1 to 40 do
                 let start := randomMpu(var random)
-                let seed := next(var random, 255)
+                let seed := nextBelow(var random, 255)
                 let problem := check(instruction, start, seed, var random)
                 if problem <> "" then
                     problems.add("{instruction.name}: {problem}")

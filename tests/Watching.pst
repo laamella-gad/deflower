@@ -4,10 +4,7 @@ unit Watching
   Verify's report on an .asm that differs, which Deflower's own output has no known way to
   do. }
 
-uses (
-    Disk from "../src", Files, Paths, Runner from "../src", Sources, Strings, Verifier from "../src",
-    Watchers from "../src"
-)
+uses Files, Paths, Runner from "../src", Sources, Strings, Verifier from "../src", Watchers from "../src"
 
 const
     Flo = "deflower test.prg\ninclude labels.flo\n$c000 code start\n"
@@ -15,12 +12,12 @@ const
 { Writes the file with a modification time later than any it had. }
 procedure change(directory: Path, name: String, text: String)
     _ := wait([after(20)])
-    assert writeText(directory.resolve(name), text: text) is Ok(_)
+    assert directory.resolve(name).writeText(text: text) is Ok(_)
 
 procedure changeProgram(directory: Path, value: Byte)
     _ := wait([after(20)])
     let data: List[Byte] := [$00, $C0, $A9, value, $60]
-    assert writeBytesTo(directory.resolve("test.prg"), data) is Ok(_)
+    assert directory.resolve("test.prg").writeBytes(data) is Ok(_)
 
 { A directory with a .flo file, a file it includes and a program: lda #$01, rts at $c000. }
 function setUp(): Path
@@ -31,7 +28,7 @@ function setUp(): Path
     return directory
 
 function written(directory: Path): String
-    return readText(directory.resolve("test_out/test.asm")).value()
+    return directory.resolve("test_out/test.asm").readText().value()
 
 test "a change to the .flo file brings a new run"
     let directory := setUp()
@@ -88,7 +85,7 @@ test "a missing binary fails the run, and its appearing brings a new one"
 test "verify reports the bytes that differ and the gaps"
     let directory := setUp()
     let data: List[Byte] := [$00, $C0, $A9, $01, $60, $FF]
-    assert writeBytesTo(directory.resolve("test.prg"), data) is Ok(_)
+    assert directory.resolve("test.prg").writeBytes(data) is Ok(_)
     change(directory, name: "test.flo", text: "deflower test.prg\n")
     var files: List[Path] := []
     let jobs := configure(directory.resolve("test.flo"), var files).value()

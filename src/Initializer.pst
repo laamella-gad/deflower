@@ -5,7 +5,7 @@ unit Initializer
   VICE's power-on pattern or only zeroes, and the includes that match the banking. }
 
 uses (
-    ByteManipulation from "../mpu6502", Disk, Files, FloLines, Hex, IO, Images, Loaders, Paths, SnapshotInfo, Snapshots,
+    ByteManipulation from "../mpu6502", Files, FloLines, Hex, IO, Images, Loaders, Paths, SnapshotInfo, Snapshots,
     Specification from "../mpu6502", Strings, Subjects, VicRegisters
 )
 
@@ -124,12 +124,9 @@ function isRam(s: Skeleton, address: Integer): Boolean
         $E000..$FFFF: not s.kernal
         else: true
 
-function contains(range: MemoryRange, address: Integer): Boolean
-    return address >= range.start and address < range.finish
-
 function anyContains(ranges: List[MemoryRange], address: Integer): Boolean
     for range in ranges do
-        if contains(range, address) then
+        if address in range then
             return true
     return false
 
@@ -770,5 +767,5 @@ export function writeSkeleton(
         return Ok(false)
     let lines := try skeleton(path, image, c128)
     writeln("Writing {target}")
-    _ := try writeText(target, text: (for line in lines do "{line}\n").join())
+    _ := try target.writeText(text: (for line in lines do "{line}\n").join())
     return Ok(true)

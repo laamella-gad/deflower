@@ -4,7 +4,7 @@ unit Verifier
   differing bytes and the gaps, with what is known about each gap. }
 
 uses (
-    Disk, Hex, Images, MemoryMap, Operands, Paths, References, Segments from "../mpu6502",
+    Disk, Files, Hex, Images, MemoryMap, Operands, Paths, References, Segments from "../mpu6502",
     SourceParser from "../mpu6502", Specification from "../mpu6502", Strings, Subjects
 )
 
@@ -168,7 +168,7 @@ function breakdown(subject: Subject): String
 { `name` is what the report calls the file. }
 export function verify(subject: Subject, asmFile: Path, name: String): Report
     var segments: List[Segment] := []
-    case readText(asmFile) of
+    case asmFile.readText() of
         Err(e):
             return Report(lines: ["Verify {name}: doesn't reassemble: {e}"], fine: false)
         Ok(source):

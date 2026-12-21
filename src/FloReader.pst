@@ -3,7 +3,7 @@ unit FloReader
 { Reads a .flo file into its runs: one per `deflower` line, each with the annotations that
   follow it. Reads nothing but .flo files. }
 
-uses BuiltIns, Disk, Files, FloLines, FloStatements, Hex, Loaders, Paths, Strings, Subjects
+uses BuiltIns, Files, FloLines, FloStatements, Hex, Loaders, Paths, Strings, Subjects
 
 type
     { An open block: the addresses inside are offsets from `base`. }
@@ -140,7 +140,7 @@ procedure includeFile(
         if not (file in r.readFiles) then
             r.readFiles.add(file)
         source.path := Some(file)
-        case readText(file) of
+        case file.readText() of
             Ok(text):
                 try collectLines(var r, source, text)
                 return
@@ -341,7 +341,7 @@ procedure collect(var r: FloReader, var s: Source, statement: Statement): Err[St
   `files`, even when it fails. }
 export function readFlo(path: Path, var files: List[Path]): Result[List[DeflowerRun], String]
     var r := FloReader()
-    let text := try readText(path)
+    let text := try path.readText()
     let name := path.name()
     let key := path.normalize().toString()
     let result := collectLines(var r, Source(name: name, path: Some(path), chain: [name], keys: [key]), text)

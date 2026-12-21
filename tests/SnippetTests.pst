@@ -58,7 +58,7 @@ procedure copyTree(source: Path, target: Path)
             if not name.endsWith(suffix: "_out") then
                 copyTree(from, target: into)
         else
-            _ := must(writeBytesTo(into, must(readBytes(from))))
+            _ := must(into.writeBytes(must(from.readBytes())))
 
 { The segments as one .prg: the load address, then everything from the lowest to the highest
   byte, with zeroes in the gaps. }
@@ -168,13 +168,13 @@ function writeInput(directory: Path, name: String, text: String): Result[Integer
         _ := try makeDirectories(file.parent())
     let isBinary := name.endsWith(suffix: ".bin")
     if name.endsWith(suffix: ".crt") then
-        _ := try writeBytesTo(file, try crtFile(text))
+        _ := try file.writeBytes(try crtFile(text))
     else if isBinary or name.endsWith(suffix: ".prg") then
         let data := prg(try assemble(text))
         let skipped := if isBinary then 2 else 0
-        _ := try writeBytesTo(file, for i := skipped to data.length() - 1 do data[i])
+        _ := try file.writeBytes(for i := skipped to data.length() - 1 do data[i])
     else
-        _ := try writeText(file, text: text)
+        _ := try file.writeText(text: text)
     return Ok(0)
 
 { Running Deflower. }
@@ -183,7 +183,7 @@ function writeInput(directory: Path, name: String, text: String): Result[Integer
 function printed(t: Tester, args: List[String], directory: Path): String
     let file := t.scratch.resolve("printed")
     let status := must(run(t.executable, args, output: Some(file), directory: Some(directory), timeout: Some(60000)))
-    let text := must(readText(file))
+    let text := must(file.readText())
     if status < 0 or status > 2 then
         return "{text}Exit status {status}\n"
     return text
@@ -219,15 +219,15 @@ function runFlo(t: Tester, floFile: Path, c: Boolean := false): String
     for name in asmNames do
         if asmNames.length() > 1 then
             asm.add("--- {name}\n")
-        asm.add(must(readText(out.resolve(name))))
+        asm.add(must(out.resolve(name).readText()))
     var others: List[String] := []
     for name in otherNames do
         let file := out.resolve(name)
         others.add("--- {name}\n")
         if name.endsWith(suffix: ".map") or name.endsWith(suffix: ".vs") or name.endsWith(suffix: ".h") then
-            others.add(must(readText(file)))
+            others.add(must(file.readText()))
         else
-            others.add(hexDump(must(readBytes(file))))
+            others.add(hexDump(must(file.readBytes())))
     return joinExpectations([output, asm.join(), others.join()])
 
 { The round trip: every generated .asm reassembles to what its run loads. }
@@ -273,7 +273,7 @@ procedure load(var memory: List[Integer], directory: Path, words: List[String])
     let kind := path(words[1]).extension()
     if not (kind in [".prg", ".bin", ".crt"]) or not directory.resolve(words[1]).isFile() then
         return
-    let bytes := must(readBytes(directory.resolve(words[1])))
+    let bytes := must(directory.resolve(words[1]).readBytes())
     var first := -1
     var last := -1
     var address := -1
@@ -322,7 +322,7 @@ procedure load(var memory: List[Integer], directory: Path, words: List[String])
 { The images of the runs of test.flo. }
 function images(directory: Path): List[Image]
     var found: List[Image] := []
-    for line in must(readText(directory.resolve("test.flo"))).toLines() do
+    for line in must(directory.resolve("test.flo").readText()).toLines() do
         if words(line).length() < 2 then
             continue
         let words := lineWords(line)
@@ -346,7 +346,7 @@ function reassemblyProblem(directory: Path): String
         let asmFile := out.resolve(image.asmName)
         if not asmFile.isFile() then
             continue
-        case assemble(must(readText(asmFile)), files: filesIn(out)) of
+        case assemble(must(asmFile.readText()), files: filesIn(out)) of
             Err(e):
                 return "{image.asmName} doesn't reassemble: {e}"
             Ok(segments):
@@ -380,7 +380,7 @@ function compileProblem(t: Tester, directory: Path): String
             let flags := ["-std=c99", "-Wall", "-Wextra", "-Werror", "-Wno-unused-label", "-c", "-o", "{name}.o", name]
             let status := must(run(gcc.value(), flags, output: Some(file), directory: Some(out), timeout: Some(60000)))
             if status <> 0 then
-                return "{name} doesn't compile:\n{must(readText(file))}"
+                return "{name} doesn't compile:\n{must(file.readText())}"
     return ""
 
 function runShort(t: Tester, parts: List[String], c: Boolean := false): Result[String, String]
@@ -392,7 +392,7 @@ function runShort(t: Tester, parts: List[String], c: Boolean := false): Result[S
     _ := try makeDirectory(directory)
     if parts[0].trim() <> "" then
         _ := try writeInput(directory, name: "test.prg", text: parts[0])
-    _ := try writeText(directory.resolve("test.flo"), text: parts[1])
+    _ := try directory.resolve("test.flo").writeText(text: parts[1])
     for i := 2 to parts.length() - 1 do
         if not parts[i].startsWith(prefix: FileHeader) then
             return Err("extra input part doesn't start with {FileHeader}")
@@ -416,14 +416,14 @@ function runInit(t: Tester, words: List[String]): Result[String, String]
     _ := try makeDirectory(directory)
     let source := t.resources.resolve(words[0])
     if source.isFile() then
-        _ := try writeBytesTo(directory.resolve(name), try readBytes(source))
+        _ := try directory.resolve(name).writeBytes(try source.readBytes())
     let output := printed(
         t,
         concat(["--init", name], for i := 1 to words.length() - 1 do words[i]),
         directory,
     )
     let skeleton := directory.resolve("{path(name).stem()}.flo")
-    return if skeleton.isFile() then readText(skeleton) else Ok(output)
+    return if skeleton.isFile() then skeleton.readText() else Ok(output)
 
 { Assembles the first part into test.prg (and the `; file:` parts), runs flower in that
   directory with the arguments of the second part (a first one with a `/` is a file in
@@ -448,15 +448,15 @@ function runFlower(t: Tester, parts: List[String]): Result[String, String]
     if arguments.length() > 0 and arguments[0].find(part: "/") is Some(_) then
         { A file in tests/resources, copied in, like a .vsf. }
         input := path(arguments[0]).name()
-        _ := try writeBytesTo(directory.resolve(input), try readBytes(t.resources.resolve(arguments[0])))
+        _ := try directory.resolve(input).writeBytes(try t.resources.resolve(arguments[0]).readBytes())
         arguments[0] := input
     let file := t.scratch.resolve("printed")
     let status := try run(t.flower, arguments, output: Some(file), directory: Some(directory), timeout: Some(60000))
-    let printed := "{try readText(file)}exit {status}\n"
+    let printed := "{try file.readText()}exit {status}\n"
     var changed: List[String] := []
     for name in try directory.listDirectory() do
         if name.endsWith(suffix: ".bin") then
-            let dump := try readBytes(directory.resolve(name))
+            let dump := try directory.resolve(name).readBytes()
             var loaded := for i := 0 to $FFFF do -1
             if input = "test.prg" then
                 load(var loaded, directory, ["deflower", "test.prg"])

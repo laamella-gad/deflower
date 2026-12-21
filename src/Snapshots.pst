@@ -76,6 +76,10 @@ const
     BankSize = $10000
     ColourRamOffset = 761
 
+{ Whether `address` is in the range: `address in range`. }
+export function contains(this: MemoryRange, address: Integer): Boolean
+    return address >= this.start and address < this.finish
+
 function readBytes(var r: Reader, count: Integer): Result[List[Byte], String]
     let start := r.position
     if count < 0 or start + count > r.data.length() then

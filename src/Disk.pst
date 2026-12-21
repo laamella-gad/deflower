@@ -1,22 +1,9 @@
 unit Disk
 
-{ Whole files at once, on `Files`. Errors are C's message after the path. }
+{ What `Files` lacks for whole files. }
 
 uses Files, Paths
 
-{ The text of the file; invalid UTF-8 is replaced with U+FFFD. }
-export function readText(path: Path): Result[String, String]
-    return (try open(path)).readAll()
-
-export function readBytes(path: Path): Result[List[Byte], String]
-    return (try open(path)).readAllBytes()
-
-export procedure writeText(path: Path, text: String): Err[String]
-    _ := try (try create(path)).writeAll(text: text)
-
-export procedure writeBytesTo(path: Path, data: List[Byte]): Err[String]
-    _ := try (try create(path)).writeBytes(data)
-
 { Reads a file by its name in `directory`, `None` when it can't. }
 export function filesIn(directory: Path): function(String): Option[List[Byte]]
-    return (name) => if readBytes(directory.resolve(name)) is Ok(bytes) then bytes
+    return (name) => if directory.resolve(name).readBytes() is Ok(bytes) then bytes

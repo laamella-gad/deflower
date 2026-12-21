@@ -2,7 +2,7 @@ unit Commands
 
 { The command line: `--help`, the usage and the exit codes. }
 
-uses Command from "../src", Disk from "../src", Files, Paths, Processes, Strings
+uses Command from "../src", Files, Paths, Processes, Strings
 
 type
     Printed = record
@@ -22,8 +22,8 @@ function printed(args: List[String], executable: String := Program): Printed
     let status := run(path(executable), args, output: Some(output), errors: Some(errors)).value()
     let result := Printed(
         status: status,
-        output: readText(output).value().toLines(),
-        errors: readText(errors).value().toLines(),
+        output: output.readText().value().toLines(),
+        errors: errors.readText().value().toLines(),
     )
     _ := directory.removeTree()
     return result

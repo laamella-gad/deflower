@@ -4,7 +4,7 @@ unit Flowers
   `--help` and README.md describe its arguments. }
 
 uses (
-    Disk, FloLines, Hex, IO, Initializer, Loaders, Look, Machines, Paths, Snapshots, Specification from "../mpu6502",
+    Files, FloLines, Hex, IO, Initializer, Loaders, Look, Machines, Paths, Snapshots, Specification from "../mpu6502",
     Strings
 )
 
@@ -75,7 +75,7 @@ function parseArguments(args: List[String]): Result[Arguments, String]
     if size <> -1 then
         var first := start
         if first = -1 and a.image.name.toLowerCase().endsWith(suffix: ".prg") then
-            if readBytes(path(a.file)) is Ok(data) then
+            if path(a.file).readBytes() is Ok(data) then
                 if data.length() >= 2 then
                     first := Integer(data[0]) + 256 * Integer(data[1])
         a.image.first := max(first, 0)
@@ -244,7 +244,7 @@ export function flower(args: List[String]): Integer
     for line in report(m, a, stop) do
         writeln(line)
     let dump := for value in m.cpu.bus.ram do Byte(value)
-    if writeBytesTo(path(a.output), dump) is Err(e) then
+    if path(a.output).writeBytes(dump) is Err(e) then
         writelnError(e)
         return 2
     writeln("Writing {a.output}, for: deflower {path(a.output).name()} at $0000")

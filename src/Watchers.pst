@@ -65,7 +65,9 @@ export function runOnce(var w: Watcher): Outcome
 
 { Waits a poll interval. False when Ctrl-C came, which ends the watching. }
 function pause(stop: ref Signals::Signals): Boolean
-    return not (1 in wait([after(PollInterval), stop.source()]))
+    return case wait([after(PollInterval), stop.source()]) of
+        Ok(ready): not (1 in ready)
+        Err(_): false
 
 { Waits until the watched files stop changing. False when Ctrl-C came. }
 function settle(w: Watcher, stop: ref Signals::Signals): Boolean

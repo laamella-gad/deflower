@@ -4,7 +4,7 @@ unit Grammar
   and README.md shows the grammar. The first is skipped without Lindeboom's sources, in
   LINDEBOOM_SRC or ../lindeboom. }
 
-uses Disk from "../src", Env, Files, Paths, Processes, Strings
+uses Env, Files, Paths, Processes, Strings
 
 const
     Flo = "../src/flo"
@@ -42,11 +42,11 @@ test "the generated parser matches the grammar"
         assert files.length() > 0 and files = generatedFiles(flo)
         for file in files do
             { Run tools/flo.sh when this fails. }
-            assert readText(into.resolve(file)).value() = readText(flo.resolve(file)).value()
+            assert into.resolve(file).readText().value() = flo.resolve(file).readText().value()
         _ := work.removeTree()
 
 test "README.md shows the grammar"
-    let grammar := readText(path(Flo).resolve("flo.ldb")).value()
+    let grammar := path(Flo).resolve("flo.ldb").readText().value()
     let start := grammar.find(part: "grammar Flo;").value()
     let shown := grammar.slice(start, grammar.byteLength())
-    assert readText(path("../README.md")).value().find(part: shown) is Some(_)
+    assert path("../README.md").readText().value().find(part: shown) is Some(_)

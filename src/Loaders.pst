@@ -4,7 +4,7 @@ unit Loaders
   address, a .bin at a given one, a bank of a .crt cartridge image at its chips' address. Also
   reads one without a run, for the tools that look at a file without a .flo file. }
 
-uses ByteManipulation from "../mpu6502", Disk, FloLines, Files, Hex, Images, Paths, Snapshots, Strings
+uses ByteManipulation from "../mpu6502", FloLines, Files, Hex, Images, Paths, Snapshots, Strings
 
 type
     { Bytes and where they load. }
@@ -69,7 +69,7 @@ export function imageProblem(image: ImageFile, onTop: Boolean := false): String
 function readFile(path: Path): Result[List[Byte], String]
     if not path.isFile() then
         return Err("No such file: {path.name()}")
-    return readBytes(path)
+    return path.readBytes()
 
 function part(data: List[Byte], start, finish: Integer): List[Byte]
     return for i := start to finish - 1 do data[i]

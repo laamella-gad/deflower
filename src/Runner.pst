@@ -5,8 +5,8 @@ unit Runner
   output directory. }
 
 uses (
-    Annotators, BuiltIns, CWriters, Disk, Files, Finders, FloLines, FloReader, FlowAnalyser, IO, Images, Loaders,
-    MemoryMap, Operands, Paths, ResultWriter, Strings, Subjects, Verifier, Warnings
+    Annotators, BuiltIns, CWriters, Files, Finders, FloLines, FloReader, FlowAnalyser, IO, Images, Loaders, MemoryMap,
+    Operands, Paths, ResultWriter, Strings, Subjects, Verifier, Warnings
 )
 
 type
@@ -151,7 +151,7 @@ function outputFile(job: Job, extension: String): String
 
 procedure writeOutput(job: Job, name: String, data: List[Byte]): Err[String]
     writeln("Writing {job.outputName}/{name}")
-    try writeBytesTo(job.outputPath.resolve(rest: name), data)
+    try job.outputPath.resolve(rest: name).writeBytes(data)
 
 function linesText(lines: List[String]): String
     return (for line in lines do "{line}\n").join()
@@ -171,10 +171,10 @@ procedure writeCFiles(job: Job, var c: CWriter, floName: String): Err[String]
     let text := writeC(var c, floName)
     let name := outputFile(job, ".c")
     writeln("Writing {job.outputName}/{name} ({c.untranslated} untranslated)")
-    _ := try writeBytesTo(job.outputPath.resolve(rest: name), text.toBytes())
-    _ := try writeBytesTo(job.outputPath.resolve(rest: "m6502.h"), M6502Header.toBytes())
+    _ := try job.outputPath.resolve(rest: name).writeBytes(text.toBytes())
+    _ := try job.outputPath.resolve(rest: "m6502.h").writeBytes(M6502Header.toBytes())
     for header in headerFiles(c) do
-        _ := try writeBytesTo(job.outputPath.resolve(rest: header.name), header.text.toBytes())
+        _ := try job.outputPath.resolve(rest: header.name).writeBytes(header.text.toBytes())
 
 { `run`, or the problem that stopped it. }
 function tryRun(
