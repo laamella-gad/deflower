@@ -189,11 +189,10 @@ function printed(t: Tester, args: List[String], directory: Path): String
     return text
 
 function hexDump(data: List[Byte]): String
-    var lines: List[String] := []
-    for line := 0 to (data.length() + 15) div 16 - 1 do
+    let lines := for line := 0 to (data.length() + 15) div 16 - 1 do
         let start := line * 16
         let bytes := (for i := start to min(start + 16, data.length()) - 1 do Integer(data[i]).toHex(digits: 2))
-        lines.add("{start.toHex(digits: 4)}: {bytes.join(separator: " ")}\n".toLowerCase())
+        "{start.toHex(digits: 4)}: {bytes.join(separator: " ")}\n".toLowerCase()
     return lines.join()
 
 { Runs Deflower on the .flo file. The result is what it printed, the .asm files and the other
@@ -234,8 +233,8 @@ function runFlo(t: Tester, floFile: Path, c: Boolean := false): String
 
 function value(text: String): Integer
     if text.startsWith(prefix: "$") then
-        return must(parseInteger(after(text, 1), base: 16))
-    return must(parseInteger(text))
+        return must(Integer.parse(after(text, 1), base: 16))
+    return must(Integer.parse(text))
 
 function typeSize(name: String): Integer
     return case name of

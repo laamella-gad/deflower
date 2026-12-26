@@ -3,7 +3,7 @@ unit Watchers
 { Keeps running a .flo file: again whenever the .flo file, an included .flo file or a loaded
   binary changes. }
 
-uses Clock, Files, IO, Paths, Runner, Signals, Sources, Time
+uses Clock, Files, IO, Paths, Runner, Signals, Sources, Time, TimeFormat
 
 type
     export Watcher = record
@@ -59,7 +59,7 @@ export function runOnce(var w: Watcher): Outcome
         Fine: "ok"
         NotVerified: "doesn't verify"
         Failed: "failed, {outputDirectoryName(w.path)}/ unchanged"
-    let time := now().inZone(systemZone().getOr(utc())).format("HH:mm:ss")
+    let time := LocalTime.now().format("HH:mm:ss")
     writeln("{time} {text}, watching {w.path.name()}")
     return outcome
 

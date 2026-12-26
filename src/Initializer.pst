@@ -254,10 +254,9 @@ procedure readCartridgeImage(var s: Skeleton, path: Path, image: ImageFile): Err
     let bankWord := if banks.length() = 1 then "bank " else "banks "
     comment(var s, "{chipCount}{chipWord}{bankWord}{rangesText(banks)}")
     let bank := max(image.bank, 0)
-    var chips: List[String] := []
-    for chip in bankChips(cartridge, bank) do
+    let chips := for chip in bankChips(cartridge, bank) do
         let kind := if chip.kind < ChipKinds.length() then ChipKinds[chip.kind] else "type {chip.kind} chip"
-        chips.add("{kind} {asHexWord(chip.address)}-{asHexWord(chip.address + chip.data.length())}")
+        "{kind} {asHexWord(chip.address)}-{asHexWord(chip.address + chip.data.length())}"
     comment(var s, "bank {bank}: {chips.join(separator: ", ")}")
     let block := try imageBlock(path, image)
     comment(var s, "loads at {asHexWord(block.address)}-{asHexWord(block.address + block.data.length())}")

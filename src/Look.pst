@@ -47,7 +47,7 @@ export function number(text: String): Result[Integer, String]
     let problem := "For input string: \"{digits}\"{if isHex then " under radix 16" else ""}"
     let valid := digits.all(if isHex then isHexDigit else isDigit)
     if digits <> "" and valid then
-        if parseInteger(digits, base: if isHex then 16 else 10) is Ok(value) then
+        if Integer.parse(digits, base: if isHex then 16 else 10) is Ok(value) then
             if value <= $7FFFFFFF then
                 return Ok(value)
     return Err(problem)
@@ -178,10 +178,9 @@ function dumpColourRam(path: Path): Result[List[String], String]
     let vic := try vicModule(path)
     if vic.colourRam.length() = 0 then
         return Err("{path} has no colour RAM in its VIC module")
-    var lines: List[String] := []
-    for row := 0 to 24 do
+    let lines := for row := 0 to 24 do
         let values := for i := 0 to 39 do hex(Integer(vic.colourRam[row * 40 + i]) and $F)
-        lines.add("{hexDigits($D800 + row * 40, digits: 4)}: {values.join()}")
+        "{hexDigits($D800 + row * 40, digits: 4)}: {values.join()}"
     return Ok(lines)
 
 { --find. }
@@ -565,14 +564,13 @@ export function look(flag: String, path: Path, arguments: List[String]): Result[
                     return Err("Not a minimum length: {given}")
             _ := try searches([], rest)
             let memory := try readMemoryImage(path, image)
-            var parts: List[List[String]] := []
-            for s in orWholeMemory(memory, try searches(memory, rest)) do
+            let parts := for s in orWholeMemory(memory, try searches(memory, rest)) do
                 var lines := concat(
                     findText(s, minimum, kind: "ascii", decode: petscii),
                     findText(s, minimum, kind: "screencode", decode: screenCode),
                 )
                 lines.sort()
-                parts.add(lines)
+                lines
             return Ok(joinRanges(parts))
         else:
             pass

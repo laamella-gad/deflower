@@ -154,8 +154,7 @@ function loopArrays(subject: Subject): List[Extra]
                     let text := "{asHexWord(area.address)} with {letter} {asHexByte(first)}-{asHexByte(last)}"
                     found[key].add(text)
             inc(var at, area.size)
-    var extras: List[Extra] := []
-    for key in keys do
+    let extras := for key in keys do
         let start := key.start
         let finish := key.finish
         if peek(subject, start) is Some(area) then
@@ -164,7 +163,7 @@ function loopArrays(subject: Subject): List[Extra]
         let size := finish - start
         let bytes := if size = 1 then "byte" else "bytes"
         let by := found[key].join(separator: ", ")
-        extras.add(Extra(address: start, text: "{rangeText(start, finish)} indexed by {by}, {size} {bytes}"))
+        Extra(address: start, text: "{rangeText(start, finish)} indexed by {by}, {size} {bytes}")
     return extras
 
 { The auto labels that start a routine or name data, with what refers to them: the spots
@@ -183,10 +182,9 @@ function autoLabels(subject: Subject): List[Extra]
 { The lines in address order; a zero-page pointer, an array a loop indexes and an auto label
   before what covers their memory. }
 export function mapLines(subject: Subject): List[String]
-    var extras: List[Extra] := []
-    for pointer in subject.facts.zeroPagePointers do
+    var extras := for pointer in subject.facts.zeroPagePointers do
         let text := "{rangeText(pointer, pointer + 2)} pointer{labelText(labelName(subject, pointer))}"
-        extras.add(Extra(address: pointer, text: text))
+        Extra(address: pointer, text: text)
     for extra in loopArrays(subject) do
         extras.add(extra)
     for extra in autoLabels(subject) do

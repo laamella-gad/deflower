@@ -100,11 +100,10 @@ export function readCartridge(path: Path): Result[Cartridge, String]
         game: Integer(data[$19]),
         chips: [],
     )
-    var title: List[String] := []
-    for i := $20 to $3F do
+    let title := for i := $20 to $3F do
         if data[i] = 0 then
             break
-        title.add("{Char(Integer(data[i]))}")
+        "{Char(Integer(data[i]))}"
     cartridge.title := title.join(separator: "")
     { Some files give $20 as the header's length, which is $40 all the same. }
     var position := max(bigEndian(data, $10, count: 4), $40)

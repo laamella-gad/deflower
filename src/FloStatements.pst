@@ -90,7 +90,7 @@ function dataTypes(): Map[String, DataType]
 function number(n: FloNode): Result[Integer, String]
     let text := text(n)
     let digits := text.replace(target: "$", replacement: "")
-    let value := parseInteger(digits, base: if digits = text then 10 else 16)
+    let value := Integer.parse(digits, base: if digits = text then 10 else 16)
     if value is Ok(v) and v <= LargestNumber then
         return Ok(v)
     return Err("the number {text} is too large")

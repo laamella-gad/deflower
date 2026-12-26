@@ -604,7 +604,7 @@ test "every opcode decodes like the Java table"
     var count := 0
     for line in open(path("opcodes.txt")).value().readAll().value().toLines() do
         let f := for part in line.split(separator: " ") do if part <> "" then part
-        let nr := parseInteger(f[0], base: 16).value()
+        let nr := Integer.parse(f[0], base: 16).value()
         assert OpcodeName[nr] = f[1]
         assert "{AddressingModes[nr]}" = f[2]
         assert "{Illegal[nr]}" = f[3]
