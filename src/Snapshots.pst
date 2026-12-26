@@ -77,8 +77,8 @@ const
     ColourRamOffset = 761
 
 { Whether `address` is in the range: `address in range`. }
-export function contains(this: MemoryRange, address: Integer): Boolean
-    return address >= this.start and address < this.finish
+export function contains(self: MemoryRange, address: Integer): Boolean
+    return address >= self.start and address < self.finish
 
 function readBytes(var r: Reader, count: Integer): Result[List[Byte], String]
     let start := r.position

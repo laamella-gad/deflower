@@ -55,11 +55,11 @@ function flags(status: Integer): String
     return (
         for i := 0 to 7
         do if names[i] <> "-"
-        and (status and 1 shl (7 - i)) <> 0 then names[i].toUpperCase() else names[i]
+        and (status and (1 shl (7 - i))) <> 0 then names[i].toUpperCase() else names[i]
     ).join()
 
 function ciaLine(name: String, cia: Cia): String
-    let on := (for i := 0 to CiaSources.length() - 1 do if (cia.interruptMask and 1 shl i) <> 0 then CiaSources[i])
+    let on := (for i := 0 to CiaSources.length() - 1 do if (cia.interruptMask and (1 shl i)) <> 0 then CiaSources[i])
     let kind := if name = "CIA1" then "IRQ" else "NMI"
     let sources := if on.length() = 0 then "none" else on.join(separator: ", ")
     let portA := "port A {asHexByte(cia.portA)} (direction {asHexByte(cia.directionA)})"

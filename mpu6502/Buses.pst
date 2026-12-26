@@ -5,9 +5,9 @@ unit Buses
 
 type
     export Bus = trait
-        function read(var this, address: Integer): Integer
-        procedure write(var this, address: Integer, value: Integer)
-        function peek(this, address: Integer): Integer
+        function read(var self, address: Integer): Integer
+        procedure write(var self, address: Integer, value: Integer)
+        function peek(self, address: Integer): Integer
 
 { The little-endian word at `address`, read with two bus reads. The second byte wraps
   around to $0000 after $FFFF. }
