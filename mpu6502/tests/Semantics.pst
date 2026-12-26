@@ -123,9 +123,7 @@ function effectiveAddress(mode: AddressingMode): Integer
 { Checks one instruction from one state; the result is what is wrong, or "". }
 function check(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Integer, var random: Random): String
     let ran := run(instruction, start, seed)
-    if ran is None then
-        return ""
-    let after := ran.value()
+    let after := if ran is Some(v) then v else return ""
     for register in Register do
         if not (register in instruction.registersWritten) and get(after.mpu, register) <> get(start, register) then
             return "changes {register}"
@@ -153,10 +151,10 @@ function check(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Int
         if not (register in instruction.registersRead) then
             var other := start
             set(var other, register, value: get(start, register) xor (1 + nextBelow(var random, 253)))
-            let rerun := run(instruction, other, seed)
-            if rerun is None then
-                return "doesn't run with another {register}"
-            let changed := rerun.value()
+            let changed := (
+                if run(instruction, other, seed) is Some(r) then r
+                else return "doesn't run with another {register}"
+            )
             if changed.written <> after.written or changed.mpu.pc <> after.mpu.pc or changed.mpu.flags <> after.mpu.flags then
                 return "reads {register}"
             for writtenRegister in instruction.registersWritten do
@@ -166,10 +164,10 @@ function check(instruction: Instruction, start: Mpu6502[RecordingBus], seed: Int
         if not (flag in instruction.flagsRead) then
             var other := start
             other.flags := start.flags xor mask(flag)
-            let rerun := run(instruction, other, seed)
-            if rerun is None then
-                return "doesn't run with another {flag}"
-            let changed := rerun.value()
+            let changed := (
+                if run(instruction, other, seed) is Some(r) then r
+                else return "doesn't run with another {flag}"
+            )
             if changed.written <> after.written or changed.mpu.pc <> after.mpu.pc then
                 return "reads {flag}"
             for register in Register do

@@ -579,9 +579,7 @@ export function instructionBefore(subject: Subject, address: Integer): Option[Ar
 export function immediateLoadBefore(subject: Subject, address: Integer, register: Register): Integer
     while true do
         let found := instructionBefore(subject, address)
-        if found is None then
-            return -1
-        let area := found.value()
+        let area := if found is Some(v) then v else return -1
         if endsFlow(area) then
             return -1
         for inside := area.address + 1 to area.address + area.size - 1 do

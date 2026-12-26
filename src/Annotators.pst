@@ -274,9 +274,7 @@ procedure annotateData(var subject: Subject, annotation: Annotation, nameless: B
     let size := sizeInBytes(dataType)
     let origin := annotation.origin
     let counted := elementCount(var subject, annotation)
-    if counted is None then
-        return
-    let amount := counted.value()
+    let amount := if counted is Some(v) then v else return
     if amount <= 0 then
         { An empty array, or a range too short to hold one element, is a mistake. }
         subject.diagnostics.errors.add("Zero-size {name(dataType)} at {asHexWord(address)}")

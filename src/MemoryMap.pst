@@ -114,28 +114,22 @@ function loopArrays(subject: Subject): List[Extra]
     var found: Map[Span, List[String]] := [:]
     for address := 0 to MemorySize - 1 do
         let decoded := instructionAt(subject, address)
-        if decoded is None then
-            continue
-        let branch := decoded.value()
+        let branch := if decoded is Some(v) then v else continue
         case instruction(branch).opcode of
             BNE, BCC, BPL: pass
             else: continue
         let loop := target(subject, branch)
         if loop >= branch.address then
             continue
-        let index := loopIndex(subject, branch, loop)
-        if index is None then
-            continue
-        let first := index.value().first
-        let last := index.value().last
-        let register := index.value().register
+        let index := if loopIndex(subject, branch, loop) is Some(i) then i else continue
+        let first := index.first
+        let last := index.last
+        let register := index.register
         let letter := if register = Register.X then "x" else "y"
         var at := loop
         while at < branch.address do
             let inside := instructionAt(subject, at)
-            if inside is None then
-                break
-            let area := inside.value()
+            let area := if inside is Some(v) then v else break
             let instruction := instruction(area)
             let mode := instruction.addressingMode
             let zeroPage := mode = AddressingMode.ZeroPageX or mode = AddressingMode.ZeroPageY

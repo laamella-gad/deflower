@@ -199,10 +199,9 @@ export function imageBlock(path: Path, image: ImageFile): Result[Block, String]
     ))
 
 export function readSnapshot(path: Path): Result[Snapshot, String]
-    let parsed := parseSnapshot(try readFile(path))
-    if parsed is Err(e) then
-        return Err("{path.name()}: {e}")
-    let snapshot := parsed.value()
+    let snapshot := case parseSnapshot(try readFile(path)) of
+        Ok(s): s
+        Err(e): return Err("{path.name()}: {e}")
     if not (snapshot.machine in ["C64", "C64SC", "C128"]) then
         return Err("{path.name()}: only C64 and C128 snapshots are supported")
     return Ok(snapshot)

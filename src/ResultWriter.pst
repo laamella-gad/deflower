@@ -116,9 +116,7 @@ function continuesPrevious(subject: Subject, area: Option[Area], address: Intege
   `writeAssembly` and `findScopeStarts`. }
 function opensLine(subject: Subject, address: Integer): Boolean
     let found := peek(subject, address)
-    if found is None then
-        return false
-    let area := found.value()
+    let area := if found is Some(v) then v else return false
     if isVirtual(area) or isInstruction(area) then
         return address = area.address
     if area.exported is Some(region) then
@@ -573,13 +571,14 @@ export function writeAssembly(subject: Subject): String
         if not continuesPrevious(subject, current, address) then
             printDefines(var w, subject, deferred)
             deferred := []
-        if current is None then
-            if isAnnotated(subject, address) then
-                printDefines(var w, subject, [address])
-            w.needsOrigin := true
-            inc(var address)
-            continue
-        let area := current.value()
+        let area := case current of
+            Some(a): a
+            None:
+                if isAnnotated(subject, address) then
+                    printDefines(var w, subject, [address])
+                w.needsOrigin := true
+                inc(var address)
+                continue
         if isVirtual(area) then
             address := printVirtualStretch(var w, subject, address)
             continue

@@ -387,12 +387,12 @@ procedure analyseCodeFlow(var subject: Subject, var tracer: Tracer, entry: CodeE
             warnFlow(var subject, entry, into: memory, entryProblem: "is {memory}")
         return
     let opcode := byteAt(subject.image, address)
-    let found := InstructionByNr[opcode]
-    if found is None then
-        let jam := "${hexDigits(opcode, digits: 2)}"
-        warn(var subject.diagnostics, address, "jam ({jam}), not decoded{fromCodeLine(tracer, entry)}")
-        return
-    let instruction := found.value()
+    let instruction := case InstructionByNr[opcode] of
+        Some(i): i
+        None:
+            let jam := "${hexDigits(opcode, digits: 2)}"
+            warn(var subject.diagnostics, address, "jam ({jam}), not decoded{fromCodeLine(tracer, entry)}")
+            return
     if runsIntoExistingArea(var subject, tracer, entry, address, instruction) then
         return
     var decoded := instructionArea(address, opcode)

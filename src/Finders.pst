@@ -147,11 +147,11 @@ export procedure resolveRefersNames(var subject: Subject)
         if subject.facts.refers.get(address) is Some(resolved) then
             name := resolved.name
         let place := "Refers line at {asHexWord(address)}"
-        let found := instructionAt(subject, address)
-        if found is None then
-            subject.diagnostics.errors.add("{place}: no instruction there")
-            continue
-        let area := found.value()
+        let area := case instructionAt(subject, address) of
+            Some(a): a
+            None:
+                subject.diagnostics.errors.add("{place}: no instruction there")
+                continue
         let partner := setupPartner(subject, address)
         var value := -1
         if partner <> -1 then

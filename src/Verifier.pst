@@ -40,9 +40,7 @@ function decodes(subject: Subject, address, finish: Integer): String
     var count := 0
     while address < finish do
         let found := InstructionByNr[byteAt(subject.image, address)]
-        if found is None then
-            return ""
-        let instruction := found.value()
+        let instruction := if found is Some(v) then v else return ""
         if instruction.illegal or instruction.opcode = Opcode.BRK then
             return ""
         let size := totalBytes(instruction.addressingMode)

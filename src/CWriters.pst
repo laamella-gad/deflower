@@ -6,8 +6,8 @@ unit CWriters
   dispatcher, and loops and stack resets call the port's hooks. }
 
 uses (
-    BuiltIns, Collections, Findings, Hex, Images, Operands, Paths, ResultWriter, Specification from "../mpu6502",
-    Strings, Subjects, Warnings
+    BuiltIns, Findings, Hex, Images, Operands, Paths, ResultWriter, Specification from "../mpu6502", Strings, Subjects,
+    Warnings
 )
 
 type
