@@ -257,8 +257,7 @@ export procedure warnUsedSkeletonRanges(var subject: Subject)
                 let ownLabel := if label is Some(l) then isOwn(l.origin) else true
                 if peek(subject, target) is Some(range) and isData(range) and isSkeletonRange(range) and ownLabel then
                     let start := arrayStart(range)
-                    if not (start in users) then
-                        users[start] := []
+                    users.putIfAbsent(start, [])
                     let user := asHexWord(area.address)
                     if not (user in users[start]) then
                         users[start].add(user)

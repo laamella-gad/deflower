@@ -56,8 +56,7 @@ export function warningLines(warnings: List[Warning]): List[String]
     var groups: Map[FlowTarget, List[Warning]] := [:]
     for warning in warnings do
         if warning.target is Some(target) then
-            if not (target in groups) then
-                groups[target] := []
+            groups.putIfAbsent(target, [])
             groups[target].add(warning)
     var found: List[Hint] := []
     for warning in warnings do
@@ -85,8 +84,7 @@ function groupLine(target: FlowTarget, members: List[Warning]): String
     var sites: Map[String, List[String]] := [:]
     var count := 0
     for member in members do
-        if not (member.flow in sites) then
-            sites[member.flow] := []
+        sites.putIfAbsent(member.flow, [])
         let site := asHexWord(member.address)
         if not (site in sites[member.flow]) then
             sites[member.flow].add(site)

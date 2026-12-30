@@ -114,8 +114,7 @@ function labelsByName(subject: Subject): Map[String, Integer]
         if subject.memory[address].banked is Some(banked) and not (banked.name in found) then
             found[banked.name] := address
         if subject.memory[address].label is Some(label) and not label.auto then
-            if not (label.name in found) then
-                found[label.name] := address
+            found.putIfAbsent(label.name, address)
     return found
 
 { The other immediate of the address setup whose low or high byte the immediate at `address`

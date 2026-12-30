@@ -550,8 +550,7 @@ export function findOperandWriters(subject: Subject): Map[Integer, List[Integer]
             if peek(subject, target) is Some(written) then
                 let relative := isInstruction(written) and instruction(written).addressingMode = AddressingMode.Relative
                 if isInstruction(written) and written.address <> target and not relative then
-                    if not (written.address in writers) then
-                        writers[written.address] := []
+                    writers.putIfAbsent(written.address, [])
                     if not (address in writers[written.address]) then
                         writers[written.address].add(address)
                         writers[written.address].sort()

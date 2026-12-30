@@ -66,8 +66,7 @@ function opcodesByName(): Map[String, ModeOpcodes]
     var all: Map[String, ModeOpcodes] := [:]
     for opcode := 0 to 255 do
         let name := OpcodeName[opcode].toLowerCase()
-        if not (name in all) then
-            all[name] := [:]
+        all.putIfAbsent(name, [:])
         let mode := sourceMode(opcode)
         if all[name].get(mode) is Some(known) then
             if Illegal[known] and not Illegal[opcode] then
@@ -259,8 +258,7 @@ function term(var p: SourceParser): Result[Value, String]
     if c.isLetter() or c = '_' then
         let identified := try identifier(var p)
         let name := scoped(p, identified)
-        if not (name in p.references) then
-            p.references[name] := p.lineNumber
+        p.references.putIfAbsent(name, p.lineNumber)
         return Ok(Symbol(name: name))
     return Err(failure(p, "expected a value at '{rest(p, p.position)}'"))
 

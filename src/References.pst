@@ -72,8 +72,7 @@ export function referrerName(subject: Subject, area: Area): String
     return if address <> -1 then labelName(subject, address) else asHexWord(area.address)
 
 procedure addName(var references: Map[Integer, Referrers], address: Integer, kind: ReferenceKind, name: String)
-    if not (address in references) then
-        references[address] := [:]
+    references.putIfAbsent(address, [:])
     if not (kind in references[address]) then
         references[address][kind] := []
     if not (name in references[address][kind]) then
@@ -85,8 +84,7 @@ procedure addHighByte(var references: CrossReferences, subject: Subject, pointer
         return
     let name := labelName(subject, pointer)
     let line := "high byte of the pointer at {if name <> "" then name else asHexWord(pointer)}"
-    if not (labelAddress in references.highBytes) then
-        references.highBytes[labelAddress] := []
+    references.highBytes.putIfAbsent(labelAddress, [])
     if not (line in references.highBytes[labelAddress]) then
         references.highBytes[labelAddress].add(line)
 

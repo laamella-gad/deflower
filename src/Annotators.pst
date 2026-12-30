@@ -157,8 +157,7 @@ export procedure annotate(var subject: Subject, annotation: Annotation)
         return
     if annotation.refers then
         { The including file's own lines come first. }
-        if not (address in subject.refersNames) then
-            subject.refersNames[address] := annotation.name
+        subject.refersNames.putIfAbsent(address, annotation.name)
         if subject.memory[address].comment.length() = 0 then
             subject.memory[address].comment := annotation.comment
             subject.memory[address].commentOrigin := origin
