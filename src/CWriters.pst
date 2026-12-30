@@ -368,8 +368,8 @@ procedure findCode(var w: CWriter)
             if isCode(w, address + 1) then
                 w.addressTaken.add(address + 1)
                 w.forced.add(address + 1)
-    for returnAddress in subject.facts.callsByReturnAddress do
-        w.returnAddresses[subject.facts.callsByReturnAddress[returnAddress]] := returnAddress
+    for returnAddress, call in subject.facts.callsByReturnAddress do
+        w.returnAddresses[call] := returnAddress
 
 { A routine starts at the shared routine starts and, C's own extension of them, at code no
   other instruction falls into or where `forced` says, and runs up to the next one. }
@@ -875,8 +875,7 @@ procedure writeRoutine(var w: CWriter, start: Integer)
     w.lines.add("")
     addComment(var w, start, indent: "")
     w.lines.add("void {w.names[start]}(void) \{")
-    for k := 0 to addresses.length() - 1 do
-        let address := addresses[k]
+    for k, address in addresses.indexed() do
         if k > 0 then
             addComment(var w, address, indent: "    ")
         if address in gotos then
@@ -959,9 +958,7 @@ procedure writeImage(var w: CWriter)
     let subject := w.subject
     let base := w.base
     let found := imageSegments(subject)
-    for segment in found.segments do
-        let start := segment.start
-        let finish := segment.finish
+    for start, finish in found.segments do
         w.lines.add("")
         let declaration := "static const m6502_byte {base}_{hexDigits(start, digits: 4)}[] = \{"
         if found.parts.get(start) is Some(p) then
@@ -1002,10 +999,10 @@ procedure writeImage(var w: CWriter)
         w.lines.add("};")
     w.lines.add("")
     w.lines.add("const M6502Segment {base}_segments[] = \{")
-    for segment in found.segments do
-        let size := segment.finish - segment.start
-        let array := "{base}_{hexDigits(segment.start, digits: 4)}"
-        w.lines.add("    \{{number(segment.start, digits: 4)}, {size}, {array}},")
+    for start, finish in found.segments do
+        let size := finish - start
+        let array := "{base}_{hexDigits(start, digits: 4)}"
+        w.lines.add("    \{{number(start, digits: 4)}, {size}, {array}},")
     w.lines.add("};")
     w.lines.add("const unsigned {base}_segment_count = {found.segments.length()};")
 

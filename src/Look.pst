@@ -208,8 +208,8 @@ function byteValue(text: String): Result[Integer, String]
 function matches(s: Search, at: Integer, bytes: List[Integer]): Boolean
     if at + bytes.length() > s.finish then
         return false
-    for i := 0 to bytes.length() - 1 do
-        if s.memory[at + i] <> bytes[i] then
+    for i, b in bytes.indexed() do
+        if s.memory[at + i] <> b then
             return false
     return true
 
@@ -541,8 +541,8 @@ export function look(flag: String, path: Path, arguments: List[String]): Result[
                 return info(path)
         "--find":
             var inAt := -1
-            for i := 0 to rest.length() - 1 do
-                if inAt = -1 and rest[i] = "in" then
+            for i, word in rest.indexed() do
+                if inAt = -1 and word = "in" then
                     inAt := i
             let pattern := if inAt < 0 then rest else for i := 0 to inAt - 1 do rest[i]
             var rangeWords: List[String] := []

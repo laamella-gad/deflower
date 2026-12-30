@@ -465,8 +465,8 @@ procedure interruptSequence[B: Bus](var mpu: Mpu6502[B], vectorAddress: Integer,
 { A processor with `code` at $0200, its program counter there. }
 function machine(code: List[Integer]): Mpu6502[OnlyMemoryBus]
     var bus := onlyMemoryBus()
-    for i := 0 to code.length() - 1 do
-        write(var bus, $0200 + i, value: code[i])
+    for i, value in code.indexed() do
+        write(var bus, $0200 + i, value: value)
     var mpu := mpu6502(bus)
     mpu.pc := $0200
     return mpu

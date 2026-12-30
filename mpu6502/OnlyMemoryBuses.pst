@@ -33,8 +33,8 @@ export function peek(bus: OnlyMemoryBus, address: Integer): Integer
 
 { Copies the segment's bytes into memory at its load address. }
 export procedure load(var bus: OnlyMemoryBus, segment: Segment)
-    for i := 0 to segment.data.length() - 1 do
-        bus.memory[segment.loadAddress + i] := segment.data[i]
+    for i, b in segment.data.indexed() do
+        bus.memory[segment.loadAddress + i] := b
 
 test "reads what was written"
     var bus := onlyMemoryBus()

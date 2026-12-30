@@ -374,8 +374,7 @@ procedure addVectors(var s: Skeleton, ramVectors: Boolean)
     if ramVectors then
         let defaults := if s.c128 then C128VectorDefaults else VectorDefaults
         var changed: List[String] := []
-        for i := 0 to VectorNames.length() - 1 do
-            let name := VectorNames[i]
+        for i, name in VectorNames.indexed() do
             let vector := $314 + 2 * i
             let target := wordAt(s, vector)
             let line := "{name.toUpperCase()} {asHexWord(vector)} -> {asHexWord(target)} ({place(s, target)})"
@@ -463,8 +462,8 @@ procedure addChrgetPatch(var s: Skeleton)
     let address := if s.c128 then C128Chrget else Chrget
     let default := if s.c128 then C128ChrgetDefault else ChrgetDefault
     var patched := false
-    for i := 0 to default.length() - 1 do
-        if default[i] >= 0 and s.memory[address + i] <> default[i] then
+    for i, value in default.indexed() do
+        if value >= 0 and s.memory[address + i] <> value then
             patched := true
     if not patched then
         return

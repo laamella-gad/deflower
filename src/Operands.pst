@@ -233,10 +233,10 @@ export procedure markUsedBankedNames(var subject: Subject)
     for _, refers in subject.facts.refers do
         if subject.memory[refers.labelAddress].banked is Some(banked) and banked.name = refers.name then
             subject.facts.usedBanked.add(refers.labelAddress)
-    for reference in references(subject) do
-        let valued := reference.source = ReferenceSource.Addr or reference.source = ReferenceSource.Setup
-        if valued and not isVirtualAt(subject, reference.at) then
-            let operand := resolveOperand(subject, areaAt(subject, reference.at))
+    for at, _, source in references(subject) do
+        let valued := source = ReferenceSource.Addr or source = ReferenceSource.Setup
+        if valued and not isVirtualAt(subject, at) then
+            let operand := resolveOperand(subject, areaAt(subject, at))
             let setupName := operand.kind = OperandKind.Setup and operand.labelAddress = -1 and operand.name <> ""
             if operand.kind = OperandKind.Banked or setupName then
                 subject.facts.usedBanked.add(operand.target)

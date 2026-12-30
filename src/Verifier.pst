@@ -107,12 +107,11 @@ function gapFacts(subject: Subject, start, finish: Integer): List[String]
             facts.add(decoded)
     var references: List[String] := []
     { As the image holds them, whatever the .asm names them. }
-    for reference in Operands::references(subject) do
-        let target := reference.target
+    for at, target, source in Operands::references(subject) do
         let inside := target >= start and target < finish
-        case reference.source of
+        case source of
             Instruction:
-                let area := peek(subject, reference.at).value()
+                let area := peek(subject, at).value()
                 let mode := instruction(area).addressingMode
                 let indexed := case mode of
                     AbsoluteX, AbsoluteY, ZeroPageX, ZeroPageY: true
@@ -120,14 +119,14 @@ function gapFacts(subject: Subject, start, finish: Integer): List[String]
                 let below := indexed and target < start and target >= start - IndexReach and onlyArrayBetween(subject, target, start)
                 if inside or below then
                     let how := kindWord(kind(instruction(area)))
-                    references.add("{how} by {asHexWord(reference.at)} ({text(subject, area)})")
+                    references.add("{how} by {asHexWord(at)} ({text(subject, area)})")
             Addr, Rta:
                 if inside then
-                    let what := if reference.source = ReferenceSource.Addr then "addr" else "rta"
-                    references.add("in the {what} at {asHexWord(reference.at)}")
+                    let what := if source = ReferenceSource.Addr then "addr" else "rta"
+                    references.add("in the {what} at {asHexWord(at)}")
             Setup:
                 if inside then
-                    references.add("built by the address setup at {asHexWord(reference.at)}")
+                    references.add("built by the address setup at {asHexWord(at)}")
     if references.length() = 0 then
         facts.add("no references")
     else
@@ -176,10 +175,10 @@ export function verify(subject: Subject, asmFile: Path, name: String): Report
                     return Report(lines: ["Verify {name}: doesn't reassemble: {e}"], fine: false)
     var emitted := 0
     var differences: List[String] := []
-    for segment in segments do
-        for i := 0 to segment.data.length() - 1 do
-            let address := segment.loadAddress + i
-            let got := Integer(segment.data[i])
+    for loadAddress, data in segments do
+        for i, b in data.indexed() do
+            let address := loadAddress + i
+            let got := Integer(b)
             inc(var emitted)
             if address > $FFFF or not subject.image.loaded[address] then
                 differences.add("differ {asHexWord(address)} expected nothing got {asHexByte(got)}")

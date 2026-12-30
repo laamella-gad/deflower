@@ -290,8 +290,8 @@ export function ram(s: Snapshot, bank: Integer): Result[List[Byte], String]
     let memory := try c128Memory(s)
     var ram := memory.banks[bank]
     if bank = 1 then
-        for shared in sharedRam(memory) do
-            for address := shared.start to shared.finish - 1 do
+        for start, finish in sharedRam(memory) do
+            for address := start to finish - 1 do
                 ram[address] := memory.banks[0][address]
     return Ok(ram)
 

@@ -274,10 +274,10 @@ function firstPerLine(problems: List[Problem]): List[String]
     problems.sort(key: x => x.pos)
     var messages: List[String] := []
     var lastLine := 0
-    for problem in problems do
-        if problem.pos.line <> lastLine then
-            messages.add("line {problem.pos.line}: {problem.message}")
-            lastLine := problem.pos.line
+    for pos, message in problems do
+        if pos.line <> lastLine then
+            messages.add("line {pos.line}: {message}")
+            lastLine := pos.line
     return messages
 
 { The statements of a .flo text, or the first problem of each line that has one. }

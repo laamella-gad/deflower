@@ -59,7 +59,7 @@ function flags(status: Integer): String
     ).join()
 
 function ciaLine(name: String, cia: Cia): String
-    let on := (for i := 0 to CiaSources.length() - 1 do if (cia.interruptMask and (1 shl i)) <> 0 then CiaSources[i])
+    let on := (for i, source in CiaSources.indexed() do if (cia.interruptMask and (1 shl i)) <> 0 then source)
     let kind := if name = "CIA1" then "IRQ" else "NMI"
     let sources := if on.length() = 0 then "none" else on.join(separator: ", ")
     let portA := "port A {asHexByte(cia.portA)} (direction {asHexByte(cia.directionA)})"
@@ -77,9 +77,9 @@ export function info(path: Path): Result[List[String], String]
     )
     var read: List[String] := []
     var unread: List[String] := []
-    for module in snapshot.modules do
-        let text := "{module.name} {module.major}.{module.minor}"
-        if module.content is Unread(_) then
+    for name, major, minor, content in snapshot.modules do
+        let text := "{name} {major}.{minor}"
+        if content is Unread(_) then
             unread.add(text)
         else
             read.add(text)

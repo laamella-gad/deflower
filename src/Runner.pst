@@ -56,9 +56,9 @@ function order(annotation: Annotation): Integer
 { The name the other runs give the address, when they agree. }
 function sharedName(subjects: List[Subject], own: Integer, address: Integer): String
     var name := ""
-    for i := 0 to subjects.length() - 1 do
-        if i <> own and subjects[i].image.loaded[address] then
-            if subjects[i].memory[address].label is Some(label) then
+    for i, other in subjects.indexed() do
+        if i <> own and other.image.loaded[address] then
+            if other.memory[address].label is Some(label) then
                 if isOwn(label.origin) and not label.auto then
                     if name <> "" and label.name <> name then
                         return ""

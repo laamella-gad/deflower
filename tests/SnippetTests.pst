@@ -73,9 +73,9 @@ function prg(segments: List[Segment]): List[Byte]
     var data: List[Byte] := [Byte(start and $FF), Byte((start shr 8) and $FF)]
     for i := start to finish - 1 do
         data.add(0)
-    for s in segments do
-        for i := 0 to s.data.length() - 1 do
-            data[2 + s.loadAddress - start + i] := s.data[i]
+    for loadAddress, bytes in segments do
+        for i, b in bytes.indexed() do
+            data[2 + loadAddress - start + i] := b
     return data
 
 { Cartridges, written and read without Deflower's loader. }
@@ -349,10 +349,10 @@ function reassemblyProblem(directory: Path): String
             Err(e):
                 return "{image.asmName} doesn't reassemble: {e}"
             Ok(segments):
-                for s in segments do
-                    for i := 0 to s.data.length() - 1 do
-                        let address := s.loadAddress + i
-                        let got := Integer(s.data[i])
+                for loadAddress, bytes in segments do
+                    for i, b in bytes.indexed() do
+                        let address := loadAddress + i
+                        let got := Integer(b)
                         if address > $FFFF or image.memory[address] <> got then
                             let place := address.toHex(digits: 4)
                             return ("{image.asmName} doesn't reassemble to {image.mainFile}: ${place} is {got.toHex(digits: 2)}")

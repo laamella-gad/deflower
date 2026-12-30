@@ -77,8 +77,8 @@ function looping(): Monitor[OnlyMemoryBus]
     { $0200: INX, STX $10, JMP $0200 }
     var bus := onlyMemoryBus()
     let code := [$E8, $86, $10, $4C, $00, $02]
-    for i := 0 to code.length() - 1 do
-        write(var bus, $0200 + i, value: code[i])
+    for i, value in code.indexed() do
+        write(var bus, $0200 + i, value: value)
     var mpu := mpu6502(bus)
     mpu.pc := $0200
     return monitor(mpu)

@@ -117,8 +117,8 @@ procedure load(var m: Machine, var a: Arguments): Err[String]
         if vic(snapshot) is Some(vic) then
             for i := 0 to $3F do
                 m.cpu.bus.io[i] := vic.registers[i]
-            for i := 0 to vic.colourRam.length() - 1 do
-                m.cpu.bus.io[$800 + i] := Integer(vic.colourRam[i])
+            for i, colour in vic.colourRam.indexed() do
+                m.cpu.bus.io[$800 + i] := Integer(colour)
         if a.start >= 0 then
             m.cpu.pc := a.start
         else if cpu is None then
