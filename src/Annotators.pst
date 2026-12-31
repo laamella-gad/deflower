@@ -22,6 +22,19 @@ function exportRegion(var subject: Subject, fileName: String, start, finish: Int
     subject.exports.add(region)
     return Some(region)
 
+{ The range from `start` to `finish` (exclusive) to disassemble into `fileName`: it takes no
+  memory of its own, so the other lines and the tracing say what is in it. }
+procedure sourceRegion(var subject: Subject, fileName: String, start, finish: Integer)
+    let what := "Exported {fileName} at {asHexWord(start)}"
+    if finish > MemorySize then
+        subject.diagnostics.errors.add("{what} runs past $ffff")
+        return
+    for other in subject.sources do
+        if start < other.finish and other.start < finish then
+            subject.diagnostics.errors.add("{what} overlaps {other.fileName}")
+            return
+    subject.sources.add(ExportRegion(fileName: fileName, start: start, finish: finish))
+
 { Whether a line of `origin` wins over the area: only data areas come from lines. }
 function winsArea(origin: Origin, area: Option[Area]): Boolean
     if area is Some(a) then
@@ -162,7 +175,11 @@ export procedure annotate(var subject: Subject, annotation: Annotation)
             subject.memory[address].comment := annotation.comment
             subject.memory[address].commentOrigin := origin
         return
-    let isDataLine := not annotation.code and (annotation.dataType <> DataType.Unknown or annotation.addressEnd <> -1)
+    let source := annotation.exportFile.endsWith(suffix: ".asm")
+    let isDataLine := not source and not annotation.code and (
+        annotation.dataType <> DataType.Unknown
+        or annotation.addressEnd <> -1
+    )
     { A data line that overlaps areas it doesn't win over loses its name: what is left of it
       only covers memory. }
     var nameless := false
@@ -196,6 +213,9 @@ export procedure annotate(var subject: Subject, annotation: Annotation)
         else
             subject.memory[address].comment := annotation.comment
         subject.memory[address].commentOrigin := origin
+    if source then
+        sourceRegion(var subject, annotation.exportFile, start: address, finish: annotation.addressEnd)
+        return
     if not annotation.code and annotation.dataType = DataType.Unknown and annotation.addressEnd = -1 then
         { No type and no size: just a label or comment for an address, which can sit inside an
           area another line declared, like a high score on the screen. }

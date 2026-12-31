@@ -1,0 +1,118 @@
+>>> Issue 0058: a range with "export <name>.asm" is disassembled into
+<name>.asm, and the main .asm includes it with .include there. The
+code in it is traced as usual, labels work across both files, and an
+exported binary inside it goes into the included file. <<<
+
+*=$c000
+
+entry:
+		jsr music_init
+		lda #<table
+		ldx #>table
+		jmp done
+done:
+		rts
+*=$c100
+
+music_init:
+		ldx #3
+copy:
+		lda notes, x
+		sta $d400, x
+		dex
+		bpl copy
+		jsr done
+		rts
+notes:
+		.byte	1, 2, 3, 4
+font:
+		.byte	$11, $22, $33, $44
+*=$c200
+
+table:
+		.word	music_init
+===
+deflower test.prg
+$c000 code entry
+; the music player
+$c100-$c117 music_init export music.asm
+$c10f byte[4] notes
+$c113-$c117 font export font.bin
+$c200 word table
+^^^
+Writing test_out/test.asm
+Writing test_out/music.asm
+Writing test_out/font.bin
+Writing test_out/test.map
+Writing test_out/test.vs
+Verify test_out/test.asm: 36 bytes emitted, 0 differ, 0 virtual, 2 gaps
+  code 26, text 0, typed data 6, plain bytes 4, auto labels 2
+gap $c00b-$c100 ; after rts at $c00a; 245 zeroes; no references
+gap $c117-$c200 ; after untyped font; 233 zeroes; no references
+~~~
+--- music.asm
+
+*=$c100
+
+; the music player
+; called by: entry
+music_init:
+		ldx #$03
+; jumped to by: music_init
+lC102:
+		lda notes, x
+		sta $d400, x
+		dex 
+		bpl lC102
+		jsr lC00A
+		rts 
+
+; read by: music_init
+notes:
+		.byte	$01, $02, $03, $04
+
+font:
+		.binary	"font.bin"
+--- test.asm
+
+*=$c000
+
+entry:
+		jsr music_init
+		lda #$00
+		ldx #$c2
+		jmp lC00A
+
+; called by: music_init
+; jumped to by: entry
+lC00A:
+		rts 
+
+		.include	"music.asm"
+
+*=$c200
+
+table:
+		.word	$c100
+~~~
+--- font.bin
+0000: 11 22 33 44
+--- test.map
+$c000-$c00a code entry
+$c00a auto lC00A (called by: music_init; jumped to by: entry)
+$c00a-$c00b code lC00A
+$c00b-$c100 gap
+$c100-$c117 export music.asm
+$c100-$c10f code music_init
+$c10f-$c113 byte[4] notes
+$c113-$c117 untyped[4] export font.bin font
+$c117-$c200 gap
+$c200-$c202 word table
+$d400-$d404 indexed by $c105 with x $00-$03, 4 bytes
+--- test.vs
+al C:c000 .entry
+al C:c100 .music_init
+al C:c10f .notes
+al C:c113 .font
+al C:c200 .table
+vvv

@@ -1,7 +1,6 @@
 ---
 title: Disassemble a region into a separate .asm file, included from the main one
-status: open
-priority: medium
+status: done
 labels: enhancement
 ---
 
@@ -36,3 +35,13 @@ Done when: a region marked in the `.flo` file is written to its own `.asm` file,
 
 - **Syntax, shared with [0022](0022-export-region-to-binary.md): one keyword, `export`, and the file name's extension decides.** `$c000-$c800 export music.asm` writes that region's disassembly to `out/music.asm` and puts `.include "music.asm"` in the main file; `export font.bin` is 0022's binary file. No separate `include` keyword.
 - **Boundaries: report an error.** An instruction or multi-byte element that straddles the region's edge is reported like an area conflict (e.g. "Region music.asm ends inside the instruction at $C7FF"), and no output is written. The edge is never moved silently.
+- **Line: a range without a type only.** `$1000-$1592 music export music.asm`; a type or `code` with `.asm` is an error. The range is a cut for the writer, not an area.
+- **Assembler: `.include` in mpu6502's `SourceParser`**, so `--verify` and the snippet tests read the split files.
+- **Nesting: an exported `.bin` may lie inside; `.asm` ranges may not overlap.**
+- **Included `.flo` files can't export `.asm`**, as for `.bin`.
+
+## Closing note
+
+`FloReader.exportProblem` takes `.asm` for a range without a type, and refuses a name that is a run's `.asm` (`startRun` checks the other way round). `Annotators.annotate` records the range in `Subject.sources` (`sourceRegion`: past `$ffff` or overlapping another is an error) and takes no memory, so the tracing and the other lines fill it. After the analysis, `ResultWriter.sourceEdgeErrors` reports an edge that cuts an instruction, an element, an array or an exported binary. `writeAssembly` returns an `Assembly`: `printRange` prints a range on a writer of its own into a `SourceFile` and `.include` in the main text, after which the main file sets `*=` again; `printVirtualStretch` stops at the range's end. `Runner.write` writes the files after the main `.asm`; the map lists the range (`$c100-$c117 export music.asm`).
+
+Tests: `short/export-asm.txt` (traced code, data and a `.bin` inside, labels both ways, checked with 64tass too), `short/invalid/export-asm-line.txt`, `short/invalid/export-asm-edges.txt`, `SourceParser`'s `include` test, and `large/2krace_snap.txt`, whose `.flo` file now exports the music player, `$1000-$1592 export music.asm`: with `music.asm` pasted in place of its `.include`, the main file is the one file of before, but for a blank line, and verify finds the same bytes.

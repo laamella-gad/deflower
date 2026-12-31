@@ -95,6 +95,7 @@ $0d83 byte[13] unused_0d83
 $0d90 byte[16] car_x
 
 ; ---- music player ----
+$1000-$1592 export music.asm
 $1000 code music_init
 $1003 code music_play
 $1006 code music_set_volume

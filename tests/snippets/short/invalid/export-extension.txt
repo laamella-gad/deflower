@@ -1,10 +1,10 @@
->>> Rejects export without bin or prg extension. <<<
+>>> Rejects export without a bin, prg or asm extension. <<<
 ===
 deflower export.prg
-$c020-$c030 font export font.asm
+$c020-$c030 font export font.txt
 ^^^
 Failed to parse test.flo:
-line 2: export font.asm needs a file name ending in .bin or .prg
+line 2: export font.txt needs a file name ending in .bin, .prg or .asm
 ~~~
 ~~~
 vvv

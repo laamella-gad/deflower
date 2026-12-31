@@ -54,7 +54,8 @@ type
         export parameters: List[Parameter]
         export noReturn: Boolean
 
-    { Memory a line exports to a file of its own, printed as `.binary`. }
+    { Memory a line exports to a file of its own: printed as `.binary`, or for an `.asm` file
+      disassembled into it and printed as `.include`. }
     export ExportRegion = record
         export fileName: String
         export start: Integer
@@ -121,6 +122,8 @@ type
           `Facts.refers` holds what it resolves to. }
         export refersNames: Map[Integer, String] := [:]
         export exports: List[ExportRegion] := []
+        { The ranges exported as source, `.asm` files of their own. }
+        export sources: List[ExportRegion] := []
         export facts: Facts := Facts()
         export diagnostics: Diagnostics := Diagnostics()
 

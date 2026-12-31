@@ -47,15 +47,15 @@ The exit code is 0 on success, 1 when a run has errors or doesn't verify (or `--
 
 Runs the `.flo` file: every `deflower` line in it is a run that loads a binary (and the files of its `load` lines), applies the annotations and traces the code. Each run writes into the `.flo` file's own output directory next to it, named after it: `game.flo` writes into `game_out/`. The directory is cleared first, so files of a renamed binary or a removed `export` don't stay behind; the output of other `.flo` files in the same directory is left alone, each in its own `<name>_out/`. An `out/` directory older versions wrote is left alone; delete it by hand. Inside it:
 - `<binary>.asm`, the disassembly (see [The output](#the-output));
-- `<binary>.map`, the memory map: one line per code run (split at routine labels, not at local `_` ones), per array and per gap, e.g. `$c007-$c009 word table`, per zero-page pointer no line declares (`$00fb-$00fd pointer`), and per array a loop indexes, as a suggestion (`$097e-$09f6 indexed by $3c60 with x $00-$77, 120 bytes`: x counted up from a constant to a `cpx` constant, or down to 0 with `bne` or `bpl`, and an indexed access inside; left out when one array other than a skeleton's `untouched_`/`unused_` range covers it already), and per auto label that starts a routine or names data, with what refers to it as the cross-references say it (`$c006 auto lC006 (called by: start)`): the spots nobody has named yet, while verify counts all of them. Branch and `jmp` targets inside a routine are left out;
+- `<binary>.map`, the memory map: one line per code run (split at routine labels, not at local `_` ones), per array and per gap, e.g. `$c007-$c009 word table`, per zero-page pointer no line declares (`$00fb-$00fd pointer`), and per array a loop indexes, as a suggestion (`$097e-$09f6 indexed by $3c60 with x $00-$77, 120 bytes`: x counted up from a constant to a `cpx` constant, or down to 0 with `bne` or `bpl`, and an indexed access inside; left out when one array other than a skeleton's `untouched_`/`unused_` range covers it already), and per auto label that starts a routine or names data, with what refers to it as the cross-references say it (`$c006 auto lC006 (called by: start)`): the spots nobody has named yet, while verify counts all of them. Branch and `jmp` targets inside a routine are left out. A range exported as source gets a line before what is in it: `$1000-$1592 export music.asm`;
 - `<binary>.vs`, a VICE monitor label file: one `al C:c000 .start` line per label of the `.flo` files the output prints and per banked name it uses (not the auto labels or the `_` locals, which repeat); load it with `ll "game_out/game.vs"` in the monitor, or `x64sc -moncommands game_out/game.vs`;
-- the exported binaries (`export` on a data line).
+- the exported files (`export`): binaries, and the `.asm` files of ranges exported as source, which `<binary>.asm` includes.
 
 A run with errors (an area conflict, say) writes no `.asm`. Besides those, a run prints only warnings, errors, and the files it writes.
 
 ### Verifying: `--verify`
 
-After writing each `.asm`, reassembles it with Deflower's built-in assembler and compares every byte with the loaded binary:
+After writing each `.asm`, reassembles it, with the `.asm` files it includes, with Deflower's built-in assembler and compares every byte with the loaded binary:
 
 ```
 Verify game_out/game.asm: 13 bytes emitted, 1 differ, 48 virtual, 1 gap
@@ -331,6 +331,7 @@ The parts come in exactly this order, each at most once:
 - **(parameters)**, only on a code line: the data that follows every `jsr` to this address in memory, which the routine reads and steps over, as a comma-separated list of `<type>[<size>] [<name>]`, e.g. `$2c75 code print_inline (ascii[until $ff] text)`. At each call site the data is registered, the names are printed after the `jsr`, and the tracing carries on after the data. A data line at a call site wins over the list for that call; the tracing then carries on after that line's data.
 - **noreturn**, only on a code line: a `jsr` to this address doesn't return, so nothing after the call (or after its parameters) is traced.
 - **export `<file>.bin`** or **export `<file>.prg`**: writes the memory the line covers to `<file>.bin` in the output directory, or to `<file>.prg` after a 2-byte load address (the region's start), and puts `.binary "<file>.bin"` (or `.binary "<file>.prg", 2`, skipping the load address) there in the output instead of the data. Only for a data line (a range or a type, not code, not virtual) of the `.flo` file itself, not an included one; each file name once per `.flo` file. The region is fixed data: the code tracing stops at it, even without a type, and labels inside it are printed as `label = $addr` after it.
+- **export `<file>.asm`**: disassembles the range into `<file>.asm` in the output directory and puts `.include "<file>.asm"` there in the output instead, for a part like a music player in a file of its own. 64tass reads an included file as if it stood there, so the labels work across both files, and the two assemble to the same bytes as one file. Only for a range without a type of the `.flo` file itself: `$1000-$1592 music export music.asm`. The range covers no memory of its own: the code in it is traced and the other lines say what it holds, as without the `export`, and a label or comment on the line names its start. A binary may be exported inside it, but another `.asm` range may not overlap it. An edge of the range that cuts an instruction, an element, an array or an exported binary in two is an error. The file's name can't be that of a run's `.asm`.
 - **{**: opens a block, see [Blocks](#blocks).
 
 Two lines may only cover the same memory if the earlier one is a placeholder (or both say exactly the same); otherwise it's an area conflict, and that run's output isn't written.
@@ -456,6 +457,7 @@ WS      : [ \t]+ -> skip ;
 - the data, as `.byte`, `.word`, `.long`, `.dword`, `.addr`, `.rta`, `.char`, `.sint`, `.lint`, `.dint`, `.text`, `.null`, `.ptext` and `.binary`, and the placeholders and `byte` ranges without a size as `.byte`, a run of 16 or more equal bytes there as `.fill 61, $ff` (up to a label, a comment or the range's end). Loaded memory no line or trace claims (a gap) isn't printed: a `*=` follows it;
 - `.virtual` blocks for the virtual areas;
 - `*=` at every jump in the addresses;
+- `.include "<file>.asm"` for a range exported as source, whose file holds its disassembly;
 - labels on memory that isn't loaded or inside an array as `label = $addr` defines, and labels on an instruction's operand bytes as `label = * + 1` above the instruction;
 - above each label, the instructions that refer to it, named by the routine they are in: `; called by:`, `jumped to by:`, `read by:`, `written by:`, `modified by:`;
 - self-modified operands as numbers with `; operand set by <routine>`, unless a `refers` line names them;

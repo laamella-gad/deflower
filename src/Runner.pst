@@ -144,6 +144,8 @@ procedure analyse(var subject: Subject)
     { scopeStarts, references -> errors. }
     for error in localLabelErrors(subject) do
         subject.diagnostics.errors.add(error)
+    for error in sourceEdgeErrors(subject) do
+        subject.diagnostics.errors.add(error)
 
 { The run's output file with this extension, like ".map". }
 function outputFile(job: Job, extension: String): String
@@ -156,10 +158,13 @@ procedure writeOutput(job: Job, name: String, data: List[Byte]): Err[String]
 function linesText(lines: List[String]): String
     return (for line in lines do "{line}\n").join()
 
-{ Writes the .asm, the exported binaries, the .map and the .vs of the run. }
+{ Writes the .asm, the exported .asm files and binaries, the .map and the .vs of the run. }
 procedure write(job: Job): Err[String]
     let subject := job.subject
-    _ := try writeOutput(job, name: job.outputFileName, data: writeAssembly(subject).toBytes())
+    let assembly := writeAssembly(subject)
+    _ := try writeOutput(job, name: job.outputFileName, data: assembly.text.toBytes())
+    for file in assembly.sources do
+        _ := try writeOutput(job, name: file.name, data: file.text.toBytes())
     for region in subject.exports do
         _ := try writeOutput(job, name: region.fileName, data: bytesOf(subject, region))
     _ := try writeOutput(job, name: outputFile(job, ".map"), data: linesText(mapLines(subject)).toBytes())

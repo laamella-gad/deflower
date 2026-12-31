@@ -82,7 +82,9 @@ procedure startRun(var r: FloReader, var s: Source, line: Integer, image: ImageF
     if problem <> "" then
         lineError(var s, line, problem)
     let output := outputFileNameFor(image.name)
-    if r.outputLines.get(output) is Some(first) then
+    if r.exportLines.get(output) is Some(first) then
+        lineError(var s, line, "line {first} exports {output}, the disassembly of this run")
+    else if r.outputLines.get(output) is Some(first) then
         let file := path(image.name).name()
         lineError(
             var s,
@@ -166,11 +168,14 @@ function sizeProblem(spec: TypeSpec): String
 { What is wrong with the line's export, or "". }
 function exportProblem(r: FloReader, s: Source, a: AnnotationLine, virtual: Boolean): String
     let file := a.exportFile
-    let named := file.endsWith(suffix: ".bin") or file.endsWith(suffix: ".prg")
+    let source := file.endsWith(suffix: ".asm")
+    let named := file.endsWith(suffix: ".bin") or file.endsWith(suffix: ".prg") or source
     if isIncluded(s) then
         return "an included file can't export"
     if not named or file.byteLength() = 4 then
-        return "export {file} needs a file name ending in .bin or .prg"
+        return "export {file} needs a file name ending in .bin, .prg or .asm"
+    if source and (a.spec is Some(_) or a.addressEnd = -1) then
+        return "export {file} needs a range without a type: the other lines say what is in it"
     if a.spec is Some(spec) and spec.code then
         return "code can't be exported"
     if virtual then
@@ -179,6 +184,8 @@ function exportProblem(r: FloReader, s: Source, a: AnnotationLine, virtual: Bool
         return "export needs a type or a range"
     if r.exportLines.get(file) is Some(first) then
         return "{file} is already exported on line {first}"
+    if r.outputLines.get(file) is Some(first) then
+        return "{file} is the disassembly of the run on line {first}"
     return ""
 
 { The parameters of a code line, or what is wrong with them. }

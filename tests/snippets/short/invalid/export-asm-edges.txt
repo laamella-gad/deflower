@@ -1,0 +1,30 @@
+>>> Issue 0058: a range exported as source can't cut an instruction, an
+element, an array or an exported binary in two, and can't overlap
+another one. <<<
+
+*=$c000
+
+entry:
+		lda table
+		jmp entry
+table:
+		.word	$1234, $5678
+		.byte	1, 2, 3, 4, 5, 6, 7, 8
+===
+deflower test.prg
+$c000 code entry
+$c006 word[2] table
+$c00a-$c012 bytes export bytes.bin
+$c001-$c007 export a.asm
+$c008-$c00c export b.asm
+$c00b-$c00e export c.asm
+^^^
+Exported c.asm at $c00b overlaps b.asm
+Exported a.asm starts inside the instruction at $c000
+Exported a.asm ends inside the word at $c006
+Exported b.asm starts inside the array at $c006
+Exported b.asm ends inside the exported bytes.bin at $c00a
+Errors detected for test.asm, not writing output.
+~~~
+~~~
+vvv

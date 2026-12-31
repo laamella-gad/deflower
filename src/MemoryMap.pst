@@ -183,6 +183,11 @@ export function mapLines(subject: Subject): List[String]
         extras.add(extra)
     for extra in autoLabels(subject) do
         extras.add(extra)
+    for region in subject.sources do
+        extras.add(Extra(
+            address: region.start,
+            text: "{rangeText(region.start, region.finish)} export {region.fileName}",
+        ))
     extras.sort(key: extra => extra.address)
     var lines: List[String] := []
     { The start address of each line. }

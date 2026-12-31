@@ -19,6 +19,16 @@ type
         { A double-quoted literal is open on the current line. }
         inQuotes: Boolean := false
 
+    { A file of assembly: the run's own, or one a range is exported to. }
+    export SourceFile = record
+        export name: String
+        export text: String
+
+    { The run's assembly, and the files of the ranges exported as source, which it includes. }
+    export Assembly = record
+        export text: String
+        export sources: List[SourceFile]
+
     AssemblyWriter = record
         output: LineEmitter := LineEmitter()
         references: CrossReferences
@@ -231,11 +241,11 @@ function directiveFor(dataType: DataType): String
 { Prints a stretch of virtual areas as one `.virtual` block: memory the code uses but whose
   contents aren't part of the program. Its labels, types and sizes print as reservations, so
   references to it assemble. The result is the first address after it. }
-function printVirtualStretch(var w: AssemblyWriter, subject: Subject, address: Integer): Integer
+function printVirtualStretch(var w: AssemblyWriter, subject: Subject, address, limit: Integer): Integer
     finishLine(var w.output)
     newLine(var w.output)
     printLine(var w.output, ".virtual {asHexWord(address)}")
-    while address < MemorySize and isVirtualAt(subject, address) do
+    while address < limit and isVirtualAt(subject, address) do
         let area := peek(subject, address).value()
         let label := labelName(subject, address)
         printComments(var w, subject, address)
@@ -282,6 +292,15 @@ function printExport(var w: AssemblyWriter, subject: Subject, region: ExportRegi
     )
     printDefines(var w, subject, inside)
     return region.finish
+
+{ Prints the `.include` of a range exported as source. }
+procedure printInclude(var w: AssemblyWriter, region: ExportRegion)
+    finishLine(var w.output)
+    newLine(var w.output)
+    indent(var w.output)
+    printLine(var w.output, ".include\t\"{region.fileName}\"")
+    w.needsOrigin := true
+    w.lastArea := None
 
 { Instructions. }
 
@@ -557,20 +576,30 @@ procedure printFill(var w: AssemblyWriter, subject: Subject, address, count: Int
 
 { The whole file. }
 
-{ The subject as 64tass assembly. A label that would interrupt an array or a multi-byte
-  element prints as a define after it, one on an instruction's operand byte as `label = * + 1`
-  above the instruction, and one on memory no area covers as a define in place. }
-export function writeAssembly(subject: Subject): String
-    var w := AssemblyWriter(references: crossReferences(subject))
-    printBankedDefines(var w, subject)
-    printRefersDefines(var w, subject)
+{ Prints the memory from `address` to `finish` (exclusive). A range exported as source that
+  starts in it (`sources`, by start) is printed on a writer of its own into `files`, and here
+  as its `.include`. }
+procedure printRange(
+    var w: AssemblyWriter,
+    subject: Subject,
+    address,
+    finish: Integer,
+    sources: Map[Integer, ExportRegion],
+    var files: List[SourceFile],
+)
     var deferred: List[Integer] := []
-    var address := 0
-    while address < MemorySize do
+    while address < finish do
         let current := peek(subject, address)
         if not continuesPrevious(subject, current, address) then
             printDefines(var w, subject, deferred)
             deferred := []
+        if sources.get(address) is Some(region) then
+            var inner := AssemblyWriter(references: w.references)
+            printRange(var inner, subject, region.start, region.finish, [:], var files)
+            files.add(SourceFile(name: region.fileName, text: finished(var inner)))
+            printInclude(var w, region)
+            address := region.finish
+            continue
         let area := case current of
             Some(a): a
             None:
@@ -580,7 +609,7 @@ export function writeAssembly(subject: Subject): String
                 inc(var address)
                 continue
         if isVirtual(area) then
-            address := printVirtualStretch(var w, subject, address)
+            address := printVirtualStretch(var w, subject, address, limit: finish)
             continue
         if isData(area) and area.exported is Some(region) then
             address := printExport(var w, subject, region)
@@ -604,11 +633,29 @@ export function writeAssembly(subject: Subject): String
                 printData(var w, subject, area)
         inc(var address)
     printDefines(var w, subject, deferred)
+
+{ The text written, ending in a newline. }
+function finished(var w: AssemblyWriter): String
     closeQuotes(var w.output)
     var text := w.output.parts.join()
     if not text.endsWith(suffix: "\n") then
         text := "{text}\n"
     return text
+
+{ The subject as 64tass assembly. A label that would interrupt an array or a multi-byte
+  element prints as a define after it, one on an instruction's operand byte as `label = * + 1`
+  above the instruction, and one on memory no area covers as a define in place. A range
+  exported as source goes into a file of its own, which the assembly includes. }
+export function writeAssembly(subject: Subject): Assembly
+    var w := AssemblyWriter(references: crossReferences(subject))
+    printBankedDefines(var w, subject)
+    printRefersDefines(var w, subject)
+    var sources: Map[Integer, ExportRegion] := [:]
+    for region in subject.sources do
+        sources[region.start] := region
+    var files: List[SourceFile] := []
+    printRange(var w, subject, 0, MemorySize, sources, var files)
+    return Assembly(text: finished(var w), sources: files)
 
 { Checks of the labels. }
 
@@ -672,6 +719,27 @@ export function localLabelErrors(subject: Subject): List[String]
             errors.add(
                 "Local label {labelName(subject, labelAddress)} at {asHexWord(labelAddress)} is used at {asHexWord(address)}, outside its scope from {scopeStart} to {scopeEnd}",
             )
+    return errors
+
+{ What an edge of a range exported as source cuts: an instruction, an element, an array or an
+  exported binary, which can't be split between two files. }
+export function sourceEdgeErrors(subject: Subject): List[String]
+    var errors: List[String] := []
+    for region in subject.sources do
+        for edge in [region.start, region.finish] do
+            if edge = 0 or edge >= MemorySize then
+                continue
+            let side := if edge = region.start then "starts" else "ends"
+            let what := "Exported {region.fileName} {side} inside"
+            let area := peek(subject, edge)
+            let before := peek(subject, edge - 1)
+            if area is Some(a) and a.address < edge then
+                let kind := if isInstruction(a) then "instruction" else name(a.dataType)
+                errors.add("{what} the {kind} at {asHexWord(a.address)}")
+            else if area is Some(a) and before is Some(b) and a.exported is Some(cut) and b.exported = a.exported then
+                errors.add("{what} the exported {cut.fileName} at {asHexWord(cut.start)}")
+            else if before is Some(b) and isData(b) and continuesArray(subject, b, edge) then
+                errors.add("{what} the array at {asHexWord(arrayStart(b))}")
     return errors
 
 { Every label defined at more than one address: the assembler would reject it, or code

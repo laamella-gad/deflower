@@ -1,0 +1,21 @@
+>>> Issue 0058: "export <name>.asm" needs a range without a type, and
+its name can't be a run's own .asm, before or after it. <<<
+===
+deflower export.prg
+$c000-$c010 code entry export entry.asm
+$c020 word[2] table export table.asm
+$c030 tail export tail.asm
+$c040-$c050 export other.asm
+deflower other.prg
+deflower export2.prg
+$c040-$c050 export export2.asm
+^^^
+Failed to parse test.flo:
+line 2: export entry.asm needs a range without a type: the other lines say what is in it
+line 3: export table.asm needs a range without a type: the other lines say what is in it
+line 4: export tail.asm needs a range without a type: the other lines say what is in it
+line 6: line 5 exports other.asm, the disassembly of this run
+line 8: export2.asm is the disassembly of the run on line 7
+~~~
+~~~
+vvv
