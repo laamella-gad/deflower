@@ -18,21 +18,25 @@ unit SourceParser
     reserves a value; `.fill count[, value]`; `.text`, `.null` (adds a 0) and `.ptext` (adds
     the length in front), with strings encoded by `.enc "none"` or `.enc "screen"`
     (Commodore screen codes); `.virtual address` ... `.endv`; and
-    `.binary "file"[, offset[, length]]`. }
+    `.binary "file"[, offset[, length]]`; `.include "file"` assembles another source file there,
+    with the same names. }
 
 uses Assemblers, Segments, Specification, Strings
 
 type
-    { Gives the contents of a file that `.binary` names, or `None` when there is none. }
+    { Gives the contents of a file that `.binary` or `.include` names, or `None` when there
+      is none. }
     export BinaryFiles = function(String): Option[List[Byte]]
 
     SourceParser = record
         assembler: Assembler
         files: BinaryFiles
-        { The line each name was first used on. }
-        references: Map[String, Integer]
+        { Where each name was first used: "line 3", or "music.asm line 3" in an included file. }
+        references: Map[String, String]
         encoding: String := "none"
         lineNumber: Integer := 0
+        { The file being read, from outside in; none for the source itself. }
+        including: List[String] := []
         line: List[Char]
         position: Integer := 0
         { The last label not starting with `_`: the scope of the cheap local labels after it,
@@ -134,8 +138,14 @@ function withoutComment(text: String): List[Char]
 
 { Reading a line. }
 
+function place(p: SourceParser): String
+    return (
+        if p.including.length() = 0 then "line {p.lineNumber}"
+        else "{p.including.last().value()} line {p.lineNumber}"
+    )
+
 function failure(p: SourceParser, message: String): String
-    return "line {p.lineNumber}: {message}"
+    return "{place(p)}: {message}"
 
 function rest(p: SourceParser, start: Integer): String
     return (for i := start to p.line.length() - 1 do "{p.line[i]}").join()
@@ -258,7 +268,7 @@ function term(var p: SourceParser): Result[Value, String]
     if c.isLetter() or c = '_' then
         let identified := try identifier(var p)
         let name := scoped(p, identified)
-        p.references.putIfAbsent(name, p.lineNumber)
+        p.references.putIfAbsent(name, place(p))
         return Ok(Symbol(name: name))
     return Err(failure(p, "expected a value at '{rest(p, p.position)}'"))
 
@@ -474,6 +484,19 @@ procedure binary(var p: SourceParser): Err[String]
         return
     return Err(failure(p, "can't read {name}"))
 
+procedure include(var p: SourceParser): Err[String]
+    let name := try quoted(var p)
+    try expectEnd(var p)
+    if name in p.including then
+        return Err(failure(p, "{name} includes itself"))
+    let contents := if p.files(name) is Some(c) then c else return Err(failure(p, "can't read {name}"))
+    let lineNumber := p.lineNumber
+    p.including.add(name)
+    p.lineNumber := 0
+    try parseLines(var p, ofBytes(contents))
+    p.including.removeLast()
+    p.lineNumber := lineNumber
+
 procedure parseDirective(var p: SourceParser): Err[String]
     _ := try expect(var p, '.')
     let name := (try identifier(var p)).toLowerCase()
@@ -502,6 +525,9 @@ procedure parseDirective(var p: SourceParser): Err[String]
             add(var p, Virtual(address: start))
         "endv", "endvirtual": add(var p, EndVirtual)
         "binary": _ := try binary(var p)
+        "include":
+            try include(var p)
+            return
         else: return Err(failure(p, "unknown directive .{name}"))
     try expectEnd(var p)
 
@@ -551,19 +577,22 @@ procedure parseLine(var p: SourceParser, text: String): Err[String]
         return
     try instruction(var p, name)
 
+procedure parseLines(var p: SourceParser, source: String): Err[String]
+    for line in source.toLines() do
+        inc(var p.lineNumber)
+        try parseLine(var p, line)
+
 function noFiles(name: String): Option[List[Byte]]
     return None
 
 { Assembles source text into segments, one per `*=`. `files` gives the contents of a file that
-  `.binary` names. The errors are the Java version's messages. }
+  `.binary` or `.include` names. The errors are the Java version's messages. }
 export function assemble(source: String, files: BinaryFiles := noFiles): Result[List[Segment], String]
     var p := SourceParser(assembler: assembler(), files: files, references: [:], line: [])
-    for line in source.toLines() do
-        inc(var p.lineNumber)
-        _ := try parseLine(var p, line)
-    for name, line in p.references do
+    try parseLines(var p, source)
+    for name, where in p.references do
         if not isDefined(p.assembler, name) then
-            return Err("line {line}: {name} is not defined")
+            return Err("{where}: {name} is not defined")
     return assemble(var p.assembler)
 
 function hexBytes(source: String): String
@@ -621,7 +650,12 @@ test "errors name their line"
 { Ported from the Nim version's tests. }
 
 function dataFile(name: String): Option[List[Byte]]
-    return if name = "data.bin" then Some([1, 2, 3, 4]) else None
+    return case name of
+        "data.bin": Some([1, 2, 3, 4])
+        "part.asm": Some(" .byte 5, <later\nshared = 6\n".toBytes())
+        "bad.asm": Some(" .byte 5\n lda (\n".toBytes())
+        "loop.asm": Some(" .include \"loop.asm\"\n".toBytes())
+        else: None
 
 function assembleOne(source: String): List[Integer]
     let segments := assemble(source, files: dataFile).value()
@@ -863,6 +897,18 @@ test "binary"
                 .binary "data.bin", 1, 1
         """
     assert assembleOne(source) = [1, 2, 3, 4, 3, 4, 2]
+
+test "include assembles another file there, with the same names"
+    let source := """
+        *=$c000
+                .byte   shared
+                .include "part.asm"
+        later:  .byte   7
+        """
+    assert assembleOne(source) = [6, 5, $03, 7]
+    assert errorOf("*=0\n .include \"bad.asm\"") = "bad.asm line 2: expected a value at ''"
+    assert errorOf("*=0\n .include \"missing.asm\"") = "line 2: can't read missing.asm"
+    assert errorOf("*=0\n .include \"loop.asm\"") = "loop.asm line 1: loop.asm includes itself"
 
 test "segments and virtual blocks"
     let source := """
